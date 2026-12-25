@@ -44,7 +44,12 @@ pub fn serve() -> ExitCode {
     let requests = listen();
     let ready = say(&Response::Ready(account));
 
-    match ready.and_then(|()| answer_all(&install, &session, &requests, &watch)) {
+    let answered = ready.and_then(|()| answer_all(&install, &session, &requests, &watch));
+
+    // Letting go of the client is a call into it as well.
+    watch.over(|| drop(session));
+
+    match answered {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
