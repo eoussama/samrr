@@ -93,6 +93,11 @@ fn says_what_it_talks_to() {
     assert_eq!(agent.account().steam_id, STEAM_ID);
     assert_eq!(agent.account().language, "english");
     assert!(agent.account().online);
+
+    // What was decided about one account is not done to another.
+    assert_eq!(agent.expect_account(STEAM_ID), Ok(()));
+    let error = agent.expect_account(STEAM_ID + 1).unwrap_err();
+    assert_eq!(error.kind, AgentErrorKind::OtherAccount);
 }
 
 #[test]

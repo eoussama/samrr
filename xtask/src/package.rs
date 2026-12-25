@@ -254,8 +254,10 @@ mod tests {
         let built = tempdir()?;
         let release = built.path().join("release");
         fs::create_dir(&release)?;
-        for program in ["samrr", "samrr-cli", "samrr.exe", "samrr-cli.exe"] {
-            fs::write(release.join(program), program)?;
+        for program in PROGRAMS {
+            // What a program of Windows must do without is nothing to the others.
+            fs::write(release.join(program), "vcruntime140.dll")?;
+            fs::write(release.join(format!("{program}.exe")), "KERNEL32.dll")?;
         }
 
         let folder = tempdir()?;
