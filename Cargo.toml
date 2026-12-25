@@ -15,11 +15,15 @@ publish = false
 samrr-core = { path = "crates/core" }
 samrr-fake-steam = { path = "crates/fake-steam" }
 samrr-keyvalues = { path = "crates/keyvalues" }
+samrr-library = { path = "crates/library" }
 samrr-locate = { path = "crates/locate" }
+samrr-schema = { path = "crates/schema" }
+samrr-steam = { path = "crates/steam" }
 
 cc = "1"
 libloading = "0.9"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tempfile = "3"
 thiserror = "2"
 windows-registry = "0.101"

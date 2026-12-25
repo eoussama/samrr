@@ -312,9 +312,12 @@ impl Session {
         }
     }
 
-    /// Let go of the callbacks that wait already, so that an answer to an earlier request is
-    /// not taken for the answer to the next one.
-    fn forget_callbacks(&self) {
+    /// Let go of everything Steam has said that nobody waited for.
+    ///
+    /// Every request does this first, so that an answer to an earlier one is not taken for its
+    /// own. A program that waits for something else does it now and then, as Steam keeps what
+    /// it said until it is let go of.
+    pub fn forget_callbacks(&self) {
         self.connection
             .library
             .for_each_callback(self.connection.pipe, |_, _| {});

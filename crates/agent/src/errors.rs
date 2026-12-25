@@ -1,0 +1,99 @@
+//! What can go wrong between Samrr and Steam.
+
+use samrr_locate::LocateError;
+use samrr_schema::SchemaError;
+use samrr_steam::SteamError;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// What kind of thing went wrong, for whoever shows it to say what to do about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentErrorKind {
+    /// Steam is not on this computer, or was never started.
+    NotInstalled,
+
+    /// Steam is not running, or nobody is signed in to it.
+    NotRunning,
+
+    /// The account does not own the app.
+    NotOwned,
+
+    /// The app has no achievements and no statistics.
+    NothingToManage,
+
+    /// Steam did not take a change. Nothing was stored.
+    Refused,
+
+    /// Steam did not answer. What was asked for may still happen.
+    Unanswered,
+
+    /// Anything else, which only its message explains.
+    Other,
+}
+
+/// What went wrong between Samrr and Steam, in words a player can read.
+#[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
+#[error("{message}")]
+pub struct AgentError {
+    /// What kind of thing went wrong.
+    pub kind: AgentErrorKind,
+
+    /// What went wrong, in words.
+    pub message: String,
+}
+
+impl AgentError {
+    /// An error of a kind, in words.
+    pub(crate) fn new(kind: AgentErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    /// The error for an agent that ended, or that cannot be understood.
+    pub(crate) fn lost(reason: impl std::fmt::Display) -> Self {
+        Self::new(
+            AgentErrorKind::Other,
+            format!("the part of Samrr that talks to Steam stopped working: {reason}"),
+        )
+    }
+}
+
+impl From<LocateError> for AgentError {
+    fn from(error: LocateError) -> Self {
+        Self::new(AgentErrorKind::NotInstalled, error.to_string())
+    }
+}
+
+impl From<SchemaError> for AgentError {
+    fn from(error: SchemaError) -> Self {
+        let kind = match error {
+            SchemaError::MissingGame { .. } => AgentErrorKind::NothingToManage,
+            SchemaError::Damaged(_) => AgentErrorKind::Other,
+        };
+
+        Self::new(kind, error.to_string())
+    }
+}
+
+impl From<SteamError> for AgentError {
+    fn from(error: SteamError) -> Self {
+        let kind = match error {
+            SteamError::NotRunning => AgentErrorKind::NotRunning,
+            SteamError::StatsUnavailable { .. } => AgentErrorKind::NotOwned,
+            SteamError::ChangeRefused { .. }
+            | SteamError::StoreRefused
+            | SteamError::StoreRejected
+            | SteamError::StoreFailed { .. }
+            | SteamError::ResetRefused => AgentErrorKind::Refused,
+            SteamError::TimedOut { .. } => AgentErrorKind::Unanswered,
+            SteamError::Load { .. }
+            | SteamError::MissingInterface { .. }
+            | SteamError::AppMismatch { .. } => AgentErrorKind::Other,
+        };
+
+        Self::new(kind, error.to_string())
+    }
+}
