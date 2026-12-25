@@ -12,8 +12,12 @@ repository = "https://github.com/eoussama/samrr"
 publish = false
 
 [workspace.dependencies]
+samrr-fake-steam = { path = "crates/fake-steam" }
 samrr-keyvalues = { path = "crates/keyvalues" }
+samrr-locate = { path = "crates/locate" }
 
+cc = "1"
+libloading = "0.9"
 tempfile = "3"
 thiserror = "2"
 windows-registry = "0.101"

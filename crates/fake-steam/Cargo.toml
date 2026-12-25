@@ -1,0 +1,21 @@
+[package]
+name = "samrr-fake-steam"
+description = "A Steam that is not there: a client library in C++ and the files around it, for the tests and for trying the app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+samrr-keyvalues.workspace = true
+samrr-locate.workspace = true
+tempfile.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+[lints]
+workspace = true
