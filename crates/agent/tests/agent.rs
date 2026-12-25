@@ -8,6 +8,7 @@ use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
 use samrr_fake_steam::{
     FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
+    in_own_process,
 };
 
 /// The game the tests are about.
@@ -381,5 +382,76 @@ fn says_when_an_agent_stops_working() {
         pretender(&steam, "echo '@samrr what'")
             .describe_app(GAME)
             .is_err()
+    );
+}
+
+#[test]
+fn a_game_with_one_side_is_worth_managing() {
+    let achievements = FakeApp::game(GAME, "Lantern Keep")
+        .with_achievement(FakeAchievement::new("ONE", "One", ""));
+    let stats = FakeApp::game(EMPTY, "Tidebreaker").with_stat(FakeStat::new(
+        "Lamps",
+        "Lamps",
+        FakeStatValue::Integer(1),
+    ));
+    let steam = FakeSteam::new(&[achievements, stats]);
+    let load = |app_id| start(&steam, Some(app_id)).unwrap().load().unwrap();
+
+    assert_eq!(load(GAME).achievements.len(), 1);
+    assert_eq!(load(EMPTY).stats.len(), 1);
+}
+
+#[test]
+fn asks_the_client_for_the_names_no_file_has() {
+    let steam = FakeSteam::new(&apps());
+    fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
+    let pictures = steam.install().library_cache();
+    fs::create_dir_all(pictures.join(GAME.to_string())).unwrap();
+
+    let listing = start(&steam, None).unwrap().list_apps().unwrap();
+
+    assert_eq!(listing.apps.len(), 1);
+    assert_eq!(listing.apps[0].name, "Lantern Keep");
+    assert!(listing.warning.is_some());
+}
+
+/// How many programs this one started that it has not seen the end of.
+#[cfg(target_os = "linux")]
+fn children() -> usize {
+    let own = std::process::id().to_string();
+
+    // After its name in brackets, a program has its state and then the number of its parent.
+    fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| fs::read_to_string(entry.ok()?.path().join("stat")).ok())
+        .filter(|stat| {
+            stat.rsplit(')')
+                .next()
+                .and_then(|rest| rest.split_whitespace().nth(1))
+                == Some(own.as_str())
+        })
+        .count()
+}
+
+// Steam takes an agent for a game that runs for as long as it is there.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_agent_is_gone_once_it_is_let_go_of() {
+    let steam = FakeSteam::new(&apps());
+
+    // The other tests have agents of their own, so this one counts where there are none.
+    in_own_process(
+        "an_agent_is_gone_once_it_is_let_go_of",
+        &steam,
+        None,
+        |_| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_samrr-agent"));
+            command.stdin(Stdio::piped());
+            let agent = Agent::start(command, None).unwrap();
+            assert_eq!(children(), 1);
+
+            drop(agent);
+            assert_eq!(children(), 0);
+        },
     );
 }
