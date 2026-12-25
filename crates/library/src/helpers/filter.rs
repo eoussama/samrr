@@ -11,6 +11,7 @@ pub fn filter_apps(apps: &[App], filter: &AppFilter) -> Vec<usize> {
     apps.iter()
         .enumerate()
         .filter(|(_, app)| filter.kinds.contains(&app.kind))
+        .filter(|(_, app)| app.manageable || filter.unmanageable)
         .filter(|(_, app)| Some(app.id) == app_id || app.name.to_lowercase().contains(&query))
         .map(|(place, _)| place)
         .collect()

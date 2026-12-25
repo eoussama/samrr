@@ -6587,6 +6587,7 @@ dependencies = [
  "samrr-fake-steam",
  "samrr-keyvalues",
  "samrr-locate",
+ "samrr-schema",
  "serde",
  "tempfile",
  "thiserror 2.0.24",

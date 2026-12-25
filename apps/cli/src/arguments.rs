@@ -25,7 +25,7 @@ pub(crate) enum Command {
         #[arg(short, long, default_value = "")]
         search: String,
 
-        /// Demos, mods and software too
+        /// Demos, mods and software too, and what has no achievements
         #[arg(short, long)]
         all: bool,
 

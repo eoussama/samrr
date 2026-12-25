@@ -28,6 +28,9 @@ pub const KEEP: u32 = 10;
 /// Another game.
 pub const TIDE: u32 = 20;
 
+/// A game with no achievements and no statistics.
+pub const EMPTY: u32 = 50;
+
 /// A game that is owned but that the client says nothing about.
 pub const UNLISTED: u32 = 40;
 
@@ -48,7 +51,10 @@ pub fn apps() -> Vec<FakeApp> {
             "Set sail",
             "Leave the harbor",
         )),
-        FakeApp::game(30, "Lantern Keep Demo").of_kind("Demo"),
+        FakeApp::game(30, "Lantern Keep Demo")
+            .of_kind("Demo")
+            .with_achievement(FakeAchievement::new("TRY", "Try it", "")),
+        FakeApp::game(EMPTY, "Lantern Keep Server"),
     ]
 }
 

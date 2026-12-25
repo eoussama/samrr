@@ -6,6 +6,7 @@ use std::path::Path;
 
 use samrr_fake_steam::{
     ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeSteam, app_info_file, app_info_parts,
+    schema_file,
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
@@ -267,6 +268,40 @@ fn tells_apps_of_the_same_name_apart() {
 }
 
 #[test]
+fn takes_an_app_for_empty_only_when_steam_says_so() {
+    let defined =
+        FakeApp::game(3, "Defined").with_achievement(FakeAchievement::new("ONE", "One", ""));
+    let steam = FakeSteam::new(&[
+        FakeApp::game(1, "Marked").with_achievement(FakeAchievement::new("ONE", "One", "")),
+        FakeApp::game(2, "Nothing in it"),
+        // Neither is marked, and the client keeps what one of them defines.
+        FakeApp::game(3, "Defined"),
+        FakeApp::game(4, "Damaged"),
+    ]);
+    let account = FakeAccount {
+        owned: vec![1, 2, 3, 4, 5],
+        names: vec![(5, "Not described")],
+    };
+    let schema = |app_id| steam.install().schema(app_id);
+
+    fs::remove_file(schema(1)).unwrap();
+    write(&schema(3), schema_file(&defined));
+    write(&schema(4), [1, 2, 3]);
+    write(&steam.install().library_cache().join("5/header.jpg"), "");
+
+    let list = list_apps(&library(&steam, &account));
+    let empty: Vec<_> = list
+        .apps
+        .iter()
+        .filter(|app| !app.manageable)
+        .map(|app| app.id)
+        .collect();
+
+    assert_eq!(list.apps.len(), 5);
+    assert_eq!(empty, [4, 2]);
+}
+
+#[test]
 fn describes_an_app_by_its_number_whatever_its_kind() {
     let steam = FakeSteam::new(&apps());
     let account = owner(&[20, 40, 70]);
@@ -447,12 +482,17 @@ fn searches_by_name_by_number_and_by_kind() {
         name: name.to_owned(),
         kind,
         artwork: Artwork::Url(String::new()),
+        manageable: true,
         told_apart_by: None,
     };
     let apps = [
         app(10, "Lantern Keep", AppKind::Game),
         app(20, "Tidebreaker 10", AppKind::Game),
         app(30, "Lantern Keep Demo", AppKind::Demo),
+        App {
+            manageable: false,
+            ..app(40, "Lantern Keep Test", AppKind::Game)
+        },
     ];
 
     let found = |query: &str, kinds: &[AppKind]| {
@@ -461,6 +501,7 @@ fn searches_by_name_by_number_and_by_kind() {
             &AppFilter {
                 query: query.to_owned(),
                 kinds: kinds.iter().copied().collect(),
+                unmanageable: false,
             },
         )
     };
@@ -472,6 +513,21 @@ fn searches_by_name_by_number_and_by_kind() {
     assert_eq!(found("10", &AppKind::ALL), [0, 1]);
     assert_eq!(found("nothing", &AppKind::ALL), [] as [usize; 0]);
     assert_eq!(AppFilter::default().kinds, HashSet::from([AppKind::Game]));
+
+    // What there is nothing to do in is shown only when it is asked for, whatever is searched.
+    let with_all = |query: &str| {
+        filter_apps(
+            &apps,
+            &AppFilter {
+                query: query.to_owned(),
+                unmanageable: true,
+                ..AppFilter::default()
+            },
+        )
+    };
+    assert_eq!(with_all(""), [0, 1, 3]);
+    assert_eq!(with_all("40"), [3]);
+    assert_eq!(found("40", &AppKind::ALL), [] as [usize; 0]);
 }
 
 #[test]

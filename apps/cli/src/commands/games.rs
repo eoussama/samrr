@@ -19,6 +19,7 @@ pub(crate) fn games(search: String, all: bool, json: bool) -> Result<(), Failure
     let filter = AppFilter {
         query: search,
         kinds,
+        unmanageable: all,
     };
     let apps: Vec<&App> = filter_apps(&listing.apps, &filter)
         .into_iter()

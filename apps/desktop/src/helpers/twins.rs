@@ -61,6 +61,7 @@ mod tests {
                 name: "Harbor".to_owned(),
                 kind: AppKind::Game,
                 artwork: Artwork::Url(String::new()),
+                manageable: true,
                 told_apart_by,
             })
         };

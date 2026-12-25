@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use samrr_keyvalues::{Section, Value};
 use samrr_locate::SteamInstall;
+use samrr_schema::read_schema;
 
 use super::app_info::AppInfoFile;
 use super::artwork::{artwork_url, local_artwork};
@@ -151,8 +152,33 @@ fn describe<A: Account>(
         name,
         kind,
         artwork,
+        manageable: may_be_managed(library.install, app_id, common),
         told_apart_by: None,
     })
+}
+
+/// Whether an app may have achievements or statistics.
+///
+/// Steam marks those whose achievements the community shows. One that is not marked is still
+/// taken to have some when the client keeps what it defines and that is not nothing, or when
+/// nothing describes it: what is shown for nothing is a smaller mistake than what is hidden.
+fn may_be_managed(install: &SteamInstall, app_id: u32, common: Option<&Section>) -> bool {
+    let is_marked = common.is_none_or(|common| {
+        common
+            .get("community_visible_stats")
+            .and_then(Value::to_text)
+            .is_some_and(|mark| mark != "0")
+    });
+
+    is_marked || defines_something(install, app_id)
+}
+
+/// Whether the client keeps a schema of an app with an achievement or a statistic in it.
+fn defines_something(install: &SteamInstall, app_id: u32) -> bool {
+    fs::read(install.schema(app_id))
+        .ok()
+        .and_then(|bytes| read_schema(&bytes, app_id, FALLBACK_LANGUAGE).ok())
+        .is_some_and(|schema| !schema.achievements.is_empty() || !schema.stats.is_empty())
 }
 
 /// The file name of the wide picture of an app, in `language` when there is one in it.

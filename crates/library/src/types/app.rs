@@ -33,6 +33,9 @@ pub struct App {
     /// The wide picture that stands for it.
     pub artwork: Artwork,
 
+    /// Whether it may have achievements or statistics. It does not only when Steam says so.
+    pub manageable: bool,
+
     /// What tells it from another app of the same name, when the library has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told_apart_by: Option<Difference>,

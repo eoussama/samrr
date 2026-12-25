@@ -97,6 +97,10 @@ pub struct LibraryView {
     search: Entity<InputState>,
     pub(super) list: Entity<ListState<LibraryDelegate>>,
 
+    /// How many of the apps that are looked for have no achievements and no statistics, shown or
+    /// not.
+    unmanageable: usize,
+
     /// The number that is searched for, when no app of the library has it.
     wanted: Option<u32>,
 
@@ -141,10 +145,12 @@ impl LibraryView {
             warning: None,
             filter: AppFilter {
                 kinds: Settings::get(cx).kinds.iter().copied().collect(),
+                unmanageable: Settings::get(cx).unmanageable,
                 ..AppFilter::default()
             },
             search,
             list,
+            unmanageable: 0,
             wanted: None,
             looking_for: None,
             not_found: None,
@@ -266,14 +272,27 @@ impl LibraryView {
             .ok()
             .filter(|app_id| *app_id != 0);
 
-        self.wanted = self.list.update(cx, |list, cx| {
+        let every = AppFilter {
+            unmanageable: true,
+            ..filter.clone()
+        };
+
+        (self.unmanageable, self.wanted) = self.list.update(cx, |list, cx| {
             let delegate = list.delegate_mut();
+            let every = filter_apps(&delegate.apps, &every);
+            let unmanageable = every
+                .iter()
+                .filter(|place| !delegate.apps[**place].manageable)
+                .count();
+
             delegate.shown = filter_apps(&delegate.apps, filter);
             delegate.went_to = None;
             delegate.searching = !filter.query.trim().is_empty();
             cx.notify();
 
-            number.filter(|app_id| delegate.apps.iter().all(|app| app.id != *app_id))
+            let wanted = number.filter(|app_id| delegate.apps.iter().all(|app| app.id != *app_id));
+
+            (unmanageable, wanted)
         });
 
         self.not_found = None;
@@ -410,6 +429,15 @@ impl LibraryView {
         self.apply_filter(cx);
     }
 
+    /// Show or leave out the apps with no achievements and no statistics, and remember it.
+    fn toggle_unmanageable(&mut self, cx: &mut Context<Self>) {
+        self.filter.unmanageable = !self.filter.unmanageable;
+
+        let unmanageable = self.filter.unmanageable;
+        Settings::update(cx, |settings| settings.unmanageable = unmanageable);
+        self.apply_filter(cx);
+    }
+
     /// What stands in for the rows when there are none.
     ///
     /// The list asks for it while it is drawn, so nothing here can look at the list.
@@ -426,6 +454,14 @@ impl LibraryView {
                 "Nothing is shown",
                 "Choose at least one kind of app to show.".into(),
             ),
+            (None, None) if self.unmanageable > 0 => (
+                "Nothing with achievements",
+                format!(
+                    "{} left out, with no achievements and no statistics.",
+                    count(self.unmanageable, "app is", "apps are"),
+                )
+                .into(),
+            ),
             (None, None) if self.filter.query.trim().is_empty() => (
                 "Nothing here",
                 "The account has no apps of the kinds that are shown.".into(),
@@ -437,6 +473,20 @@ impl LibraryView {
         };
 
         notice(IconName::SearchX, title, explanation, cx)
+            .when(app_id.is_none() && self.unmanageable > 0, |this| {
+                this.child(
+                    Button::new("show-unmanageable")
+                        .mt_2()
+                        .small()
+                        .label(if self.unmanageable == 1 {
+                            "Show it"
+                        } else {
+                            "Show them"
+                        })
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
+                )
+            })
             .when_some(
                 app_id.filter(|_| self.not_found.is_none()),
                 |this, app_id| {
@@ -469,23 +519,38 @@ impl LibraryView {
             )
     }
 
-    /// The kinds that are shown.
+    /// What is shown: the kinds, and whether those there is nothing to do in are too.
     fn render_kinds(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let kinds = AppKind::ALL.into_iter().map(|kind| {
+            let name = kind_name(kind);
+
+            Checkbox::new(name)
+                .small()
+                .label(name)
+                .cursor_pointer()
+                .checked(self.filter.kinds.contains(&kind))
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_kind(kind, cx)))
+        });
+        let kinds: Vec<_> = kinds.collect();
+
         h_flex()
             .flex_none()
-            .gap_4()
-            .children(AppKind::ALL.into_iter().map(|kind| {
-                let name = kind_name(kind);
-
-                Checkbox::new(name)
+            .flex_wrap()
+            .gap_x_4()
+            .gap_y_2()
+            .children(kinds)
+            .child(
+                Checkbox::new("unmanageable")
                     .small()
-                    .label(name)
+                    .label(match self.unmanageable {
+                        0 => "Without achievements".to_owned(),
+                        number => format!("Without achievements ({number})"),
+                    })
+                    .tooltip("Also show those with no achievements and no statistics")
                     .cursor_pointer()
-                    .checked(self.filter.kinds.contains(&kind))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_kind(kind, cx);
-                    }))
-            }))
+                    .checked(self.filter.unmanageable)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
+            )
     }
 
     /// Reading the library again.
@@ -513,7 +578,12 @@ impl LibraryView {
                     .gap_5()
                     .px(SIDE)
                     .py_3()
-                    .child(self.render_search(cx).w(px(320.)))
+                    .child(
+                        self.render_search(cx)
+                            .flex_1()
+                            .min_w(px(160.))
+                            .max_w(px(320.)),
+                    )
                     .child(self.render_kinds(cx))
                     .child(div().flex_1())
                     .child(self.render_reload(cx)),

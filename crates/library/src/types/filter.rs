@@ -12,14 +12,18 @@ pub struct AppFilter {
 
     /// The kinds that are shown.
     pub kinds: HashSet<AppKind>,
+
+    /// Whether those with no achievements and no statistics are shown too.
+    pub unmanageable: bool,
 }
 
 impl Default for AppFilter {
-    /// Every game, which is what a player looks for first.
+    /// Every game there is something to do in, which is what a player looks for first.
     fn default() -> Self {
         Self {
             query: String::new(),
             kinds: HashSet::from([AppKind::Game]),
+            unmanageable: false,
         }
     }
 }

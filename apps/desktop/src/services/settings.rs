@@ -31,13 +31,19 @@ pub struct Settings {
 
     /// The kinds of apps the library shows.
     pub kinds: Vec<AppKind>,
+
+    /// Whether the library shows the apps with no achievements and no statistics too.
+    pub unmanageable: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
+        let filter = AppFilter::default();
+
         Self {
             appearance: Appearance::default(),
-            kinds: AppFilter::default().kinds.into_iter().collect(),
+            kinds: filter.kinds.into_iter().collect(),
+            unmanageable: filter.unmanageable,
         }
     }
 }

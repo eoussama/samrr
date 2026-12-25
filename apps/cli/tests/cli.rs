@@ -5,7 +5,7 @@ use std::process::{Command, Output, Stdio};
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID};
 
 /// The apps of the tests.
-fn apps() -> [FakeApp; 3] {
+fn apps() -> [FakeApp; 4] {
     [
         FakeApp::game(10, "Lantern Keep")
             .with_achievement(FakeAchievement::new("LAMP", "First light", "Light a lamp"))
@@ -15,8 +15,13 @@ fn apps() -> [FakeApp; 3] {
                 FakeStat::new("Lamps", "Lamps lit", FakeStatValue::Integer(3)).between(0, 100),
             )
             .with_stat(FakeStat::new("Depth", "Depth", FakeStatValue::Float(-1.5))),
-        FakeApp::game(20, "Tidebreaker"),
+        FakeApp::game(20, "Tidebreaker").with_achievement(FakeAchievement::new(
+            "SAIL",
+            "Set sail",
+            "Leave the harbor",
+        )),
         FakeApp::game(30, "Lantern Keep Demo").of_kind("Demo"),
+        FakeApp::game(40, "Lantern Keep Server"),
     ]
 }
 
@@ -64,7 +69,10 @@ fn lists_games() {
         succeed(&steam, &["games", "--search", "tide"]),
         "        20  Tidebreaker\n"
     );
-    assert!(succeed(&steam, &["games", "--all"]).contains("Lantern Keep Demo"));
+
+    let all = succeed(&steam, &["games", "--all"]);
+    assert!(all.contains("Lantern Keep Demo"));
+    assert!(all.contains("Lantern Keep Server"));
 }
 
 #[test]
@@ -167,7 +175,7 @@ fn the_doctor_finds_steam_and_keeps_the_account_to_itself() {
     let printed = succeed(&steam, &["doctor"]);
 
     assert!(printed.contains("Everything Samrr needs is there."));
-    assert!(printed.contains("Apps         3"));
+    assert!(printed.contains("Apps         4"));
     assert!(!printed.contains(&STEAM_ID.to_string()));
 }
 

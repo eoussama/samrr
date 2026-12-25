@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 samrr-keyvalues.workspace = true
 samrr-locate.workspace = true
+samrr-schema.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

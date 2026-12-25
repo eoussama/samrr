@@ -319,6 +319,32 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+
+    // Whoever looks for one is told why it is not there, and can have it shown.
+    samrr.write("server");
+    assert_eq!(samrr.shown(), [] as [&str; 0]);
+    samrr.click("show-unmanageable");
+    assert_eq!(samrr.shown(), ["Lantern Keep Server"]);
+
+    samrr.press("escape");
+    assert_eq!(
+        samrr.shown(),
+        ["Lantern Keep", "Lantern Keep Server", "Tidebreaker"],
+    );
+    assert!(
+        samrr
+            .read("app/samrr-data/settings.json")
+            .contains("\"unmanageable\": true")
+    );
+
+    samrr.click("unmanageable");
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+}
+
+#[gpui_kit::test]
 fn goes_back_to_the_library(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     assert!(!samrr.is_there("back"));
@@ -529,7 +555,10 @@ fn starts_with_the_settings_there_are(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn draws_only_the_rows_in_sight_of_a_library_of_thousands(cx: &mut TestAppContext) {
     let many: Vec<_> = (1..=2_000)
-        .map(|id| FakeApp::game(id, &format!("Game {id:04}")))
+        .map(|id| {
+            FakeApp::game(id, &format!("Game {id:04}"))
+                .with_achievement(FakeAchievement::new("ONE", "One", ""))
+        })
         .collect();
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&many), computer());
 
