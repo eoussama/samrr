@@ -6,6 +6,7 @@
 //
 // FAKE_STEAM_STATE names the file. Each line is one fact, its fields set apart by tabs:
 //
+//   start        <name>                             which start of the client this is
 //   option       <name>
 //   app          <app>                                  an app the account owns
 //   data         <app> <key> <value>

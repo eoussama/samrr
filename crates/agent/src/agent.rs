@@ -121,7 +121,9 @@ impl Agent {
     /// # Errors
     ///
     /// An [`AgentError`] when Steam does not take a change or does not answer, or when the
-    /// agent ended.
+    /// agent ended. One of the kind [`Unread`](crate::AgentErrorKind::Unread) says that all of
+    /// them are stored, and one of the kind [`Unanswered`](crate::AgentErrorKind::Unanswered)
+    /// that some may be.
     pub fn store(&mut self, changes: Changes) -> Result<Game, AgentError> {
         self.game(&Request::Store(changes))
     }
@@ -131,7 +133,8 @@ impl Agent {
     ///
     /// # Errors
     ///
-    /// An [`AgentError`] when Steam refuses or does not answer, or when the agent ended.
+    /// An [`AgentError`] when Steam refuses or does not answer, or when the agent ended. One of
+    /// the kind [`Unread`](crate::AgentErrorKind::Unread) says that it is done all the same.
     pub fn reset(&mut self, achievements_too: bool) -> Result<Game, AgentError> {
         self.game(&Request::Reset { achievements_too })
     }

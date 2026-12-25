@@ -47,7 +47,7 @@ An interface is a C++ object whose methods are called through a table, by their 
 
 ## Reading and storing
 
-1. `RequestUserStats` asks for the achievements and statistics of the player. The callback `UserStatsReceived`, 1101, says when they are there. Until then the client knows none.
+1. `RequestUserStats` asks for the achievements and statistics of the player. The callback `UserStatsReceived`, 1101, says when they are there. Until then the client knows none. A result of 2 means that Steam has nothing to give, as the account does not own the game or the game defines nothing. After any other failure it can be asked again.
 2. The client has then written the schema of the game, which holds the names and the limits.
 3. `SetAchievement`, `ClearAchievement` and `SetStat` change them in the client.
 4. `StoreStats` sends them. The callback `UserStatsStored`, 1102, says how it went. A result of 8 means that a value went against its limits, and that the client undid the changes.
@@ -69,4 +69,4 @@ No interface lists what an account owns. Samrr asks about every app the first fi
 
 `appinfo.vdf` starts with a number that says how it is written: `0x07564427` to `0x07564429` are known. The last has a table of keys at its end, whose place follows the header. Each app is then its number, the length of what follows, a header of 40 bytes, a checksum of 20 in all but the first, and its KeyValues.
 
-Each of the many files starts with `0x0756442a`, then has numbers of 32 bits: always 1, which file it is, how many there are, how many apps it has, the length of the index, how many keys there are, the length of the keys, the length of the apps, and two checksums. The index follows, with the number of each app, where it is among the apps, its length, the length of a summary, and the summary. Then come the keys and the apps, each after a checksum of 20 bytes. The client writes these files from the old one and deletes that. [SteamAppInfo](https://github.com/SteamDatabase/SteamAppInfo) describes every version.
+Each of the many files starts with `0x0756442a`, then has numbers of 32 bits: always 1, which file it is, how many there are, how many apps it has, the length of the index, how many keys there are, the length of the keys, the length of the apps, and two checksums. The index follows, with the number of each app, where it is among the apps, its length, the length of a summary, and the summary. Then come the keys and the apps, each after a checksum of 20 bytes. The client writes these files from the old one and deletes that. While both are there, Samrr reads the old one after them. [SteamAppInfo](https://github.com/SteamDatabase/SteamAppInfo) describes every version.

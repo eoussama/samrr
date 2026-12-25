@@ -70,7 +70,8 @@ pub struct GameView {
     pub(super) app: App,
     connection: Connection,
 
-    /// The game with what is to change, or `None` until Steam gave it for the first time.
+    /// The game with what is to change, or `None` while there is none to show: until Steam gave it,
+    /// and after something was stored that could not be read back.
     pub(super) editor: Option<Editor>,
 
     /// What Steam is being asked for, when it is.
@@ -172,7 +173,8 @@ impl GameView {
         &self.app
     }
 
-    /// The game with what is to change, or `None` until Steam gave it for the first time.
+    /// The game with what is to change, or `None` while there is none to show: until Steam gave it,
+    /// and after something was stored that could not be read back.
     #[must_use]
     pub fn editor(&self) -> Option<&Editor> {
         self.editor.as_ref()

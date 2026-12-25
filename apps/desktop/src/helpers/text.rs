@@ -61,19 +61,19 @@ mod tests {
 
     #[test]
     fn every_error_says_something_of_its_own() {
-        let titles: std::collections::HashSet<_> = [
+        let kinds = [
             AgentErrorKind::NotInstalled,
             AgentErrorKind::NotRunning,
             AgentErrorKind::NotOwned,
             AgentErrorKind::NothingToManage,
             AgentErrorKind::Refused,
             AgentErrorKind::Unanswered,
+            AgentErrorKind::Unread,
             AgentErrorKind::Other,
-        ]
-        .map(error_title)
-        .into();
+        ];
+        let titles = std::collections::HashSet::from(kinds.map(error_title));
 
-        assert_eq!(titles.len(), 7);
+        assert_eq!(titles.len(), kinds.len());
         assert_eq!(
             error_title(AgentErrorKind::NotRunning),
             "Steam is not running"

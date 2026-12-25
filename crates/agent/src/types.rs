@@ -66,6 +66,6 @@ pub(crate) enum Response {
     /// Where the player stands with the game, after whatever was asked for.
     Game(Game),
 
-    /// What was asked for did not happen.
+    /// What was asked for did not happen, or could not be told of.
     Failed(AgentError),
 }

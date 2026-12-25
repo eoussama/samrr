@@ -106,3 +106,19 @@ fn a_section_knows_whether_there_is_anything_in_it() {
     assert!(Section::new().is_empty());
     assert!(!Section::new().with("a", 1).is_empty());
 }
+
+#[test]
+fn an_empty_text_counts_as_none() {
+    let section = Section::new()
+        .with("name", "Spacewar")
+        .with("number", 480)
+        .with("empty", "")
+        .with("section", Section::new());
+
+    assert_eq!(section.text("NAME").as_deref(), Some("Spacewar"));
+    assert_eq!(section.text("number").as_deref(), Some("480"));
+
+    for key in ["empty", "section", "missing"] {
+        assert_eq!(section.text(key), None, "{key}");
+    }
+}

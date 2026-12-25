@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use samrr_library::{App, AppFilter, AppKind, find_apps};
 
-use super::{connect, json, print};
+use super::{connect, harmless, json, print};
 use crate::failure::Failure;
 
 /// Print the apps the account owns that hold `search`.
@@ -39,7 +39,7 @@ pub(crate) fn games(search: String, all: bool, as_json: bool) -> Result<(), Fail
     print(&text)?;
 
     if let Some(warning) = listing.warning {
-        eprintln!("Some apps may be missing: {warning}");
+        eprintln!("Some apps may be missing: {}", harmless(&warning));
     }
 
     Ok(())
