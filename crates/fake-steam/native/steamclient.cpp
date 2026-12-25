@@ -1,0 +1,460 @@
+// A Steam client that knows what a file tells it, for the tests to load in place of the real one.
+//
+// It is a real C++ library behind the same three exports, so what the tests hold Samrr to is
+// what a compiler makes of the interfaces: the order of the virtual tables, the way a method
+// returns an account, and the packing of a callback.
+//
+// FAKE_STEAM_STATE names the file. Each line is one fact, its fields set apart by tabs:
+//
+//   option       <name>
+//   app          <app>                                  an app the account owns
+//   data         <app> <key> <value>
+//   achievement  <app> <name> <0 or 1> <unlock time>
+//   int          <app> <name> <value>
+//   float        <app> <name> <value>
+//
+// What is stored is written back to it, so that the next program to load the client finds it.
+#include "interfaces.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if defined(_WIN32)
+#define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+namespace {
+
+constexpr HSteamPipe kPipe = 7;
+constexpr HSteamUser kUser = 3;
+constexpr uint64_t kAccount = 76561197960287930ULL;
+constexpr uint32_t kStoreTime = 1735100000;
+
+constexpr int kOk = 1;
+constexpr int kFail = 2;
+constexpr int kInvalidParam = 8;
+
+struct Achievement {
+    bool achieved = false;
+    uint32_t time = 0;
+};
+
+// The achievements and statistics of one app, by name.
+struct Stats {
+    std::map<std::string, Achievement> achievements;
+    std::map<std::string, int32_t> integers;
+    std::map<std::string, float> floats;
+};
+
+struct State {
+    std::set<std::string> options;
+    std::set<uint32_t> owned;
+    std::map<std::pair<uint32_t, std::string>, std::string> data;
+    std::map<uint32_t, Stats> stats;
+};
+
+State g_state;
+Stats g_current;
+bool g_received = false;
+std::deque<std::pair<int, std::vector<uint8_t>>> g_callbacks;
+bool g_callback_taken = false;
+
+bool has(const char* option) { return g_state.options.count(option) > 0; }
+
+uint32_t running_app() {
+    const char* app = std::getenv("SteamAppId");
+    return app == nullptr ? 0 : static_cast<uint32_t>(std::strtoul(app, nullptr, 10));
+}
+
+const char* state_path() {
+    const char* path = std::getenv("FAKE_STEAM_STATE");
+    return path == nullptr ? "" : path;
+}
+
+void load_state() {
+    g_state = State{};
+    std::ifstream file(state_path());
+    std::string line;
+
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        std::vector<std::string> fields;
+        std::stringstream stream(line);
+        std::string field;
+        while (std::getline(stream, field, '\t')) {
+            fields.push_back(field);
+        }
+
+        if (fields.size() < 2) {
+            continue;
+        }
+
+        const std::string& kind = fields[0];
+        if (kind == "option") {
+            g_state.options.insert(fields[1]);
+            continue;
+        }
+
+        const uint32_t app = static_cast<uint32_t>(std::strtoul(fields[1].c_str(), nullptr, 10));
+        if (kind == "app") {
+            g_state.owned.insert(app);
+        } else if (kind == "data" && fields.size() == 4) {
+            g_state.data[{app, fields[2]}] = fields[3];
+        } else if (kind == "achievement" && fields.size() == 5) {
+            g_state.stats[app].achievements[fields[2]] = Achievement{
+                fields[3] == "1",
+                static_cast<uint32_t>(std::strtoul(fields[4].c_str(), nullptr, 10)),
+            };
+        } else if (kind == "int" && fields.size() == 4) {
+            g_state.stats[app].integers[fields[2]] =
+                static_cast<int32_t>(std::strtol(fields[3].c_str(), nullptr, 10));
+        } else if (kind == "float" && fields.size() == 4) {
+            g_state.stats[app].floats[fields[2]] = std::strtof(fields[3].c_str(), nullptr);
+        }
+    }
+}
+
+void save_state() {
+    std::ofstream file(state_path(), std::ios::trunc | std::ios::binary);
+    file.precision(9);
+
+    for (const auto& option : g_state.options) {
+        file << "option\t" << option << "\n";
+    }
+    for (const auto app : g_state.owned) {
+        file << "app\t" << app << "\n";
+    }
+    for (const auto& [key, value] : g_state.data) {
+        file << "data\t" << key.first << "\t" << key.second << "\t" << value << "\n";
+    }
+    for (const auto& [app, stats] : g_state.stats) {
+        for (const auto& [name, achievement] : stats.achievements) {
+            file << "achievement\t" << app << "\t" << name << "\t" << achievement.achieved << "\t"
+                 << achievement.time << "\n";
+        }
+        for (const auto& [name, value] : stats.integers) {
+            file << "int\t" << app << "\t" << name << "\t" << value << "\n";
+        }
+        for (const auto& [name, value] : stats.floats) {
+            file << "float\t" << app << "\t" << name << "\t" << value << "\n";
+        }
+    }
+}
+
+// The number of a game as a callback gives it, which has room for 24 bits of that of its app.
+uint64_t game_id(uint32_t app) { return app & 0xFFFFFFu; }
+
+template <typename T>
+void tell(const T& callback) {
+    std::vector<uint8_t> bytes(sizeof(T));
+    std::memcpy(bytes.data(), &callback, sizeof(T));
+    g_callbacks.emplace_back(T::kKind, std::move(bytes));
+}
+
+class User final : public IUser {
+public:
+    HSteamUser GetHSteamUser() override { return kUser; }
+    bool BLoggedOn() override { return !has("offline"); }
+    SteamId GetSteamID() override { return SteamId{kAccount}; }
+} g_user;
+
+class UserStats final : public IUserStats {
+public:
+    bool GetStat(const char* name, int32_t* value) override {
+        return read(g_current.integers, name, value);
+    }
+
+    bool GetStat(const char* name, float* value) override {
+        return read(g_current.floats, name, value);
+    }
+
+    bool SetStat(const char* name, int32_t value) override {
+        return write(g_current.integers, name, value);
+    }
+
+    bool SetStat(const char* name, float value) override {
+        return write(g_current.floats, name, value);
+    }
+
+    bool UpdateAvgRateStat(const char*, float, double) override { return false; }
+
+    bool GetAchievement(const char* name, bool* achieved) override {
+        uint32_t time = 0;
+        return GetAchievementAndUnlockTime(name, achieved, &time);
+    }
+
+    bool SetAchievement(const char* name) override { return change(name, true); }
+    bool ClearAchievement(const char* name) override { return change(name, false); }
+
+    bool GetAchievementAndUnlockTime(const char* name, bool* achieved, uint32_t* time) override {
+        Achievement achievement;
+        if (!read(g_current.achievements, name, &achievement)) {
+            return false;
+        }
+
+        *achieved = achievement.achieved;
+        *time = achievement.time;
+        return true;
+    }
+
+    bool StoreStats() override {
+        if (!g_received || has("refuse-store")) {
+            return false;
+        }
+
+        const uint32_t app = running_app();
+        const bool rejected = has("reject-store");
+
+        if (rejected) {
+            g_current = g_state.stats[app];
+        } else {
+            g_state.stats[app] = g_current;
+            save_state();
+        }
+
+        if (!has("silent")) {
+            tell(StatsStored{game_id(app), rejected ? kInvalidParam : kOk});
+        }
+        return true;
+    }
+
+    int GetAchievementIcon(const char*) override { return 0; }
+
+    const char* GetAchievementDisplayAttribute(const char*, const char*) override { return ""; }
+
+    bool IndicateAchievementProgress(const char*, uint32_t, uint32_t) override { return false; }
+
+    uint32_t GetNumAchievements() override {
+        return static_cast<uint32_t>(g_current.achievements.size());
+    }
+
+    const char* GetAchievementName(uint32_t) override { return ""; }
+
+    SteamAPICall RequestUserStats(SteamId user) override {
+        if (user.all() != kAccount) {
+            return 0;
+        }
+        if (has("silent")) {
+            return 1;
+        }
+
+        const uint32_t app = running_app();
+        const bool owned = g_state.owned.count(app) > 0;
+
+        if (owned) {
+            g_current = g_state.stats[app];
+            g_received = true;
+        }
+
+        // Another game's word comes first, which is not to be taken for this one's.
+        tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
+        tell(StatsReceived{game_id(app), owned ? kOk : kFail, SteamId{kAccount}});
+        return 1;
+    }
+
+    bool GetUserStat(SteamId, const char*, int32_t*) override { return false; }
+    bool GetUserStat(SteamId, const char*, float*) override { return false; }
+    bool GetUserAchievement(SteamId, const char*, bool*) override { return false; }
+
+    bool GetUserAchievementAndUnlockTime(SteamId, const char*, bool*, uint32_t*) override {
+        return false;
+    }
+
+    bool ResetAllStats(bool achievements_too) override {
+        if (!g_received) {
+            return false;
+        }
+
+        for (auto& [name, value] : g_current.integers) {
+            value = 0;
+        }
+        for (auto& [name, value] : g_current.floats) {
+            value = 0.0f;
+        }
+        if (achievements_too) {
+            for (auto& [name, achievement] : g_current.achievements) {
+                achievement = Achievement{};
+            }
+        }
+        return StoreStats();
+    }
+
+private:
+    template <typename T>
+    static bool read(const std::map<std::string, T>& values, const char* name, T* value) {
+        const auto found = values.find(name);
+        if (!g_received || found == values.end()) {
+            return false;
+        }
+
+        *value = found->second;
+        return true;
+    }
+
+    template <typename T>
+    static bool write(std::map<std::string, T>& values, const char* name, T value) {
+        const auto found = values.find(name);
+        if (!g_received || found == values.end()) {
+            return false;
+        }
+
+        found->second = value;
+        return true;
+    }
+
+    static bool change(const char* name, bool achieved) {
+        const uint32_t time = achieved ? kStoreTime : 0;
+        return write(g_current.achievements, name, Achievement{achieved, time});
+    }
+} g_user_stats;
+
+class AppData final : public IAppData {
+public:
+    int GetAppData(uint32_t app, const char* key, char* value, int length) override {
+        const auto found = g_state.data.find({app, key});
+        if (found == g_state.data.end() || length <= 0) {
+            return 0;
+        }
+
+        std::snprintf(value, static_cast<size_t>(length), "%s", found->second.c_str());
+        return static_cast<int>(found->second.size()) + 1;
+    }
+} g_app_data;
+
+class Apps final : public IApps {
+public:
+    bool BIsSubscribed() override { return true; }
+    bool BIsLowViolence() override { return false; }
+    bool BIsCybercafe() override { return false; }
+    bool BIsVACBanned() override { return false; }
+    const char* GetCurrentGameLanguage() override { return has("french") ? "french" : "english"; }
+    const char* GetAvailableGameLanguages() override { return "english,french"; }
+    bool BIsSubscribedApp(uint32_t app) override { return g_state.owned.count(app) > 0; }
+} g_apps;
+
+class Utils final : public IUtils {
+public:
+    uint32_t GetSecondsSinceAppActive() override { return 0; }
+    uint32_t GetSecondsSinceComputerActive() override { return 0; }
+    int GetConnectedUniverse() override { return 1; }
+    uint32_t GetServerRealTime() override { return kStoreTime; }
+    const char* GetIPCountry() override { return "MA"; }
+    bool GetImageSize(int, uint32_t*, uint32_t*) override { return false; }
+    bool GetImageRGBA(int, uint8_t*, int) override { return false; }
+    bool GetCSERIPPort(uint32_t*, uint16_t*) override { return false; }
+    uint8_t GetCurrentBatteryPower() override { return 255; }
+    uint32_t GetAppID() override { return has("wrong-app") ? 1 : running_app(); }
+} g_utils;
+
+class Client final : public IClient {
+public:
+    HSteamPipe CreateSteamPipe() override {
+        load_state();
+        if (has("noisy")) {
+            // The real client prints to whatever loads it, and does not always end the line.
+            std::printf("Setting breakpad minidump AppID = %u\nCAppInfoCache", running_app());
+            std::fflush(stdout);
+        }
+        return has("no-pipe") ? 0 : kPipe;
+    }
+
+    bool BReleaseSteamPipe(HSteamPipe pipe) override { return pipe == kPipe; }
+
+    HSteamUser ConnectToGlobalUser(HSteamPipe pipe) override {
+        return pipe != kPipe || has("no-user") ? 0 : kUser;
+    }
+
+    HSteamUser CreateLocalUser(HSteamPipe*, int) override { return 0; }
+    void ReleaseUser(HSteamPipe, HSteamUser) override {}
+
+    IUser* GetISteamUser(HSteamUser user, HSteamPipe pipe, const char* version) override {
+        return knows(user, pipe, version, "SteamUser012") ? &g_user : nullptr;
+    }
+
+    void* GetISteamGameServer(HSteamUser, HSteamPipe, const char*) override { return nullptr; }
+    void SetLocalIPBinding(uint32_t, uint16_t) override {}
+    void* GetISteamFriends(HSteamUser, HSteamPipe, const char*) override { return nullptr; }
+
+    IUtils* GetISteamUtils(HSteamPipe pipe, const char* version) override {
+        return knows(kUser, pipe, version, "SteamUtils005") ? &g_utils : nullptr;
+    }
+
+    void* GetISteamMatchmaking(HSteamUser, HSteamPipe, const char*) override { return nullptr; }
+
+    void* GetISteamMatchmakingServers(HSteamUser, HSteamPipe, const char*) override {
+        return nullptr;
+    }
+
+    void* GetISteamGenericInterface(HSteamUser, HSteamPipe, const char*) override {
+        return nullptr;
+    }
+
+    IUserStats* GetISteamUserStats(
+        HSteamUser user, HSteamPipe pipe, const char* version) override {
+        const bool known = knows(user, pipe, version, "STEAMUSERSTATS_INTERFACE_VERSION013");
+        return known && !has("old-client") ? &g_user_stats : nullptr;
+    }
+
+    void* GetISteamGameServerStats(HSteamUser, HSteamPipe, const char*) override {
+        return nullptr;
+    }
+
+    void* GetISteamApps(HSteamUser user, HSteamPipe pipe, const char* version) override {
+        if (knows(user, pipe, version, "STEAMAPPS_INTERFACE_VERSION001")) {
+            return static_cast<IAppData*>(&g_app_data);
+        }
+        if (knows(user, pipe, version, "STEAMAPPS_INTERFACE_VERSION008")) {
+            return static_cast<IApps*>(&g_apps);
+        }
+        return nullptr;
+    }
+
+private:
+    static bool knows(
+        HSteamUser user, HSteamPipe pipe, const char* asked, const char* version) {
+        return user == kUser && pipe == kPipe && std::strcmp(asked, version) == 0;
+    }
+} g_client;
+
+}  // namespace
+
+EXPORT void* CreateInterface(const char* version, int* result) {
+    const bool known = std::strcmp(version, "SteamClient018") == 0;
+    if (result != nullptr) {
+        *result = known ? 0 : 1;
+    }
+    return known ? static_cast<IClient*>(&g_client) : nullptr;
+}
+
+// Like the real client, it gives nothing more until what it gave last is let go of.
+EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamAPICall*) {
+    if (pipe != kPipe || g_callbacks.empty() || g_callback_taken) {
+        return false;
+    }
+
+    auto& [kind, bytes] = g_callbacks.front();
+    *message = CallbackMessage{kUser, kind, bytes.data(), static_cast<int>(bytes.size())};
+    g_callback_taken = true;
+    return true;
+}
+
+EXPORT void Steam_FreeLastCallback(HSteamPipe pipe) {
+    if (pipe == kPipe && g_callback_taken) {
+        g_callbacks.pop_front();
+        g_callback_taken = false;
+    }
+}

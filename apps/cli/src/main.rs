@@ -1,0 +1,46 @@
+//! Samrr on the command line.
+//!
+//! It does what the window does, for scripts and for finding out why something does not work.
+
+mod arguments;
+mod commands;
+mod failure;
+
+use std::process::ExitCode;
+
+use clap::Parser;
+
+use crate::arguments::{Arguments, Command};
+use crate::failure::Failure;
+
+fn main() -> ExitCode {
+    if samrr_agent::is_agent() {
+        return samrr_agent::serve();
+    }
+
+    match run(Arguments::parse().command) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            eprintln!("error: {failure}");
+
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Do what was asked for.
+fn run(command: Command) -> Result<(), Failure> {
+    match command {
+        Command::Doctor => commands::doctor(),
+        Command::Games { search, all, json } => commands::games(search, all, json),
+        Command::Show { app_id, json } => commands::show(app_id, json),
+        Command::Unlock(which) => commands::change(&which, true),
+        Command::Lock(which) => commands::change(&which, false),
+        Command::SetStat { app_id, id, value } => commands::set_stat(app_id, &id, &value),
+        Command::Reset {
+            app_id,
+            achievements,
+            yes,
+        } => commands::reset(app_id, achievements, yes),
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "samrr-cli"
+description = "Samrr on the command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+samrr-agent.workspace = true
+samrr-core.workspace = true
+samrr-library.workspace = true
+samrr-locate.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+samrr-fake-steam.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,75 @@
+name: Check
+
+# Every push to main or develop and every pull request runs what `cargo xtask check` runs
+# before a commit: the audit, format, lint, tests and release build, on each platform
+# Samrr is released for.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only: nothing here publishes.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes an older run's result moot.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+
+    # What breaks on one platform is told apart from what breaks on both.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the toolchain pinned by rust-toolchain.toml.
+      - name: Setup Rust
+        run: rustup toolchain install
+
+      # What the window is drawn with. The tests open it without a screen.
+      - name: Install Linux Libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+
+      - name: Cache Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup the Audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Check
+        run: cargo xtask check
+
+      # What was built, to be tried on a computer that has Steam, which no runner does.
+      - name: Keep the Programs
+        uses: actions/upload-artifact@v7
+        with:
+          name: samrr-${{ runner.os }}
+          path: |
+            target/release/samrr
+            target/release/samrr-cli
+            target/release/samrr.exe
+            target/release/samrr-cli.exe
+          if-no-files-found: error
+          retention-days: 14

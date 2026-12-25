@@ -1,0 +1,20 @@
+[package]
+name = "samrr-steam"
+description = "The Steam client, loaded from where it is installed and called through its own interfaces"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+samrr-fake-steam.workspace = true
+
+[lints]
+workspace = true

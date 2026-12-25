@@ -1,0 +1,87 @@
+//! Changing where the player stands with a game.
+
+use samrr_agent::Agent;
+use samrr_core::{BulkAction, Editor};
+
+use super::show::game_text;
+use super::{connect, print};
+use crate::arguments::Which;
+use crate::failure::Failure;
+
+/// Unlock or lock achievements of a game.
+pub(crate) fn change(which: &Which, unlocked: bool) -> Result<(), Failure> {
+    let mut agent = connect(Some(which.app_id))?;
+    let mut editor = Editor::new(agent.load()?);
+
+    if which.all {
+        let action = if unlocked {
+            BulkAction::Unlock
+        } else {
+            BulkAction::Lock
+        };
+        let protected = editor.apply(action, 0..editor.game().achievements.len());
+
+        if protected > 0 {
+            eprintln!("Left out {protected} that only the game's own servers can change.");
+        }
+    }
+
+    for id in &which.ids {
+        let achievements = &editor.game().achievements;
+        let place = achievements
+            .iter()
+            .position(|achievement| achievement.id == *id)
+            .ok_or_else(|| Failure::new(format!("this game has no achievement {id}")))?;
+
+        editor
+            .set_unlocked(place, unlocked)
+            .map_err(|error| Failure::new(format!("{id}: {error}")))?;
+    }
+
+    store(&mut agent, &editor)
+}
+
+/// Set a statistic of a game.
+pub(crate) fn set_stat(app_id: u32, id: &str, value: &str) -> Result<(), Failure> {
+    let mut agent = connect(Some(app_id))?;
+    let mut editor = Editor::new(agent.load()?);
+
+    let stats = &editor.game().stats;
+    let place = stats
+        .iter()
+        .position(|stat| stat.id == id)
+        .ok_or_else(|| Failure::new(format!("this game has no statistic {id}")))?;
+
+    editor
+        .set_stat(place, value)
+        .map_err(|error| Failure::new(format!("{id} {error}")))?;
+
+    store(&mut agent, &editor)
+}
+
+/// Set every statistic of a game back to where it started, and lock its achievements too when
+/// told so.
+pub(crate) fn reset(app_id: u32, achievements_too: bool, sure: bool) -> Result<(), Failure> {
+    if !sure {
+        return Err(Failure::new(
+            "a reset cannot be undone; add --yes to go through with it",
+        ));
+    }
+
+    print(&game_text(&connect(Some(app_id))?.reset(achievements_too)?))
+}
+
+/// Store what was changed, and print where the player then stands.
+fn store(agent: &mut Agent, editor: &Editor) -> Result<(), Failure> {
+    let changes = editor.changes();
+
+    if changes.is_empty() {
+        return print("There is nothing to change.\n");
+    }
+
+    let count = changes.len();
+    let what = if count == 1 { "change" } else { "changes" };
+    let game = agent.store(changes)?;
+
+    print(&format!("{}\nStored {count} {what}.\n", game_text(&game)))
+}

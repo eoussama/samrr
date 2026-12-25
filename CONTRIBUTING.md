@@ -14,6 +14,28 @@ We have a [Code of Conduct](CODE_OF_CONDUCT.md) that we expect all contributors 
 
 - Check our [Issues](https://github.com/eoussama/samrr/issues) to find tasks that need assistance or to report any bugs or feature requests.
 
+- For security vulnerabilities, do **not** open an issue. Follow the [Security Policy](SECURITY.md) instead.
+
+## Development Setup
+
+The [README](README.md#development) lists what has to be installed. Before opening a pull request, make sure everything passes:
+
+```bash
+cargo xtask check
+```
+
+It runs the dependency audit, format check, lint, tests and release build, in that order. No test needs Steam: they run against a client library of their own, and never change anything on an account.
+
+A change to `samrr-steam`, `samrr-locate` or the files Samrr reads also needs a look at the real thing. Say in the pull request which system you tried it on, and what `samrr-cli doctor` prints.
+
+## Conventions
+
+- The project is a Cargo workspace. A package under `crates/` stands alone: it declares what it depends on, tests itself, and is used only through what its `lib.rs` exports. The apps under `apps/` bring the packages together.
+- A module holds one kind of thing, and its `mod.rs` exports all of it: `consts`, `errors`, `types`, `helpers`.
+- Unsafe code stays in `samrr-steam`, and each piece of it says why it is safe.
+- Everything has a comment that says what it is for, private or not.
+- What is decided about a game is decided in `samrr-core`, where it is tested without a window.
+
 ## How to Contribute
 
 1. Fork the repository to your GitHub account.
@@ -23,3 +45,26 @@ We have a [Code of Conduct](CODE_OF_CONDUCT.md) that we expect all contributors 
    ```bash
    git checkout -b feat/your-feature-name
    ```
+
+3. Make your changes, keeping each commit focused on a single concern.
+
+4. Commit your changes with a clear, descriptive message:
+
+   ```bash
+   git commit -m "feat: add your feature"
+   ```
+
+5. Push the branch to your fork:
+
+   ```bash
+   git push origin feat/your-feature-name
+   ```
+
+6. Open a pull request against the `main` branch and fill out the pull request template.
+
+## Pull Request Guidelines
+
+- Link the issue your pull request addresses, if any.
+- Keep pull requests small and focused; split unrelated changes into separate pull requests.
+- Update the documentation when your change affects behavior or usage.
+- Be responsive to review feedback.

@@ -1,0 +1,311 @@
+//! Which place is used, and what moving to another takes along and leaves behind.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use samrr_storage::{DATA_FOLDER, Homes, NOTE_FILE, Place, Storage, StorageError};
+use tempfile::{TempDir, tempdir};
+
+/// A computer with a program and a user on it.
+struct Computer {
+    root: TempDir,
+}
+
+impl Computer {
+    /// A computer where Samrr was never started.
+    fn new() -> Self {
+        let computer = Self {
+            root: tempdir().unwrap(),
+        };
+        fs::create_dir(computer.path("app")).unwrap();
+
+        computer
+    }
+
+    /// A path on it.
+    fn path(&self, relative: &str) -> PathBuf {
+        self.root.path().join(relative)
+    }
+
+    /// The folders of the program and of the user.
+    fn homes(&self) -> Homes {
+        Homes {
+            program: Some(self.path("app")),
+            config: Some(self.path("home/config/samrr")),
+            cache: Some(self.path("home/cache/samrr")),
+        }
+    }
+
+    /// What Samrr finds when it is started.
+    fn start(&self) -> Storage {
+        Storage::open(self.homes())
+    }
+
+    /// Every file on it, by its path.
+    fn files(&self) -> Vec<String> {
+        let mut files = Vec::new();
+        let mut folders = vec![self.root.path().to_owned()];
+
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    let relative = path.strip_prefix(self.root.path()).unwrap();
+                    files.push(relative.to_str().unwrap().replace('\\', "/"));
+                }
+            }
+        }
+
+        files.sort();
+        files
+    }
+}
+
+/// Save settings and two pictures, as Samrr would.
+fn save(storage: &Storage) {
+    fs::write(storage.settings(), "settings").unwrap();
+    fs::create_dir_all(storage.pictures()).unwrap();
+    fs::write(storage.pictures().join("a.jpg"), "a").unwrap();
+    fs::write(storage.pictures().join("b.jpg"), "b").unwrap();
+}
+
+/// What a file says.
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn everything_is_beside_the_program_at_first() {
+    let computer = Computer::new();
+    let storage = computer.start();
+    save(&storage);
+
+    assert_eq!(*storage.place(), Place::Program);
+    assert_eq!(storage.problem(), None);
+    assert_eq!(storage.folder(), computer.path("app").join(DATA_FOLDER));
+    assert_eq!(
+        computer.files(),
+        [
+            "app/samrr-data/pictures/a.jpg",
+            "app/samrr-data/pictures/b.jpg",
+            "app/samrr-data/settings.json",
+        ],
+    );
+}
+
+#[test]
+fn the_folder_of_the_program_can_be_taken_elsewhere() {
+    let computer = Computer::new();
+    save(&computer.start());
+    fs::rename(computer.path("app"), computer.path("stick")).unwrap();
+
+    let homes = Homes {
+        program: Some(computer.path("stick")),
+        ..computer.homes()
+    };
+
+    assert_eq!(read(&Storage::open(homes).settings()), "settings");
+}
+
+#[test]
+fn moves_to_the_profile_and_back_with_nothing_left_behind() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+
+    let profile = beside.move_to(Place::Profile).unwrap();
+
+    assert_eq!(
+        computer.files(),
+        [
+            "app/samrr-location.json",
+            "home/cache/samrr/pictures/a.jpg",
+            "home/cache/samrr/pictures/b.jpg",
+            "home/config/samrr/settings.json",
+        ],
+    );
+    assert!(!computer.path("app").join(DATA_FOLDER).exists());
+    assert_eq!(computer.start(), profile);
+
+    let back = profile.move_to(Place::Program).unwrap();
+
+    assert_eq!(back, beside);
+    assert_eq!(computer.start(), beside);
+    assert_eq!(
+        computer.files(),
+        [
+            "app/samrr-data/pictures/a.jpg",
+            "app/samrr-data/pictures/b.jpg",
+            "app/samrr-data/settings.json",
+        ],
+    );
+    assert!(!computer.path("home/config/samrr").exists());
+    assert!(!computer.path("home/cache/samrr").exists());
+}
+
+#[test]
+fn moves_to_a_folder_without_mixing_with_what_is_in_it() {
+    let computer = Computer::new();
+    let chosen = computer.path("stuff");
+    fs::create_dir(&chosen).unwrap();
+    fs::write(chosen.join("settings.json"), "of something else").unwrap();
+    let beside = computer.start();
+    save(&beside);
+
+    let storage = beside.move_to(Place::Folder(chosen.clone())).unwrap();
+
+    assert_eq!(storage.folder(), chosen.join(DATA_FOLDER));
+    assert_eq!(read(&storage.settings()), "settings");
+    assert_eq!(read(&chosen.join("settings.json")), "of something else");
+    assert_eq!(computer.start(), storage);
+
+    // Choosing the folder Samrr made, and not the one it is in, comes to the same.
+    let again = storage
+        .move_to(Place::Folder(chosen.join(DATA_FOLDER)))
+        .unwrap();
+
+    assert_eq!(again.folder(), storage.folder());
+    assert_eq!(read(&again.settings()), "settings");
+    assert!(again.pictures().join("a.jpg").exists());
+}
+
+#[test]
+fn what_is_in_use_wins_over_what_an_earlier_time_left() {
+    let computer = Computer::new();
+    let chosen = computer.path("stuff");
+    let old = chosen.join(DATA_FOLDER);
+    fs::create_dir_all(old.join("pictures")).unwrap();
+    fs::write(old.join("settings.json"), "old").unwrap();
+    fs::write(old.join("pictures/a.jpg"), "a").unwrap();
+    let beside = computer.start();
+    save(&beside);
+
+    let storage = beside.move_to(Place::Folder(chosen)).unwrap();
+
+    assert_eq!(read(&storage.settings()), "settings");
+    assert_eq!(fs::read_dir(storage.pictures()).unwrap().count(), 2);
+    assert!(!beside.pictures().exists());
+}
+
+#[test]
+fn a_folder_that_is_gone_is_made_up_for_and_not_forgotten() {
+    let computer = Computer::new();
+    let chosen = computer.path("stick");
+    fs::create_dir(&chosen).unwrap();
+    let storage = computer
+        .start()
+        .move_to(Place::Folder(chosen.clone()))
+        .unwrap();
+    save(&storage);
+    fs::rename(&chosen, computer.path("unplugged")).unwrap();
+
+    let without = computer.start();
+
+    assert_eq!(*without.place(), Place::Folder(chosen.clone()));
+    assert_eq!(
+        without.problem(),
+        Some(&StorageError::Missing {
+            folder: chosen.clone()
+        })
+    );
+    assert_eq!(without.folder(), computer.path("home/config/samrr"));
+    assert!(!chosen.exists());
+
+    fs::rename(computer.path("unplugged"), &chosen).unwrap();
+
+    assert_eq!(computer.start(), storage);
+}
+
+#[test]
+fn a_place_that_cannot_be_used_changes_nothing() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+    let before = computer.files();
+    let file = computer.path("app/samrr-data/settings.json");
+    let gone = computer.path("gone");
+
+    assert_eq!(
+        beside.move_to(Place::Folder(gone.clone())),
+        Err(StorageError::Missing { folder: gone }),
+    );
+    assert!(beside.move_to(Place::Folder(file)).is_err());
+    assert_eq!(computer.files(), before);
+}
+
+#[test]
+fn a_program_that_cannot_write_beside_itself_uses_the_profile() {
+    let computer = Computer::new();
+    // A file in place of the folder stops writing for every user, the one of the tests too.
+    let homes = Homes {
+        program: Some(computer.path("sealed")),
+        ..computer.homes()
+    };
+    fs::write(computer.path("sealed"), "").unwrap();
+    let chosen = computer.path("stuff");
+    fs::create_dir(&chosen).unwrap();
+
+    let storage = Storage::open(homes.clone());
+
+    assert_eq!(*storage.place(), Place::Program);
+    assert!(matches!(
+        storage.problem(),
+        Some(StorageError::NotWritable { .. })
+    ));
+    assert_eq!(storage.folder(), computer.path("home/config/samrr"));
+
+    // The choice is remembered in the profile, as it cannot be beside the program.
+    let moved = storage.move_to(Place::Folder(chosen)).unwrap();
+
+    assert_eq!(Storage::open(homes), moved);
+}
+
+#[test]
+fn a_choice_made_for_a_sealed_program_does_not_lead_another_away() {
+    let computer = Computer::new();
+    let config = computer.path("home/config/samrr");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("location.json"), r#""profile""#).unwrap();
+
+    assert_eq!(*computer.start().place(), Place::Program);
+}
+
+#[test]
+fn a_note_that_makes_no_sense_is_no_choice() {
+    let computer = Computer::new();
+    fs::write(computer.path("app").join(NOTE_FILE), "{ what").unwrap();
+
+    assert_eq!(*computer.start().place(), Place::Program);
+}
+
+#[test]
+fn choosing_what_is_chosen_already_changes_nothing() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+    let before = computer.files();
+
+    assert_eq!(beside.move_to(Place::Program), Ok(beside.clone()));
+    assert_eq!(computer.files(), before);
+}
+
+#[test]
+fn there_is_somewhere_even_when_the_system_knows_nowhere() {
+    let storage = Storage::open(Homes::default());
+
+    assert_eq!(storage.problem(), Some(&StorageError::Unknown));
+    assert!(storage.folder().starts_with(std::env::temp_dir()));
+}
+
+#[test]
+fn this_program_is_beside_itself() {
+    let program = std::env::current_exe().unwrap();
+
+    assert_eq!(
+        Homes::of_this_program().program.as_deref(),
+        program.parent()
+    );
+}

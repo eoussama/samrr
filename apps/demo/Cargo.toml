@@ -1,0 +1,20 @@
+[package]
+name = "samrr-demo"
+description = "Samrr on a Steam that is not there, with made-up games, to try it and to take pictures of it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
+samrr-fake-steam.workspace = true
+samrr-library.workspace = true
+samrr-pictures.workspace = true
+samrr-storage.workspace = true
+
+[lints]
+workspace = true

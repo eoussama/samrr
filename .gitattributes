@@ -1,0 +1,8 @@
+# Text files are stored and checked out with LF on every platform.
+* text=auto eol=lf
+
+# Binary files are never converted.
+*.png -text
+*.ico -text
+*.icns -text
+*.bin -text
