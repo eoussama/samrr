@@ -12,6 +12,7 @@ repository = "https://github.com/eoussama/samrr"
 publish = false
 
 [workspace.dependencies]
+samrr-core = { path = "crates/core" }
 samrr-fake-steam = { path = "crates/fake-steam" }
 samrr-keyvalues = { path = "crates/keyvalues" }
 samrr-locate = { path = "crates/locate" }

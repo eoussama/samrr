@@ -123,6 +123,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "samrr-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "samrr-fake-steam"
 version = "0.1.0"
 dependencies = [
