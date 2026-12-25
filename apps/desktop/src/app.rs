@@ -47,7 +47,15 @@ pub fn run() {
     gpui_kit::application().with_assets(Icons).run(|cx| {
         setup(Setup::default(), cx);
 
-        open_main_window(cx).detach_and_log_err(cx);
+        let opening = open_main_window(cx);
+        cx.spawn(async move |cx| {
+            // Without its window Samrr would go on with nothing to show for it.
+            if let Err(error) = opening.await {
+                eprintln!("the window could not be opened: {error:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }
