@@ -41,7 +41,7 @@ pub(crate) const RESULT_OK: i32 = 1;
 /// The result that says a value went against the limits of its statistic.
 pub(crate) const RESULT_INVALID_PARAM: i32 = 8;
 
-/// The part of a game's number that is the number of its app.
+/// The part of a game's number that is the number of its app, as far as there is room for it.
 pub(crate) const APP_ID_MASK: u64 = 0x00FF_FFFF;
 
 /// The most a name or another fact about an app takes, its final zero included.

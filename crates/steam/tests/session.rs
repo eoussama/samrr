@@ -172,6 +172,25 @@ fn stores_what_was_changed() {
 }
 
 #[test]
+fn knows_its_answer_for_an_app_whose_number_does_not_fit_in_it() {
+    const HIGH: u32 = 900_000_010;
+
+    let steam = FakeSteam::new(&[FakeApp::game(HIGH, "High").with_stat(FakeStat::new(
+        "Games",
+        "Games",
+        FakeStatValue::Integer(1),
+    ))]);
+    let test = "knows_its_answer_for_an_app_whose_number_does_not_fit_in_it";
+
+    in_own_process(test, &steam, Some(HIGH), |library| {
+        let session = Session::connect(library).unwrap();
+        session.receive_stats(PATIENT).unwrap();
+
+        assert_eq!(session.integer("Games"), Some(1));
+    });
+}
+
+#[test]
 fn what_is_not_stored_is_undone_by_asking_again() {
     let test = "what_is_not_stored_is_undone_by_asking_again";
 

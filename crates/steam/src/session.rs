@@ -326,7 +326,8 @@ impl Session {
     /// Wait for a callback of a kind that is about this app and this account, and give the
     /// result it holds.
     fn wait_for(&self, kind: i32, timeout: Duration) -> Result<i32, SteamError> {
-        let app_id = u64::from(self.app_id.unwrap_or(0));
+        // A callback only has room for this much of the number of an app.
+        let app_id = u64::from(self.app_id.unwrap_or(0)) & APP_ID_MASK;
         let user = self.steam_id().0;
         let deadline = Instant::now() + timeout;
 

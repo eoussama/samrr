@@ -155,6 +155,9 @@ void save_state() {
     }
 }
 
+// The number of a game as a callback gives it, which has room for 24 bits of that of its app.
+uint64_t game_id(uint32_t app) { return app & 0xFFFFFFu; }
+
 template <typename T>
 void tell(const T& callback) {
     std::vector<uint8_t> bytes(sizeof(T));
@@ -224,7 +227,7 @@ public:
         }
 
         if (!has("silent")) {
-            tell(StatsStored{app, rejected ? kInvalidParam : kOk});
+            tell(StatsStored{game_id(app), rejected ? kInvalidParam : kOk});
         }
         return true;
     }
@@ -258,8 +261,8 @@ public:
         }
 
         // Another game's word comes first, which is not to be taken for this one's.
-        tell(StatsReceived{app + 1ULL, kFail, SteamId{kAccount}});
-        tell(StatsReceived{app, owned ? kOk : kFail, SteamId{kAccount}});
+        tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
+        tell(StatsReceived{game_id(app), owned ? kOk : kFail, SteamId{kAccount}});
         return 1;
     }
 
