@@ -18,7 +18,7 @@ pub(super) struct LibraryDelegate {
     /// The places of those that are shown.
     pub shown: Vec<usize>,
 
-    /// The app that is open on the other side.
+    /// The app that is open.
     pub open: Option<u32>,
 
     /// The view the list is in, which says what stands in for the rows when there are none.
@@ -66,7 +66,7 @@ impl ListDelegate for LibraryDelegate {
 
         let row = h_flex()
             .gap_3()
-            .child(picture_frame(artwork, px(77.), px(36.), cx))
+            .child(picture_frame(artwork, px(56.), px(26.), cx))
             .child(
                 div()
                     .flex_1()
@@ -79,12 +79,12 @@ impl ListDelegate for LibraryDelegate {
 
         Some(
             ListItem::new(("app", app.id))
-                .h(px(48.))
+                .h(px(38.))
                 .pl_2()
                 // The scrollbar is drawn over the end of the row.
                 .pr_3()
                 .rounded(px(6.))
-                .when(is_open, |item| item.bg(cx.theme().sidebar_accent))
+                .when(is_open, |item| item.bg(cx.theme().accent))
                 .child(row),
         )
     }

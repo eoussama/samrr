@@ -3,16 +3,30 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, Entity, SharedString, Subscription, Window, div, px, uniform_list};
+use gpui_kit::{
+    Context, Div, Entity, Pixels, SharedString, Subscription, Window, div, px, uniform_list,
+};
 use samrr_core::{Stat, StatError, StatRules};
 
 use super::view::GameView;
-use crate::helpers::{change_mark, notice};
+use crate::helpers::notice;
+
+/// How wide the column is of what Steam has.
+const NOW: Pixels = px(110.);
+
+/// How wide the column is of what is written.
+const NEW: Pixels = px(150.);
+
+/// How wide the column is of taking it back.
+const UNDO: Pixels = px(48.);
 
 /// The field a statistic is written in.
 pub(super) struct StatField {
@@ -25,8 +39,8 @@ pub(super) struct StatField {
 }
 
 impl GameView {
-    /// The statistics, and what stands between them and a careless change.
-    pub(super) fn render_stats(&self, _: &mut Window, cx: &mut Context<Self>) -> Div {
+    /// The statistics as a table, each with the field it is written in.
+    pub(super) fn render_stats(&self, cx: &mut Context<Self>) -> Div {
         let stats = self
             .editor
             .as_ref()
@@ -41,51 +55,45 @@ impl GameView {
             );
         }
 
-        v_flex().size_full().child(self.render_guard(cx)).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .relative()
-                .pl_3()
-                .pr_1()
-                .child(
-                    uniform_list("stats", stats, cx.processor(Self::render_stat_rows))
-                        .size_full()
-                        .track_scroll(&self.stats_scroll),
-                )
-                .vertical_scrollbar(&self.stats_scroll),
-        )
-    }
+        let theme = cx.theme();
 
-    /// The switch that lets statistics be changed.
-    fn render_guard(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex()
-            .flex_none()
-            .gap_3()
-            .mx_5()
-            .my_3()
-            .px_3()
-            .py_2()
-            .rounded(px(6.))
-            .bg(cx.theme().muted)
-            .text_sm()
-            .child(
-                Switch::new("edit-stats")
-                    .small()
-                    .checked(self.can_edit_stats)
-                    .accessibility_label("Edit statistics")
-                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
-                        this.can_edit_stats = *checked;
-                        cx.notify();
-                    })),
-            )
-            .child(div().font_medium().child("Edit statistics"))
+        v_flex()
+            .size_full()
             .child(
                 div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(cx.theme().muted_foreground)
+                    .flex_none()
+                    .px_5()
+                    .py_3()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
                     .child("Games act on these numbers. A wrong one can unlock or break things."),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .h(px(32.))
+                    .px_5()
+                    .gap_4()
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(div().flex_1().min_w_0().child("Statistic"))
+                    .child(div().flex_none().w(NOW).text_right().child("In Steam now"))
+                    .child(div().flex_none().w(NEW).child("New value"))
+                    .child(div().flex_none().w(UNDO)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .child(
+                        uniform_list("stats", stats, cx.processor(Self::render_stat_rows))
+                            .size_full()
+                            .track_scroll(&self.stats_scroll),
+                    )
+                    .vertical_scrollbar(&self.stats_scroll),
             )
     }
 
@@ -111,68 +119,90 @@ impl GameView {
         let editor = self.editor.as_ref()?;
         let stat = editor.game().stats.get(place)?.clone();
         let changed = editor.is_stat_changed(place);
-        let editable = self.can_edit_stats && !stat.rules.protected && self.task.is_none();
+        let idle = self.task.is_none();
 
         let field = self.field(place, window, cx);
         let error = field.error;
         let input = Input::new(&field.input)
             .id(("stat-value", place))
             .aria_label(stat.name.clone())
-            .small()
-            .w(px(150.))
-            .disabled(!editable);
+            .disabled(!idle);
 
         let theme = cx.theme();
-        let note = match error {
-            Some(error) => div()
-                .text_color(theme.danger)
-                .child(capitalized(&error.to_string())),
-            None => div()
-                .text_color(theme.muted_foreground)
-                .child(rules_text(&stat)),
+        let (note, color) = match error {
+            Some(error) => (
+                format!(
+                    "{}. Not stored until it fits.",
+                    capitalized(&error.to_string())
+                ),
+                theme.danger,
+            ),
+            None if changed => (format!("Will change from {}", stat.value), theme.link),
+            None => (rules_text(&stat), theme.muted_foreground),
         };
+        let id = SharedString::from(stat.id.clone());
 
         let row = h_flex()
             .id(("stat", place))
             .w_full()
             .h(px(56.))
-            .pl_2()
-            // The scrollbar is drawn over the end of the row.
-            .pr_4()
+            .px_5()
             .gap_4()
-            .rounded(px(6.))
-            .relative()
-            .when(changed, |row| row.child(change_mark(cx)))
+            .border_b_1()
+            .border_color(theme.border)
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .child(
                         div()
+                            .id(("stat-name", place))
                             .text_sm()
                             .font_medium()
                             .truncate()
-                            .child(SharedString::from(stat.name.clone())),
+                            .child(SharedString::from(stat.name.clone()))
+                            // What the game calls it says more than its name at times.
+                            .when(stat.name != stat.id, |name| {
+                                name.tooltip(move |window, cx| {
+                                    Tooltip::new(id.clone()).build(window, cx)
+                                })
+                            }),
                     )
-                    .when(stat.name != stat.id, |names| {
-                        names.child(
-                            div()
-                                .text_xs()
-                                .truncate()
-                                .text_color(theme.muted_foreground)
-                                .child(SharedString::from(stat.id.clone())),
+                    .child(div().text_xs().truncate().text_color(color).child(note)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(NOW)
+                    .text_sm()
+                    .text_right()
+                    .truncate()
+                    .child(stat.value.to_string()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(NEW)
+                    .when(!stat.rules.protected, |cell| cell.child(input)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(UNDO)
+                    .when(changed || error.is_some(), |cell| {
+                        cell.child(
+                            Button::new(("undo-stat", place))
+                                .ghost()
+                                .xsmall()
+                                .label("Undo")
+                                .accessibility_label(format!("Undo the change to {}", stat.name))
+                                .disabled(!idle)
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.revert_stat(place, cx)),
+                                ),
                         )
                     }),
-            )
-            .when(stat.rules.protected, |row| {
-                row.child(
-                    Icon::new(IconName::Lock)
-                        .small()
-                        .text_color(theme.muted_foreground),
-                )
-            })
-            .child(note.flex_none().text_xs())
-            .child(input);
+            );
 
         Some(row.into_any_element())
     }
@@ -215,6 +245,7 @@ impl GameView {
             field.error = error;
         }
 
+        self.stored = None;
         cx.notify();
     }
 }
@@ -246,7 +277,13 @@ fn rules_text(stat: &Stat) -> String {
         max_change.map(|change| format!("by {change} at a time")),
     ];
 
-    capitalized(&rules.into_iter().flatten().collect::<Vec<_>>().join(", "))
+    let rules: Vec<_> = rules.into_iter().flatten().collect();
+
+    if rules.is_empty() {
+        return "Any number".to_owned();
+    }
+
+    capitalized(&rules.join(", "))
 }
 
 /// A text with its first letter in upper case.

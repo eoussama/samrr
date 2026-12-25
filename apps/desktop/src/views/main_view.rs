@@ -5,23 +5,30 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Action, Context, Entity, Image, ImageFormat, Subscription, Window, div, img, px};
+use gpui_kit::{
+    Action, Context, Entity, Image, ImageFormat, Pixels, SharedString, Subscription,
+    TestSupportExt as _, Window, div, img, px,
+};
 use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_library::App;
 use samrr_storage::StorageError;
 
-use super::game::GameView;
+use super::game::{GameView, WIDE};
 use super::library::{LibraryEvent, LibraryView};
 use super::settings::open_settings;
 use crate::actions::{
     OpenSettings, Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges,
 };
-use crate::helpers::{count, error_title, notice};
-use crate::services::{DecodedPictures, Files, apply_appearance};
+use crate::helpers::{error_title, notice, picture_frame};
+use crate::services::{DecodedPictures, Files, Pictures, apply_appearance};
+
+/// How high the bar at the top of the window is.
+pub(crate) const BAR_HEIGHT: Pixels = px(46.);
 
 /// How many pictures are kept ready to be drawn: several screens of them.
 const DECODED_PICTURES: usize = 256;
@@ -33,6 +40,10 @@ const OPEN_STEAM: &str = "steam://open/main";
 pub struct MainView {
     library: Entity<LibraryView>,
     game: Option<Entity<GameView>>,
+
+    /// Whether another game is being chosen while one is open.
+    switching: bool,
+
     logo: Arc<Image>,
     pictures: Entity<DecodedPictures>,
     _subscriptions: Vec<Subscription>,
@@ -61,6 +72,7 @@ impl MainView {
         Self {
             library,
             game: None,
+            switching: false,
             logo: Arc::new(Image::from_bytes(
                 ImageFormat::Png,
                 include_bytes!("../../../../assets/icons/128x128.png").to_vec(),
@@ -91,7 +103,10 @@ impl MainView {
         cx: &mut Context<Self>,
     ) {
         match event {
-            LibraryEvent::Open(app) => self.ask_to_open(app.clone(), window, cx),
+            LibraryEvent::Open(app) => {
+                self.stop_switching(window, cx);
+                self.ask_to_open(app.clone(), window, cx);
+            }
             LibraryEvent::ConnectionChanged => cx.notify(),
         }
     }
@@ -176,14 +191,9 @@ impl MainView {
             return;
         };
 
-        let title = format!("Leave {} without storing?", game.read(cx).app().name);
-        let explanation = format!(
-            "{} not stored in Steam yet.",
-            match self.unstored(cx) {
-                1 => "1 change is".to_owned(),
-                many => format!("{} are", count(many, "change", "changes")),
-            },
-        );
+        let game = game.read(cx);
+        let title = format!("Leave {} without storing?", game.app().name);
+        let explanation = game.unstored_text();
         let this = cx.weak_entity();
         let go_on = std::rc::Rc::new(go_on);
 
@@ -206,19 +216,48 @@ impl MainView {
         });
     }
 
-    /// The bar the window is moved by.
-    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        TitleBar::new()
-            // Where the window draws its own buttons, this one closes it without asking.
-            .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
-            .child(
+    /// Go to the field that searches the library, which is behind the name of the game while
+    /// one is open.
+    fn search_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.switching = self.game.is_some();
+        self.library.read(cx).search_focus(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Put the library away, for it to be whole the next time.
+    fn stop_switching(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.switching = false;
+        self.library
+            .update(cx, |library, cx| library.clear_search(window, cx));
+        cx.notify();
+    }
+
+    /// The bar the window is moved by, with the game that is open and what is done to all of it.
+    ///
+    /// Where there is little room, the name of the game gives way, and never the buttons.
+    fn render_title_bar(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let (left, actions) = match &self.game {
+            Some(game) => (
+                self.render_switcher(game, wide, cx).into_any_element(),
+                Some(game.update(cx, |game, cx| game.render_bar(cx).into_any_element())),
+            ),
+            None => (
                 h_flex()
                     .gap_2()
-                    .child(img(self.logo.clone()).size(px(16.)))
-                    .child(div().text_sm().font_medium().child("Samrr")),
-            )
+                    .child(img(self.logo.clone()).size(px(18.)))
+                    .child(div().text_sm().font_medium().child("Samrr"))
+                    .into_any_element(),
+                None,
+            ),
+        };
+
+        TitleBar::new()
+            .h(BAR_HEIGHT)
+            // Where the window draws its own buttons, this one closes it without asking.
+            .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
+            .child(left)
             .child(
-                h_flex().pr_2().child(
+                h_flex().flex_none().gap_1().pr_2().children(actions).child(
                     Button::new("settings")
                         .ghost()
                         .small()
@@ -231,6 +270,77 @@ impl MainView {
                         .on_click(|_, window, cx| open_settings(window, cx)),
                 ),
             )
+    }
+
+    /// The game that is open, which opens the library to choose another.
+    fn render_switcher(
+        &self,
+        game: &Entity<GameView>,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let (app, progress) = {
+            let game = game.read(cx);
+            (game.app().clone(), game.progress_text())
+        };
+        let artwork = Pictures::global(cx).update(cx, |it, _| it.artwork(&app.artwork));
+        let library = self.library.clone();
+
+        let trigger = Button::new("switch-game")
+            .outline()
+            .accessibility_label(format!("{}, choose another game", app.name))
+            .dropdown_caret(true)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(picture_frame(artwork, px(43.), px(20.), cx))
+                    .child(
+                        div()
+                            .id("game-name")
+                            .test_support()
+                            .max_w(px(if wide { 260. } else { 150. }))
+                            .truncate()
+                            .font_semibold()
+                            .child(SharedString::from(app.name)),
+                    ),
+            );
+
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_3()
+            .child(
+                // The popover listens behind the button, so it is both of them that cover the
+                // bar, which Windows would drag the window by.
+                div().id("switcher").flex_none().occlude().child(
+                    Popover::new("library-popover")
+                        .p_0()
+                        .open(self.switching)
+                        .track_focus(&self.library.read(cx).search_focus(cx))
+                        .on_open_change(cx.listener(|this, open: &bool, window, cx| {
+                            if *open {
+                                this.switching = true;
+                                cx.notify();
+                            } else {
+                                this.stop_switching(window, cx);
+                            }
+                        }))
+                        .trigger(trigger)
+                        .content(move |_, _, _| {
+                            div().w(px(420.)).h(px(520.)).child(library.clone())
+                        }),
+                ),
+            )
+            .children(progress.map(|progress| {
+                div()
+                    .id("unlocked-count")
+                    .test_support()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(progress)
+            }))
     }
 
     /// What the window shows when there is no library to show.
@@ -269,43 +379,52 @@ impl MainView {
             )
     }
 
-    /// The library, and the game that is open beside it.
-    fn render_library(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let game = match &self.game {
-            Some(game) => game.clone().into_any_element(),
-            None => notice(
-                IconName::Trophy,
-                "Choose a game",
-                "While a game is open here, Steam shows the account as playing it.",
-                cx,
-            )
-            .into_any_element(),
-        };
+    /// The library, in the middle of the window until a game is chosen.
+    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
 
-        h_flex()
-            .size_full()
-            .items_start()
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(300.))
-                    .h_full()
-                    .border_r_1()
-                    .border_color(cx.theme().sidebar_border)
-                    .child(self.library.clone()),
-            )
-            .child(div().flex_1().min_w_0().h_full().child(game))
+        v_flex().size_full().items_center().child(
+            v_flex()
+                .w(px(560.))
+                .max_w_full()
+                .h_full()
+                .gap_4()
+                .p_6()
+                .child(
+                    v_flex()
+                        .flex_none()
+                        .child(div().text_xl().font_semibold().child("Choose a game"))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(theme.muted_foreground)
+                                .child("Steam shows you playing it while it is open here."),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .border_1()
+                        .border_color(theme.border)
+                        .rounded(px(8.))
+                        .overflow_hidden()
+                        .child(self.library.clone()),
+                ),
+        )
     }
 }
 
 impl Render for MainView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let wide = window.viewport_size().width >= WIDE;
         let failure = self.library.read(cx).failure().cloned();
 
         // A game that is open stays, with what was changed in it, whatever happens to the list.
-        let content = match failure.filter(|_| self.game.is_none()) {
-            Some(error) => self.render_failure(&error, cx).into_any_element(),
-            None => self.render_library(cx).into_any_element(),
+        let content = match (&self.game, failure) {
+            (Some(game), _) => game.clone().into_any_element(),
+            (None, Some(error)) => self.render_failure(&error, cx).into_any_element(),
+            (None, None) => self.render_start(cx).into_any_element(),
         };
 
         v_flex()
@@ -313,7 +432,7 @@ impl Render for MainView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .image_cache(self.pictures.clone())
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(wide, cx))
             .child(div().flex_1().min_h_0().child(content))
     }
 }
@@ -322,8 +441,7 @@ impl Render for MainView {
 /// the window has just opened.
 fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
     on_key(window, cx, |this, _: &SearchLibrary, window, cx| {
-        this.library
-            .update(cx, |library, cx| library.focus_search(window, cx));
+        this.search_library(window, cx);
     });
     on_key(window, cx, |_, _: &OpenSettings, window, cx| {
         open_settings(window, cx);

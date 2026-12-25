@@ -1,8 +1,9 @@
 //! The window of Samrr.
 //!
-//! The library of the account is on one side, and the game that is open on the other. All
-//! that is decided about a game is decided in `samrr-core`, and all that is said to Steam is
-//! said by an agent, away from the window: nothing here ever waits.
+//! The game that is open is a table to select from, beside a list of everything that is to be
+//! stored. The library is behind its name. All that is decided about a game is decided in
+//! `samrr-core`, and all that is said to Steam is said by an agent, away from the window:
+//! nothing here ever waits.
 
 mod actions;
 mod app;

@@ -2,21 +2,21 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, StyledExt, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, Context, SharedString, WeakEntity, Window, div, px};
-use samrr_core::{Achievement, AchievementOrder, AchievementStatus, BulkAction};
+use gpui_kit::{Anchor, Context, Div, Pixels, SharedString, WeakEntity, Window, div, px};
+use samrr_core::{Achievement, AchievementFilter, AchievementOrder, AchievementStatus};
 use samrr_library::achievement_icon_url;
 
-use super::view::GameView;
-use crate::helpers::{change_mark, count, date, notice, picture_frame};
+use super::view::{GameView, WIDE};
+use crate::helpers::{date, notice, picture_frame};
 use crate::services::Pictures;
 
 /// The ways to choose which achievements are shown, in the order they are offered.
@@ -29,22 +29,47 @@ const STATUSES: [(AchievementStatus, &str); 4] = [
 
 /// The orders achievements can be shown in.
 const ORDERS: [(AchievementOrder, &str); 3] = [
-    (AchievementOrder::Game, "The order of the game"),
+    (AchievementOrder::Game, "Game order"),
     (AchievementOrder::Name, "By name"),
     (AchievementOrder::Unlocked, "Unlocked last first"),
 ];
 
-/// What is done to every achievement that is shown.
-const ACTIONS: [(BulkAction, &str); 3] = [
-    (BulkAction::Unlock, "Unlock"),
-    (BulkAction::Lock, "Lock"),
-    (BulkAction::Invert, "Invert"),
-];
+/// How wide a column is, with room to spare and without.
+struct Column {
+    wide: Pixels,
+    narrow: Pixels,
+}
+
+/// The column of where Steam has an achievement.
+const NOW: Column = Column {
+    wide: px(140.),
+    narrow: px(124.),
+};
+
+/// The column of what becomes of it.
+const AFTER: Column = Column {
+    wide: px(214.),
+    narrow: px(176.),
+};
+
+impl Column {
+    /// How wide it is in a window that is wide or not.
+    fn width(&self, wide: bool) -> Pixels {
+        if wide { self.wide } else { self.narrow }
+    }
+}
+
+/// How high a row is.
+const ROW: Pixels = px(56.);
 
 /// The achievements that are shown, a row for each.
 pub(super) struct AchievementsDelegate {
     /// The places of those that are shown.
     pub shown: Vec<usize>,
+
+    /// Whether Shift was held when a row was clicked last. By the time the list tells of the
+    /// click, it may not be any more.
+    pub with_shift: bool,
 
     game: WeakEntity<GameView>,
 }
@@ -54,13 +79,9 @@ impl AchievementsDelegate {
     pub(super) fn new(game: WeakEntity<GameView>) -> Self {
         Self {
             shown: Vec::new(),
+            with_shift: false,
             game,
         }
-    }
-
-    /// The place of the achievement on a row.
-    pub(super) fn place(&self, row: usize) -> Option<usize> {
-        self.shown.get(row).copied()
     }
 }
 
@@ -74,14 +95,15 @@ impl ListDelegate for AchievementsDelegate {
     fn render_item(
         &mut self,
         index: IndexPath,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let place = self.place(index.row)?;
+        let place = *self.shown.get(index.row)?;
+        let wide = window.viewport_size().width >= WIDE;
 
         self.game
             .upgrade()?
-            .update(cx, |game, cx| game.render_achievement(place, cx))
+            .update(cx, |game, cx| game.render_achievement(place, wide, cx))
     }
 
     fn item_accessibility_label(
@@ -90,18 +112,24 @@ impl ListDelegate for AchievementsDelegate {
         cx: &gpui_kit::App,
     ) -> Option<SharedString> {
         let game = self.game.upgrade()?;
-        let editor = game.read(cx).editor()?;
-        let place = self.place(index.row)?;
-        let name = &editor.game().achievements.get(place)?.name;
+        let game = game.read(cx);
+        let place = *self.shown.get(index.row)?;
+        let achievement = game.editor()?.game().achievements.get(place)?;
 
         Some(
             format!(
-                "{name}, {}",
-                if editor.is_unlocked(place) {
+                "{}, {}{}",
+                achievement.name,
+                if achievement.unlocked {
                     "unlocked"
                 } else {
                     "locked"
-                }
+                },
+                if game.selected.contains(&place) {
+                    ", selected"
+                } else {
+                    ""
+                },
             )
             .into(),
         )
@@ -135,6 +163,10 @@ impl ListDelegate for AchievementsDelegate {
         }
     }
 
+    fn confirm(&mut self, _: bool, window: &mut Window, _: &mut Context<ListState<Self>>) {
+        self.with_shift = window.modifiers().shift;
+    }
+
     fn set_selected_index(
         &mut self,
         _: Option<IndexPath>,
@@ -146,27 +178,31 @@ impl ListDelegate for AchievementsDelegate {
 }
 
 impl GameView {
-    /// The achievements, and how to find one among them.
-    pub(super) fn render_achievements(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The achievements as a table, and what is done with those that are selected.
+    pub(super) fn render_achievements(
+        &self,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         v_flex()
             .size_full()
-            .child(self.render_achievements_bar(cx))
+            .child(self.render_achievements_bar(wide, cx))
+            .child(self.render_columns(wide, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
-                    .pl_3()
-                    .pr_1()
-                    .child(List::new(&self.achievements)),
+                    .child(List::new(&self.achievements).p_0()),
             )
     }
 
-    /// Searching, choosing, ordering, and changing many at once.
-    fn render_achievements_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let shown = self.achievements.read(cx).delegate().shown.len();
-        let status = self.filter.status;
-        let order = self.filter.order;
-        let (ordering, changing) = (cx.entity(), cx.entity());
+    /// Unlocking and locking those that are selected, and choosing which are shown.
+    fn render_achievements_bar(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let (unlocks, locks) = (self.selected_to(true).len(), self.selected_to(false).len());
+        let numbered = |verb: &str, number: usize| match number {
+            0 => verb.to_owned(),
+            number => format!("{verb} {number}"),
+        };
 
         h_flex()
             .flex_none()
@@ -174,11 +210,45 @@ impl GameView {
             .px_5()
             .py_3()
             .child(
+                Button::new("unlock")
+                    .map(|button| if unlocks > 0 { button.info() } else { button })
+                    .label(numbered("Unlock", unlocks))
+                    .disabled(unlocks == 0 || self.task.is_some())
+                    .on_click(cx.listener(|this, _, _, cx| this.change_selected(true, cx))),
+            )
+            .child(
+                Button::new("lock")
+                    .map(|button| {
+                        if locks > 0 {
+                            button.danger().outline()
+                        } else {
+                            button
+                        }
+                    })
+                    .label(numbered("Lock", locks))
+                    .disabled(locks == 0 || self.task.is_some())
+                    .on_click(cx.listener(|this, _, _, cx| this.change_selected(false, cx))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .pl_1()
+                    .text_sm()
+                    .truncate()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(match self.selected.len() {
+                        // The buttons say how many there are where there is no room for this.
+                        _ if !wide => String::new(),
+                        0 => "Select achievements to change them".to_owned(),
+                        selected => format!("{selected} selected"),
+                    }),
+            )
+            .child(
                 Input::new(&self.search)
                     .id("search-achievements")
                     .aria_label("Search achievements")
-                    .small()
-                    .w(px(230.))
+                    .w(px(if wide { 210. } else { 160. }))
                     .cleanable(true)
                     .prefix(
                         Icon::new(IconName::Search)
@@ -186,77 +256,70 @@ impl GameView {
                             .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .child(
-                TabBar::new("status")
-                    .segmented()
-                    .small()
-                    .selected_index(
-                        STATUSES
-                            .iter()
-                            .position(|(it, _)| *it == status)
-                            .unwrap_or_default(),
-                    )
-                    .children(STATUSES.map(|(_, name)| Tab::new().label(name)))
-                    .on_click(cx.listener(|this, index: &usize, _, cx| {
-                        this.filter.status = STATUSES[*index].0;
-                        this.refresh(cx);
-                    })),
-            )
-            .child(div().flex_1())
-            .child(
-                Button::new("order")
-                    .ghost()
-                    .small()
-                    .icon(IconName::ArrowDownUp)
-                    .tooltip("Order")
-                    .accessibility_label("Order")
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        ORDERS.into_iter().fold(menu, |menu, (choice, name)| {
-                            let game = ordering.clone();
+            .child(render_choice(
+                "status",
+                "Which are shown",
+                &STATUSES,
+                self.filter.status,
+                |filter, status| filter.status = status,
+                cx,
+            ))
+            .child(render_choice(
+                "order",
+                "Order",
+                &ORDERS,
+                self.filter.order,
+                |filter, order| filter.order = order,
+                cx,
+            ))
+    }
 
-                            menu.item(PopupMenuItem::new(name).checked(choice == order).on_click(
-                                move |_, _, cx| {
-                                    game.update(cx, |game, cx| {
-                                        game.filter.order = choice;
-                                        game.refresh(cx);
-                                    });
-                                },
-                            ))
-                        })
-                    }),
-            )
-            .child(
-                Button::new("change-shown")
-                    .small()
-                    .outline()
-                    .label("Change shown")
-                    .dropdown_caret(true)
-                    .disabled(shown == 0 || self.task.is_some())
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        ACTIONS.into_iter().fold(menu, |menu, (action, verb)| {
-                            let game = changing.clone();
-                            let what = count(shown, "achievement", "achievements");
+    /// What each column holds, over the box that selects every achievement that is shown.
+    fn render_columns(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let selectable = self.selectable(cx).len();
+        let selected = self.selected.len();
+        let theme = cx.theme();
 
-                            menu.item(PopupMenuItem::new(format!("{verb} {what}")).on_click(
-                                move |_, window, cx| {
-                                    game.update(cx, |game, cx| {
-                                        game.apply_to_shown(action, window, cx);
-                                    });
-                                },
-                            ))
-                        })
-                    }),
+        h_flex()
+            .flex_none()
+            .h(px(32.))
+            .px_5()
+            .gap_3()
+            .border_b_1()
+            .border_color(theme.border)
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .child(
+                Checkbox::new("select-shown")
+                    .accessibility_label("Select all that are shown")
+                    .tooltip("Select all that are shown")
+                    .checked(selected > 0 && selected == selectable)
+                    .indeterminate(selected > 0 && selected < selectable)
+                    .disabled(selectable == 0 || self.task.is_some())
+                    .on_click(cx.listener(|this, _, _, cx| this.select_shown(cx))),
+            )
+            .child(div().flex_1().min_w_0().child("Achievement"))
+            .child(div().flex_none().w(NOW.width(wide)).child("In Steam now"))
+            .child(
+                div()
+                    .flex_none()
+                    .w(AFTER.width(wide))
+                    .child("After storing"),
             )
     }
 
-    /// An achievement on its row, which unlocks or locks it when it is clicked.
-    fn render_achievement(&mut self, place: usize, cx: &mut Context<Self>) -> Option<ListItem> {
+    /// An achievement on its row, which is selected by clicking it.
+    fn render_achievement(
+        &mut self,
+        place: usize,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<ListItem> {
         let editor = self.editor.as_ref()?;
         let achievement = editor.game().achievements.get(place)?.clone();
-        let unlocked = editor.is_unlocked(place);
-        let changed = editor.is_achievement_changed(place);
+        let selected = self.selected.contains(&place);
 
-        let icon = if unlocked {
+        let icon = if achievement.unlocked {
             &achievement.icon
         } else {
             &achievement.icon_locked
@@ -268,40 +331,40 @@ impl GameView {
         });
 
         let row = h_flex()
+            .w_full()
+            .h(ROW)
+            .px_5()
             .gap_3()
-            .child(render_mark(unlocked, achievement.protected, cx))
-            .child(picture_frame(icon, px(44.), px(44.), cx))
+            // On the row and not on what holds it, which has a color for the one clicked last.
+            .when(selected, |row| row.bg(cx.theme().accent))
+            .child(tick(selected, achievement.protected, cx))
+            .child(picture_frame(icon, px(36.), px(36.), cx))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .child(
-                        h_flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_medium()
-                                    .truncate()
-                                    .child(SharedString::from(achievement.name.clone())),
-                            )
-                            .when(achievement.protected, |this| {
-                                this.child(Tag::secondary().small().child("Protected"))
-                            }),
+                        div()
+                            .text_sm()
+                            .font_medium()
+                            .truncate()
+                            .child(SharedString::from(achievement.name.clone())),
                     )
                     .child(self.render_description(place, &achievement, cx)),
             )
-            .child(render_state(&achievement, unlocked, changed, cx));
+            .child(render_now(&achievement, wide, cx).w(NOW.width(wide)))
+            .child(
+                self.render_after(place, &achievement, cx)
+                    .w(AFTER.width(wide)),
+            );
 
         Some(
             ListItem::new(("achievement", place))
-                .h(px(64.))
-                .pl_2()
-                // The scrollbar is drawn over the end of the row.
-                .pr_4()
-                .rounded(px(6.))
-                // The list puts what is in a row past the start of it, which is where the bar goes.
-                .when(changed, |item| item.child(change_mark(cx).left(px(-8.))))
+                .h(ROW)
+                .p_0()
+                .rounded(px(0.))
+                .border_b_1()
+                .border_color(cx.theme().border)
                 .child(row),
         )
     }
@@ -316,9 +379,9 @@ impl GameView {
         let secret = achievement.hidden && !achievement.unlocked && !self.revealed.contains(&place);
 
         let line = h_flex()
-            .h(px(20.))
+            .h(px(18.))
             .gap_2()
-            .text_sm()
+            .text_xs()
             .text_color(cx.theme().muted_foreground);
 
         if !secret {
@@ -342,53 +405,135 @@ impl GameView {
                 })),
         )
     }
+
+    /// What becomes of an achievement once stored, with the way to take that back.
+    fn render_after(&self, place: usize, achievement: &Achievement, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let cell = h_flex().flex_none().gap_1().text_xs();
+
+        if achievement.protected {
+            return cell.text_color(theme.muted_foreground).child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child("Only the game's servers can change it"),
+            );
+        }
+
+        let Some(editor) = self
+            .editor
+            .as_ref()
+            .filter(|editor| editor.is_achievement_changed(place))
+        else {
+            return cell;
+        };
+
+        let (text, color) = match (editor.is_unlocked(place), achievement.unlocked_at) {
+            (true, _) => ("Will be unlocked", theme.link),
+            (false, Some(_)) => ("Will be locked, date lost", theme.danger),
+            (false, None) => ("Will be locked", theme.danger),
+        };
+
+        cell.child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_medium()
+                .text_color(color)
+                .child(text),
+        )
+        .child(
+            Button::new(("undo-achievement", place))
+                .ghost()
+                .xsmall()
+                .label("Undo")
+                .accessibility_label(format!("Undo the change to {}", achievement.name))
+                .disabled(self.task.is_some())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // The row is not to take this for a click on itself.
+                    cx.stop_propagation();
+                    this.revert_achievement(place, cx);
+                })),
+        )
+    }
 }
 
-/// The box that is ticked for an achievement that is unlocked.
-fn render_mark(unlocked: bool, protected: bool, cx: &gpui_kit::App) -> impl IntoElement {
+/// A button that says what is chosen, and offers what else there is.
+fn render_choice<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    about: &'static str,
+    choices: &'static [(T, &'static str)],
+    chosen: T,
+    choose: fn(&mut AchievementFilter, T),
+    cx: &mut Context<GameView>,
+) -> impl IntoElement {
+    let game = cx.entity();
+    let name = choices
+        .iter()
+        .find(|(choice, _)| *choice == chosen)
+        .map_or("", |(_, name)| name);
+
+    Button::new(id)
+        .outline()
+        .label(name)
+        .tooltip(about)
+        .accessibility_label(format!("{about}: {name}"))
+        .dropdown_caret(true)
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            choices.iter().fold(menu, |menu, (choice, name)| {
+                let (game, choice) = (game.clone(), *choice);
+
+                menu.item(
+                    PopupMenuItem::new(*name)
+                        .checked(choice == chosen)
+                        .on_click(move |_, _, cx| {
+                            game.update(cx, |game, cx| {
+                                choose(&mut game.filter, choice);
+                                game.refresh(cx);
+                            });
+                        }),
+                )
+            })
+        })
+}
+
+/// The box of a row, ticked while it is selected.
+fn tick(selected: bool, protected: bool, cx: &gpui_kit::App) -> impl IntoElement {
     let theme = cx.theme();
 
     h_flex()
         .flex_none()
-        .size(px(18.))
+        .size(px(16.))
         .justify_center()
         .rounded(px(4.))
         .border_1()
-        .border_color(theme.muted_foreground)
-        .when(unlocked, |mark| {
-            mark.bg(theme.primary).border_color(theme.primary).child(
+        .border_color(theme.input)
+        .when(selected, |tick| {
+            tick.bg(theme.primary).border_color(theme.primary).child(
                 Icon::new(IconName::Check)
                     .xsmall()
                     .text_color(theme.primary_foreground),
             )
         })
-        .when(protected, |mark| mark.opacity(0.4))
+        .when(protected, |tick| tick.opacity(0.35))
 }
 
-/// When an achievement was unlocked, or what becomes of it once stored.
-fn render_state(
-    achievement: &Achievement,
-    unlocked: bool,
-    changed: bool,
-    cx: &gpui_kit::App,
-) -> impl IntoElement {
-    let text = match (changed, unlocked) {
-        (true, true) => "Will be unlocked".to_owned(),
-        (true, false) => "Will be locked".to_owned(),
-        (false, true) => achievement
-            .unlocked_at
-            .map_or_else(|| "Unlocked".to_owned(), date),
-        (false, false) => String::new(),
+/// Where Steam has an achievement.
+fn render_now(achievement: &Achievement, wide: bool, cx: &gpui_kit::App) -> Div {
+    let text = match (achievement.unlocked, achievement.unlocked_at) {
+        (true, Some(at)) if wide => format!("Unlocked {}", date(at)),
+        (true, Some(at)) => date(at),
+        (true, None) => "Unlocked".to_owned(),
+        (false, _) => "Locked".to_owned(),
     };
 
     div()
         .flex_none()
         .text_xs()
-        .text_color(if changed {
-            cx.theme().link
-        } else {
-            cx.theme().muted_foreground
+        .truncate()
+        .when(!achievement.unlocked, |cell| {
+            cell.text_color(cx.theme().muted_foreground)
         })
-        .when(changed, StyledExt::font_medium)
         .child(text)
 }

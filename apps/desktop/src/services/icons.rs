@@ -8,13 +8,8 @@ use gpui_kit::{AssetSource, Result, SharedString};
 icon_assets!(
     OwnIcons,
     [
-        ArrowDownUp,
         ChartNoAxesColumn,
         Check,
-        CircleAlert,
-        Ellipsis,
-        ListFilter,
-        Lock,
         RefreshCw,
         Search,
         SearchX,
@@ -22,6 +17,7 @@ icon_assets!(
         TriangleAlert,
         Trophy,
         Unplug,
+        X,
     ]
 );
 

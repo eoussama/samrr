@@ -1,29 +1,29 @@
 //! The game that is open: where the player stands with it, and what is to change.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariant};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
-use gpui_kit::component::notification::Notification;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, IndexPath, WindowExt as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, Focusable as _, SharedString, Subscription,
-    UniformListScrollHandle, Window, div,
+    AnyElement, Context, Entity, Focusable as _, Pixels, SharedString, Subscription,
+    UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
-use samrr_core::{
-    AchievementFilter, BulkAction, Editor, Game, ProtectedError, visible_achievements,
-};
+use samrr_core::{AchievementFilter, Changes, Editor, Game, visible_achievements};
 use samrr_library::App;
 
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
 use crate::helpers::{count, error_title, notice};
 use crate::services::{Connection, Connector, Pictures, ask};
+
+/// How wide the window is where there is room for what can be done without.
+pub(crate) const WIDE: Pixels = px(1040.);
 
 /// What Steam is being asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,9 @@ pub(super) enum Task {
 
     /// To store the changes.
     Store,
+
+    /// To take back what was stored last.
+    Undo,
 
     /// To reset the statistics, and the achievements too when it says so.
     Reset {
@@ -50,6 +53,16 @@ pub(super) enum Page {
 
     /// Its statistics.
     Stats,
+}
+
+/// What was done in Steam last, and the way back.
+#[derive(Debug, Clone)]
+pub(super) struct Stored {
+    /// What was done, in words.
+    pub text: SharedString,
+
+    /// What takes it back, or nothing when nothing does.
+    pub undo: Changes,
 }
 
 /// The game that is open.
@@ -72,17 +85,25 @@ pub struct GameView {
     pub(super) search: Entity<InputState>,
     pub(super) achievements: Entity<ListState<AchievementsDelegate>>,
 
+    /// The places of the achievements that are selected, which says nothing about whether they
+    /// are to change.
+    pub(super) selected: BTreeSet<usize>,
+
+    /// The place of the achievement that was clicked last, which a click with Shift starts from.
+    last_selected: Option<usize>,
+
+    /// What was stored last, until something else is changed.
+    pub(super) stored: Option<Stored>,
+
     /// The hidden achievements whose description the player asked for.
     pub(super) revealed: HashSet<usize>,
-
-    /// Whether statistics can be changed, which has to be asked for.
-    pub(super) can_edit_stats: bool,
 
     /// The fields statistics are written in, by the place of each. One is made when it is
     /// first shown.
     pub(super) fields: HashMap<usize, StatField>,
 
     pub(super) stats_scroll: UniformListScrollHandle,
+    pub(super) changes_scroll: UniformListScrollHandle,
 
     _subscriptions: Vec<Subscription>,
 }
@@ -107,11 +128,12 @@ impl GameView {
                     this.refresh(cx);
                 }
             }),
-            cx.subscribe_in(&achievements, window, |this, list, event, window, cx| {
-                if let ListEvent::Confirm(IndexPath { row, .. }) = event
-                    && let Some(place) = list.read(cx).delegate().place(*row)
-                {
-                    this.toggle_achievement(place, window, cx);
+            cx.subscribe_in(&achievements, window, |this, list, event, _, cx| {
+                if let ListEvent::Confirm(IndexPath { row, .. }) = event {
+                    let list = list.read(cx).delegate();
+                    let (shown, with_shift) = (list.shown.clone(), list.with_shift);
+
+                    this.select(&shown, *row, with_shift, cx);
                 }
             }),
             // The rows are drawn by the list, so it is the one to draw again.
@@ -131,10 +153,13 @@ impl GameView {
             filter: AchievementFilter::default(),
             search,
             achievements,
+            selected: BTreeSet::new(),
+            last_selected: None,
+            stored: None,
             revealed: HashSet::new(),
-            can_edit_stats: false,
             fields: HashMap::new(),
             stats_scroll: UniformListScrollHandle::new(),
+            changes_scroll: UniformListScrollHandle::new(),
             _subscriptions: subscriptions,
         };
 
@@ -180,16 +205,9 @@ impl GameView {
             .count()
     }
 
-    /// Whether the changes can be stored now.
+    /// Whether the changes can be stored now. A statistic that does not fit is left out.
     pub(super) fn can_store(&self) -> bool {
-        self.task.is_none() && self.change_count() > 0 && self.mistake_count() == 0
-    }
-
-    /// Store the changes, when they can be.
-    pub(crate) fn store(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_store() {
-            self.start(Task::Store, window, cx);
-        }
+        self.task.is_none() && self.change_count() > 0
     }
 
     /// Go to the field that searches the achievements.
@@ -205,9 +223,18 @@ impl GameView {
             return;
         }
 
-        let changes = self.editor.as_ref().map_or_default(Editor::changes);
-        let stored = changes.len();
+        let changes = match (task, &self.editor, &self.stored) {
+            (Task::Store, Some(editor), _) => editor.changes(),
+            (Task::Undo, _, Some(stored)) => stored.undo.clone(),
+            _ => Changes::default(),
+        };
+        let done = self.when_done(task, changes.len());
         let connection = self.connection.clone();
+
+        // The way back stays until it was gone.
+        if task != Task::Undo {
+            self.stored = None;
+        }
 
         self.task = Some(task);
         self.error = None;
@@ -216,15 +243,50 @@ impl GameView {
         cx.spawn_in(window, async move |this, cx| {
             let game = ask(connection, move |agent: &mut Agent| match task {
                 Task::Load => agent.load(),
-                Task::Store => agent.store(changes),
+                Task::Store | Task::Undo => agent.store(changes),
                 Task::Reset { achievements_too } => agent.reset(achievements_too),
             })
             .await;
 
             // When the game was closed meanwhile, there is nobody to tell.
-            let _ = this.update_in(cx, |this, window, cx| this.finish(game, stored, window, cx));
+            let _ = this.update(cx, |this, cx| this.finish(game, done, cx));
         })
         .detach();
+    }
+
+    /// What is said once Steam did what it is asked for.
+    fn when_done(&self, task: Task, changes: usize) -> Option<Stored> {
+        let text = |text: String, undo: Changes| {
+            Some(Stored {
+                text: text.into(),
+                undo,
+            })
+        };
+
+        match task {
+            Task::Load => None,
+            Task::Store => {
+                let undo = self.editor.as_ref().map_or_default(Editor::undo);
+                let stays = changes - undo.len();
+                let stored = format!("{} stored in Steam.", count(changes, "change", "changes"));
+
+                text(
+                    match stays {
+                        0 => stored,
+                        stays => format!("{stored} {stays} cannot be undone."),
+                    },
+                    undo,
+                )
+            }
+            Task::Undo => text(
+                format!("{} undone in Steam.", count(changes, "change", "changes")),
+                Changes::default(),
+            ),
+            Task::Reset { .. } => text(
+                format!("{} was reset in Steam.", self.app.name),
+                Changes::default(),
+            ),
+        }
     }
 
     /// Take in what Steam answered. What went wrong leaves the changes as they are, to be
@@ -232,28 +294,15 @@ impl GameView {
     fn finish(
         &mut self,
         game: Result<Game, AgentError>,
-        stored: usize,
-        window: &mut Window,
+        done: Option<Stored>,
         cx: &mut Context<Self>,
     ) {
-        let task = self.task.take();
+        self.task = None;
 
         match game {
             Ok(game) => {
+                self.stored = done;
                 self.show(game, cx);
-
-                let done = match task {
-                    Some(Task::Store) => Some(format!(
-                        "Stored {} in Steam",
-                        count(stored, "change", "changes")
-                    )),
-                    Some(Task::Reset { .. }) => Some("Reset in Steam".to_owned()),
-                    Some(Task::Load) | None => None,
-                };
-
-                if let Some(done) = done {
-                    window.push_notification(Notification::success(done), cx);
-                }
             }
             Err(error) => {
                 self.error = Some(error);
@@ -270,73 +319,147 @@ impl GameView {
 
         self.editor = Some(Editor::new(game));
         self.fields.clear();
+        self.selected.clear();
         self.refresh(cx);
     }
 
-    /// Show the achievements the filter lets through, as they are now.
+    /// Show the achievements the filter lets through, as they are now. One that is not shown
+    /// any more is not selected either, as nothing is done to what is out of sight.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let shown = self
             .editor
             .as_ref()
             .map_or_default(|editor| visible_achievements(editor, &self.filter));
 
-        self.achievements.update(cx, |list, cx| {
-            list.delegate_mut().shown = shown;
-            cx.notify();
-        });
-        cx.notify();
+        self.selected.retain(|place| shown.contains(place));
+        self.achievements
+            .update(cx, |list, _| list.delegate_mut().shown = shown);
+        self.redraw(cx);
     }
 
-    /// Unlock an achievement that is locked, or lock one that is unlocked, once stored.
-    fn toggle_achievement(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = self.editor.as_mut().filter(|_| self.task.is_none()) else {
-            return;
-        };
-
-        if let Err(ProtectedError) = editor.set_unlocked(place, !editor.is_unlocked(place)) {
-            window.push_notification(Notification::warning(ProtectedError.to_string()), cx);
-        }
-
-        // One that no longer changes leaves the list of those that do only when that list is
-        // asked for again, so that a slip can be taken back where it was made.
+    /// Draw the game again, with the rows, which are drawn by the list.
+    fn redraw(&self, cx: &mut Context<Self>) {
         self.achievements.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
 
-    /// Do the same to every achievement that is shown.
-    pub(super) fn apply_to_shown(
-        &mut self,
-        action: BulkAction,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let shown = self.achievements.read(cx).delegate().shown.clone();
+    /// Whether Steam lets the achievement at a place change.
+    fn can_change(&self, place: usize) -> bool {
+        self.editor
+            .as_ref()
+            .and_then(|editor| editor.game().achievements.get(place))
+            .is_some_and(|achievement| !achievement.protected)
+    }
+
+    /// Select the achievement on a row of those that are shown, or let go of it. With
+    /// `up_to`, select every one from the row that was clicked last.
+    fn select(&mut self, shown: &[usize], row: usize, up_to: bool, cx: &mut Context<Self>) {
+        let Some(place) = shown.get(row).copied().filter(|_| self.task.is_none()) else {
+            return;
+        };
+
+        let from = self
+            .last_selected
+            .filter(|_| up_to)
+            .and_then(|last| shown.iter().position(|it| *it == last));
+
+        if let Some(from) = from {
+            let between = &shown[from.min(row)..=from.max(row)];
+            let free = between.iter().copied().filter(|it| self.can_change(*it));
+            let free: Vec<_> = free.collect();
+
+            self.selected.extend(free);
+        } else if self.can_change(place) && !self.selected.remove(&place) {
+            self.selected.insert(place);
+        }
+
+        self.last_selected = Some(place);
+        self.redraw(cx);
+    }
+
+    /// Of the achievements that are shown, those that can be selected.
+    pub(super) fn selectable(&self, cx: &gpui_kit::App) -> Vec<usize> {
+        let shown = &self.achievements.read(cx).delegate().shown;
+
+        shown
+            .iter()
+            .copied()
+            .filter(|place| self.can_change(*place))
+            .collect()
+    }
+
+    /// Select every achievement that is shown, or let go of all when they are selected.
+    pub(super) fn select_shown(&mut self, cx: &mut Context<Self>) {
+        let all: BTreeSet<_> = self.selectable(cx).into_iter().collect();
+
+        self.selected = if self.selected == all {
+            BTreeSet::new()
+        } else {
+            all
+        };
+        self.redraw(cx);
+    }
+
+    /// Of the achievements that are selected, those that would change if all of them were
+    /// unlocked, or locked.
+    pub(super) fn selected_to(&self, unlocked: bool) -> Vec<usize> {
+        let Some(editor) = &self.editor else {
+            return Vec::new();
+        };
+
+        self.selected
+            .iter()
+            .copied()
+            .filter(|place| editor.is_unlocked(*place) != unlocked)
+            .collect()
+    }
+
+    /// Unlock or lock the achievements that are selected, once stored.
+    pub(super) fn change_selected(&mut self, unlocked: bool, cx: &mut Context<Self>) {
+        let places = self.selected_to(unlocked);
 
         let Some(editor) = self.editor.as_mut().filter(|_| self.task.is_none()) else {
             return;
         };
 
-        let left_out = editor.apply(action, shown);
-
-        if left_out > 0 {
-            window.push_notification(
-                Notification::info(format!(
-                    "{} left as {}: only the game's own servers can change protected ones",
-                    count(left_out, "achievement was", "achievements were"),
-                    if left_out == 1 { "it is" } else { "they are" },
-                )),
-                cx,
-            );
+        for place in places {
+            // Those that are protected cannot be selected.
+            let _ = editor.set_unlocked(place, unlocked);
         }
 
-        self.achievements.update(cx, |_, cx| cx.notify());
+        self.selected.clear();
+        self.stored = None;
+        self.redraw(cx);
+    }
+
+    /// Leave an achievement as Steam has it.
+    ///
+    /// One that no longer changes leaves the list of those that do only when that list is
+    /// asked for again, so that a slip can be put right where it was made.
+    pub(super) fn revert_achievement(&mut self, place: usize, cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.editor
+            && editor.is_achievement_changed(place)
+        {
+            let _ = editor.set_unlocked(place, !editor.is_unlocked(place));
+        }
+
+        self.redraw(cx);
+    }
+
+    /// Leave a statistic as Steam has it, and its field too.
+    pub(super) fn revert_stat(&mut self, place: usize, cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.editor {
+            editor.revert_stat(place);
+        }
+
+        self.fields.remove(&place);
         cx.notify();
     }
 
     /// Show the description of a hidden achievement.
     pub(super) fn reveal(&mut self, place: usize, cx: &mut Context<Self>) {
         self.revealed.insert(place);
-        self.achievements.update(cx, |_, cx| cx.notify());
+        self.redraw(cx);
     }
 
     /// Take everything back to where Steam has it.
@@ -348,96 +471,6 @@ impl GameView {
         self.fields.clear();
         self.error = None;
         self.refresh(cx);
-    }
-
-    /// Ask Steam again where the player stands. What was changed goes, so ask first.
-    pub(crate) fn ask_to_reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.change_count() == 0 && self.mistake_count() == 0 {
-            self.start(Task::Load, window, cx);
-            return;
-        }
-
-        Self::ask_first(
-            "Discard changes and reload?",
-            format!(
-                "{} not stored in Steam yet.",
-                match self.change_count() {
-                    1 => "1 change is".to_owned(),
-                    many => format!("{} are", count(many, "change", "changes")),
-                },
-            ),
-            "Discard and reload",
-            Task::Load,
-            window,
-            cx,
-        );
-    }
-
-    /// Set the statistics back to where they started. It cannot be undone, so ask first.
-    pub(super) fn ask_to_reset(
-        &mut self,
-        achievements_too: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (title, explanation, answer) = if achievements_too {
-            (
-                format!("Reset everything in {}?", self.app.name),
-                "Every statistic goes back to where it started, and every achievement is \
-                 locked. Steam forgets when they were unlocked. This cannot be undone.",
-                "Reset everything",
-            )
-        } else {
-            (
-                format!("Reset the statistics of {}?", self.app.name),
-                "Every statistic goes back to where it started. Achievements stay as they are. \
-                 This cannot be undone.",
-                "Reset statistics",
-            )
-        };
-
-        Self::ask_first(
-            title,
-            explanation,
-            answer,
-            Task::Reset { achievements_too },
-            window,
-            cx,
-        );
-    }
-
-    /// Ask whether something that loses what there is can go ahead.
-    fn ask_first(
-        title: impl Into<SharedString>,
-        explanation: impl Into<SharedString>,
-        answer: &'static str,
-        task: Task,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (title, explanation) = (title.into(), explanation.into());
-        let this = cx.weak_entity();
-
-        window.open_alert_dialog(cx, move |alert, _, _| {
-            let this = this.clone();
-
-            alert
-                .title(title.clone())
-                .description(explanation.clone())
-                .confirm()
-                .ok_text(answer)
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text("Cancel")
-                .on_ok(move |_, window, cx| {
-                    // Once the game is closed, there is nothing left to do it to.
-                    let _ = this.update(cx, |this, cx| {
-                        this.discard(cx);
-                        this.start(task, window, cx);
-                    });
-
-                    true
-                })
-        });
     }
 
     /// What is shown until Steam gave the game, or in place of it when Steam did not.
@@ -486,26 +519,33 @@ impl GameView {
 
 impl Render for GameView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = if self.editor.is_none() {
-            self.render_without_game(cx)
-        } else {
-            let page = match self.page {
-                Page::Achievements => self.render_achievements(cx).into_any_element(),
-                Page::Stats => self.render_stats(window, cx).into_any_element(),
-            };
-
-            v_flex()
+        if self.editor.is_none() {
+            return div()
+                .id("game")
                 .size_full()
-                .child(self.render_tabs(cx))
-                .child(div().flex_1().min_h_0().child(page))
-                .children(self.render_store_bar(cx))
-                .into_any_element()
+                .child(self.render_without_game(cx));
+        }
+
+        let wide = window.viewport_size().width >= WIDE;
+        let page = match self.page {
+            Page::Achievements => self.render_achievements(wide, cx).into_any_element(),
+            Page::Stats => self.render_stats(cx).into_any_element(),
         };
 
-        v_flex()
-            .id("game")
-            .size_full()
-            .child(self.render_header(cx))
-            .child(div().flex_1().min_h_0().child(content))
+        div().id("game").size_full().child(
+            h_flex()
+                .size_full()
+                .items_start()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .child(self.render_tabs(wide, cx))
+                        .children(self.render_stored(cx))
+                        .child(div().flex_1().min_h_0().child(page)),
+                )
+                .child(self.render_changes(cx)),
+        )
     }
 }

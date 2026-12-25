@@ -2,14 +2,14 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::{List, ListEvent, ListState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, EventEmitter, Focusable as _, SharedString, Subscription,
-    TestSupportExt as _, Window, div, px,
+    AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable as _, SharedString,
+    Subscription, TestSupportExt as _, Window, div, px,
 };
 use samrr_agent::{AgentError, AppListing};
 use samrr_library::{App, AppFilter, AppKind, filter_apps};
@@ -173,7 +173,7 @@ impl LibraryView {
         cx.notify();
     }
 
-    /// Mark the app that is open on the other side.
+    /// Mark the app that is open.
     pub(crate) fn set_open(&mut self, app_id: Option<u32>, cx: &mut Context<Self>) {
         self.list.update(cx, |list, cx| {
             list.delegate_mut().open = app_id;
@@ -181,9 +181,17 @@ impl LibraryView {
         });
     }
 
-    /// Go to the field that searches the library.
-    pub(crate) fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.read(cx).focus_handle(cx).focus(window, cx);
+    /// What has the focus while the library is searched.
+    pub(crate) fn search_focus(&self, cx: &gpui_kit::App) -> FocusHandle {
+        self.search.read(cx).focus_handle(cx)
+    }
+
+    /// Search for nothing any more, once what was looked for is found or given up.
+    pub(crate) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |search, cx| search.set_value("", window, cx));
+        self.filter.query.clear();
+        self.apply_filter(cx);
     }
 
     /// Show the apps the filter lets through.
@@ -341,61 +349,54 @@ impl LibraryView {
             .into_any_element()
     }
 
-    /// The field that searches, and what else can be done to the list.
+    /// The field that searches, and the kinds that are shown.
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let kinds = self.filter.kinds.clone();
-        let library = cx.entity();
-
-        h_flex()
-            .gap_1()
-            .px_3()
-            .py_2()
+        v_flex()
+            .flex_none()
+            .gap_2()
+            .p_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
             .child(
-                Input::new(&self.search)
-                    .id("search-library")
-                    .aria_label("Search the library")
-                    .small()
-                    .flex_1()
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .small()
-                            .text_color(cx.theme().muted_foreground),
+                h_flex()
+                    .gap_1()
+                    .child(
+                        Input::new(&self.search)
+                            .id("search-library")
+                            .aria_label("Search the library")
+                            .flex_1()
+                            .cleanable(true)
+                            .prefix(
+                                Icon::new(IconName::Search)
+                                    .small()
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                    )
+                    .child(
+                        Button::new("reload-library")
+                            .ghost()
+                            .icon(IconName::RefreshCw)
+                            .tooltip("Read the library again")
+                            .accessibility_label("Read the library again")
+                            .loading(self.is_loading())
+                            .disabled(self.is_loading())
+                            .on_click(cx.listener(|this, _, window, cx| this.load(window, cx))),
                     ),
             )
             .child(
-                Button::new("kinds")
-                    .ghost()
-                    .small()
-                    .icon(IconName::ListFilter)
-                    .tooltip("Choose what is shown")
-                    .accessibility_label("Choose what is shown")
-                    .dropdown_menu(move |menu, _, _| {
-                        AppKind::ALL.into_iter().fold(menu, |menu, kind| {
-                            let library = library.clone();
+                h_flex()
+                    .gap_4()
+                    .children(AppKind::ALL.into_iter().map(|kind| {
+                        let name = kind_name(kind);
 
-                            menu.item(
-                                PopupMenuItem::new(kind_name(kind))
-                                    .checked(kinds.contains(&kind))
-                                    .on_click(move |_, _, cx| {
-                                        library.update(cx, |library, cx| {
-                                            library.toggle_kind(kind, cx);
-                                        });
-                                    }),
-                            )
-                        })
-                    }),
-            )
-            .child(
-                Button::new("reload-library")
-                    .ghost()
-                    .small()
-                    .icon(IconName::RefreshCw)
-                    .tooltip("Read the library again")
-                    .accessibility_label("Read the library again")
-                    .loading(self.is_loading())
-                    .disabled(self.is_loading())
-                    .on_click(cx.listener(|this, _, window, cx| this.load(window, cx))),
+                        Checkbox::new(name)
+                            .small()
+                            .label(name)
+                            .checked(self.filter.kinds.contains(&kind))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_kind(kind, cx);
+                            }))
+                    })),
             )
     }
 
@@ -417,7 +418,7 @@ impl LibraryView {
             .px_3()
             .gap_2()
             .border_t_1()
-            .border_color(cx.theme().sidebar_border)
+            .border_color(cx.theme().border)
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(div().id("library-count").test_support().child(text))
@@ -443,9 +444,8 @@ impl Render for LibraryView {
         v_flex()
             .id("library")
             .size_full()
-            .bg(cx.theme().sidebar)
             .child(self.render_header(cx))
-            .child(div().flex_1().min_h_0().pl_1().child(List::new(&self.list)))
+            .child(div().flex_1().min_h_0().child(List::new(&self.list)))
             .child(self.render_footer(cx))
     }
 }

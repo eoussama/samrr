@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollDelta, Styled as _, Task, TestAppContext, Window,
-    WindowOptions, div, point,
+    Modifiers, ParentElement as _, Render, ScrollDelta, Styled as _, Task, TestAppContext, Window,
+    WindowOptions, div, point, px, size,
 };
 use samrr_agent::Agent;
 use samrr_desktop::{Connector, Files, GameView, MainView, Setup, open_main_window, setup};
@@ -235,6 +235,52 @@ impl<'a> Samrr<'a> {
     /// Whether the window is still there.
     pub fn is_open(&mut self) -> bool {
         self.cx.windows().contains(&self.window)
+    }
+
+    /// Choose a game in place of the one that is open, without waiting for it.
+    pub fn switch_to(&mut self, app_id: u32) {
+        self.click("switch-game");
+        self.click(("app", app_id));
+    }
+
+    /// Select the achievements at some places, and unlock those that are locked.
+    pub fn unlock(&mut self, places: &[usize]) {
+        self.select(places);
+        self.click("unlock");
+    }
+
+    /// Select the achievements at some places, and lock those that are unlocked.
+    pub fn lock(&mut self, places: &[usize]) {
+        self.select(places);
+        self.click("lock");
+    }
+
+    /// Click the rows of the achievements at some places.
+    pub fn select(&mut self, places: &[usize]) {
+        for place in places {
+            self.click(("achievement", *place));
+        }
+    }
+
+    /// Make the window as wide and as high as that, in pixels.
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.cx
+            .simulate_window_resize(self.window, size(px(width), px(height)));
+        self.act(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    /// Where what is called `id` starts and ends, from left to right, in pixels.
+    pub fn sides(&mut self, id: impl Into<ElementId>) -> (f32, f32) {
+        self.act(|window, _| {
+            let place = window.find(id).bounds();
+
+            (place.left().into(), place.right().into())
+        })
+    }
+
+    /// Click what is called `id` while Shift is held.
+    pub fn shift_click(&mut self, id: impl Into<ElementId>) {
+        self.act(|window, cx| window.click_with_modifiers(id, Modifiers::shift(), cx));
     }
 
     /// Open a game from the library, and wait for it.
