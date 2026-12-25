@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use gpui_kit::component::button::Button;
+use gpui_kit::component::link::Link;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -269,7 +270,45 @@ impl Render for SettingsView {
             .pb_2()
             .child(Self::render_appearance(cx))
             .child(self.render_places(cx))
+            .child(render_about(cx))
     }
+}
+
+/// Which Samrr this is, who made it, and how to thank them.
+fn render_about(cx: &App) -> impl IntoElement {
+    section("About", "", cx).child(
+        v_flex()
+            .gap_2()
+            .text_sm()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(div().id("version").test_support().child(concat!(
+                        "Samrr ",
+                        env!("CARGO_PKG_VERSION"),
+                        ", made by"
+                    )))
+                    .child(link("author", "Oussama Essamadi", "https://ouss.es")),
+            )
+            .child(
+                h_flex()
+                    .gap_4()
+                    .child(link("tip", "Leave a tip", "https://to.ouss.es/tip"))
+                    .child(link(
+                        "sponsor",
+                        "Sponsor on GitHub",
+                        "https://github.com/sponsors/eoussama",
+                    )),
+            ),
+    )
+}
+
+/// A text that opens an address in the browser.
+fn link(id: &'static str, text: &'static str, address: &'static str) -> impl IntoElement {
+    div()
+        .id(id)
+        .test_support()
+        .child(Link::new(text).href(address).child(text))
 }
 
 /// A part of the settings, under its name.
