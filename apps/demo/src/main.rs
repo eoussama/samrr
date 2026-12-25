@@ -14,6 +14,7 @@ use std::{env, fs, io};
 use samrr_fake_steam::{FakeApp, FakeSteam};
 use samrr_library::achievement_icon_url;
 use samrr_pictures::PictureStore;
+use samrr_storage::DATA_FOLDER;
 
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
@@ -24,10 +25,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let ran = prepare(&PathBuf::from(folder)).and_then(|environment| {
+    let ran = prepare(Path::new(&folder), Path::new(&program)).and_then(|(program, steam)| {
         Command::new(program)
             .args(arguments)
-            .envs(environment)
+            .envs(steam.environment())
             .status()
     });
 
@@ -42,13 +43,17 @@ fn main() -> ExitCode {
     }
 }
 
-/// Put the Steam in `folder`, and give the variables that lead a program to it.
+/// Put a Steam in `folder` and the program beside it, and give both.
 ///
-/// The settings and the pictures of whoever runs this are left alone: the program is given
-/// folders of its own for them, as far as the system lets it be told.
-fn prepare(folder: &Path) -> io::Result<Vec<(&'static str, PathBuf)>> {
-    fs::create_dir_all(folder)?;
+/// Samrr keeps what it saves beside itself. In a folder of its own it leaves the settings of
+/// whoever runs this alone, and finds pictures there that were never downloaded.
+fn prepare(folder: &Path, program: &Path) -> io::Result<(PathBuf, FakeSteam)> {
+    let home = folder.join("app");
+    fs::create_dir_all(&home)?;
+
     let folder = folder.canonicalize()?;
+    let home = folder.join("app");
+    let program = bring(program, &home)?;
 
     let games = games::all();
     let options = env::var("SAMRR_DEMO_OPTIONS").unwrap_or_default();
@@ -57,19 +62,29 @@ fn prepare(folder: &Path) -> io::Result<Vec<(&'static str, PathBuf)>> {
         .filter(|option| !option.is_empty())
         .collect();
     let steam = FakeSteam::install_in(&folder.join("steam"), &games, &options)?;
-
-    let cache = folder.join("cache");
-    let pictures = PictureStore::new(cache.join("samrr/pictures"));
+    let pictures = PictureStore::new(home.join(DATA_FOLDER).join("pictures"));
 
     for game in &games {
         draw(game, &steam, &pictures)?;
     }
 
-    let mut environment: Vec<_> = steam.environment().into();
-    environment.push(("XDG_CACHE_HOME", cache));
-    environment.push(("XDG_CONFIG_HOME", folder.join("config")));
+    Ok((program, steam))
+}
 
-    Ok(environment)
+/// Put a program in a folder, in place of one that was put there before.
+fn bring(program: &Path, folder: &Path) -> io::Result<PathBuf> {
+    let name = program.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let place = folder.join(name);
+
+    match fs::remove_file(&place) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+
+    // The same file under another name takes no room, but has to be on the same disk.
+    fs::hard_link(program, &place).or_else(|_| fs::copy(program, &place).map(drop))?;
+
+    Ok(place)
 }
 
 /// Draw the pictures of a game where Steam and Samrr would keep them.
