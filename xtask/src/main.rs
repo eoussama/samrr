@@ -8,7 +8,10 @@
 mod package;
 
 use std::env;
-use std::process::{Command, ExitCode};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use package::{Packer, cargo};
 
 /// One thing the workspace is held to.
 struct Step {
@@ -63,7 +66,14 @@ fn main() -> ExitCode {
     let wanted = env::args().nth(1);
 
     if wanted.as_deref() == Some("package") {
-        return match package::package() {
+        let packer = Packer {
+            root: Path::new("."),
+            target: env::var_os("CARGO_TARGET_DIR").map_or_else(|| "target".into(), PathBuf::from),
+            system: env::consts::OS,
+            signer: "codesign",
+        };
+
+        return match packer.package() {
             Ok(archive) => {
                 println!("\nPacked {}", archive.display());
 
@@ -104,10 +114,7 @@ fn main() -> ExitCode {
 
 /// Run a step, and tell whether it succeeded.
 fn run(step: &Step) -> bool {
-    // Cargo names itself to what it runs, which keeps the toolchain the workspace pins.
-    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-
-    Command::new(cargo)
+    cargo()
         .args(step.arguments)
         .status()
         .is_ok_and(|status| status.success())

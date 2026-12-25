@@ -15,6 +15,7 @@ samrr-core.workspace = true
 samrr-library.workspace = true
 samrr-locate.workspace = true
 clap.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

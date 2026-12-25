@@ -45,6 +45,9 @@ constexpr int kOk = 1;
 constexpr int kFail = 2;
 constexpr int kInvalidParam = 8;
 
+// The kind of a callback that Samrr does not wait for.
+constexpr int kSomethingElse = 7;
+
 struct Achievement {
     bool achieved = false;
     uint32_t time = 0;
@@ -165,6 +168,13 @@ void tell(const T& callback) {
     g_callbacks.emplace_back(T::kKind, std::move(bytes));
 }
 
+// Say something that breaks off half way, as nothing promises that it does not.
+template <typename T>
+void tell_half(const T& callback) {
+    tell(callback);
+    g_callbacks.back().second.resize(sizeof(T) / 2);
+}
+
 class User final : public IUser {
 public:
     HSteamUser GetHSteamUser() override { return kUser; }
@@ -227,7 +237,10 @@ public:
         }
 
         if (!has("silent")) {
-            tell(StatsStored{game_id(app), rejected ? kInvalidParam : kOk});
+            const int result = rejected ? kInvalidParam : has("fail-store") ? kFail : kOk;
+
+            tell_half(StatsStored{game_id(app), result});
+            tell(StatsStored{game_id(app), result});
         }
         return true;
     }
@@ -245,7 +258,7 @@ public:
     const char* GetAchievementName(uint32_t) override { return ""; }
 
     SteamAPICall RequestUserStats(SteamId user) override {
-        if (user.all() != kAccount) {
+        if (user.all() != kAccount || has("deaf")) {
             return 0;
         }
         if (has("silent")) {
@@ -253,14 +266,17 @@ public:
         }
 
         const uint32_t app = running_app();
-        const bool owned = g_state.owned.count(app) > 0;
+        const bool owned = g_state.owned.count(app) > 0 && !has("no-stats");
 
         if (owned) {
             g_current = g_state.stats[app];
             g_received = true;
         }
 
-        // Another game's word comes first, which is not to be taken for this one's.
+        // Another game's word comes first, which is not to be taken for this one's, after
+        // something else that says nothing.
+        g_callbacks.emplace_back(kSomethingElse, std::vector<uint8_t>{});
+        tell_half(StatsReceived{game_id(app), kFail, SteamId{kAccount}});
         tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
         tell(StatsReceived{game_id(app), owned ? kOk : kFail, SteamId{kAccount}});
         return 1;
@@ -341,7 +357,9 @@ public:
     bool BIsLowViolence() override { return false; }
     bool BIsCybercafe() override { return false; }
     bool BIsVACBanned() override { return false; }
-    const char* GetCurrentGameLanguage() override { return has("french") ? "french" : "english"; }
+    const char* GetCurrentGameLanguage() override {
+        return has("no-language") ? nullptr : has("french") ? "french" : "english";
+    }
     const char* GetAvailableGameLanguages() override { return "english,french"; }
     bool BIsSubscribedApp(uint32_t app) override { return g_state.owned.count(app) > 0; }
 } g_apps;
@@ -390,7 +408,8 @@ public:
     void* GetISteamFriends(HSteamUser, HSteamPipe, const char*) override { return nullptr; }
 
     IUtils* GetISteamUtils(HSteamPipe pipe, const char* version) override {
-        return knows(kUser, pipe, version, "SteamUtils005") ? &g_utils : nullptr;
+        const bool known = knows(kUser, pipe, version, "SteamUtils005");
+        return known && !has("no-utils") ? &g_utils : nullptr;
     }
 
     void* GetISteamMatchmaking(HSteamUser, HSteamPipe, const char*) override { return nullptr; }
@@ -433,7 +452,8 @@ private:
 }  // namespace
 
 EXPORT void* CreateInterface(const char* version, int* result) {
-    const bool known = std::strcmp(version, "SteamClient018") == 0;
+    load_state();
+    const bool known = std::strcmp(version, "SteamClient018") == 0 && !has("no-client");
     if (result != nullptr) {
         *result = known ? 0 : 1;
     }

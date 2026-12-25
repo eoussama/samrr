@@ -16,5 +16,8 @@ samrr-library.workspace = true
 samrr-pictures.workspace = true
 samrr-storage.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

@@ -371,3 +371,82 @@ fn says_when_the_library_does_not_load() {
         Err(SteamError::Load { path, .. }) if path == missing,
     ));
 }
+
+#[test]
+fn says_when_steam_does_not_even_take_the_question() {
+    with_session(
+        "says_when_steam_does_not_even_take_the_question",
+        Some(APP),
+        &["deaf"],
+        |session| assert_eq!(session.receive_stats(PATIENT), Err(SteamError::NotRunning)),
+    );
+}
+
+#[test]
+fn says_when_steam_fails_to_store() {
+    with_session(
+        "says_when_steam_fails_to_store",
+        Some(APP),
+        &["fail-store"],
+        |session| {
+            session.receive_stats(PATIENT).unwrap();
+
+            assert_eq!(
+                session.store(PATIENT),
+                Err(SteamError::StoreFailed { result: 2 })
+            );
+        },
+    );
+}
+
+#[test]
+fn takes_a_client_that_names_no_language_for_an_english_one() {
+    with_session(
+        "takes_a_client_that_names_no_language_for_an_english_one",
+        None,
+        &["no-language"],
+        |session| assert_eq!(session.language(), "english"),
+    );
+}
+
+#[test]
+fn says_when_the_client_is_not_the_one_it_knows() {
+    refused(
+        "says_when_the_client_is_not_the_one_it_knows",
+        "no-client",
+        |error| {
+            assert_eq!(
+                error,
+                SteamError::MissingInterface {
+                    interface: "SteamClient018".to_owned(),
+                },
+            );
+        },
+    );
+}
+
+#[test]
+fn says_when_the_client_cannot_say_which_app_it_is() {
+    refused(
+        "says_when_the_client_cannot_say_which_app_it_is",
+        "no-utils",
+        |error| {
+            assert_eq!(
+                error,
+                SteamError::MissingInterface {
+                    interface: "SteamUtils005".to_owned(),
+                },
+            );
+        },
+    );
+}
+
+#[test]
+fn a_session_can_be_printed_without_looking_into_the_client() {
+    with_session(
+        "a_session_can_be_printed_without_looking_into_the_client",
+        None,
+        &[],
+        |session| assert!(format!("{session:?}").contains("Interface(0x")),
+    );
+}

@@ -10,7 +10,7 @@ pub(crate) fn show(app_id: u32, json: bool) -> Result<(), Failure> {
     let game = connect(Some(app_id))?.load()?;
 
     print(&if json {
-        serde_json::to_string_pretty(&game)? + "\n"
+        super::json(&game)?
     } else {
         game_text(&game)
     })

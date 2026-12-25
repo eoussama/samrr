@@ -250,6 +250,10 @@ fn passes_over_what_has_no_id_and_what_is_of_no_known_kind() {
                 Section::new().with("type", "HOLOGRAM").with("name", "Stat"),
             )
             .with("4", Section::new().with("name", "Stat"))
+            .with(
+                "7",
+                Section::new().with("type_int", 42).with("name", "Stat"),
+            )
             .with("5", "not a node")
             .with(
                 "6",

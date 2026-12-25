@@ -1,7 +1,8 @@
 //! A conversation with an agent that talks to the fake Steam, from its start to its end.
 
 use std::fs;
-use std::process::Command;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
@@ -240,6 +241,24 @@ fn tells_a_game_with_nothing_in_it_from_one_that_is_not_owned() {
 
     fs::remove_file(steam.install().schema(GAME)).unwrap();
     assert_eq!(kind(GAME), AgentErrorKind::NothingToManage);
+
+    // Steam says the same of a game that is owned and has nothing to give.
+    let steam = FakeSteam::with_options(&apps(), &["no-stats"]);
+    let error = start(&steam, Some(GAME)).unwrap().load().unwrap_err();
+    assert_eq!(error.kind, AgentErrorKind::NothingToManage);
+}
+
+#[test]
+fn tells_a_schema_that_is_damaged_from_one_of_another_game() {
+    let steam = FakeSteam::new(&apps());
+    let schema = steam.install().schema(GAME);
+    let kind = || start(&steam, Some(GAME)).unwrap().load().unwrap_err().kind;
+
+    fs::copy(steam.install().schema(EMPTY), &schema).unwrap();
+    assert_eq!(kind(), AgentErrorKind::NothingToManage);
+
+    fs::write(schema, [1, 2, 3]).unwrap();
+    assert_eq!(kind(), AgentErrorKind::Other);
 }
 
 #[test]
@@ -274,4 +293,93 @@ fn says_when_the_program_is_not_an_agent() {
     let error = Agent::start(Command::new("there-is-no-such-program"), None).unwrap_err();
 
     assert_eq!(error.kind, AgentErrorKind::Other);
+}
+
+/// An agent that is spoken to by hand, once it said that it is ready.
+fn by_hand(steam: &FakeSteam) -> (Child, ChildStdin, BufReader<ChildStdout>) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_samrr-agent"))
+        .envs(steam.environment())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+
+    let mut line = String::new();
+    while !line.contains("ready") {
+        line.clear();
+        assert_ne!(output.read_line(&mut line).unwrap(), 0);
+    }
+
+    (child, input, output)
+}
+
+#[test]
+fn an_agent_ends_with_whoever_started_it() {
+    let (mut child, input, _output) = by_hand(&FakeSteam::new(&apps()));
+
+    drop(input);
+
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn an_agent_ends_when_it_is_asked_nonsense() {
+    let (mut child, mut input, _output) = by_hand(&FakeSteam::new(&apps()));
+
+    input
+        .write_all(b"something the terminal printed\n@samrr what\n")
+        .unwrap();
+
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn an_agent_that_nobody_listens_to_says_that_it_failed() {
+    let (mut child, mut input, output) = by_hand(&FakeSteam::new(&apps()));
+
+    drop(output);
+    input.write_all(b"@samrr \"list_apps\"\n").unwrap();
+
+    assert!(!child.wait().unwrap().success());
+}
+
+/// A program that answers what `said` says, line by line, whatever it is asked.
+#[cfg(unix)]
+fn pretender(steam: &FakeSteam, said: &str) -> Agent {
+    let account = serde_json::to_string(start(steam, None).unwrap().account()).unwrap();
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        &format!("echo '@samrr {{\"ready\":{account}}}'; read -r _; {said}"),
+    ]);
+
+    Agent::start(command, None).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn says_when_an_agent_stops_working() {
+    let steam = FakeSteam::new(&apps());
+
+    for (said, reason) in [
+        ("exit", "it ended without an answer"),
+        (
+            "echo '@samrr {\"apps\":{\"apps\":[],\"warning\":null}}'",
+            "it answered something else than it was asked",
+        ),
+    ] {
+        let error = pretender(&steam, said).load().unwrap_err();
+
+        assert_eq!(error.kind, AgentErrorKind::Other);
+        assert!(error.message.ends_with(reason), "{error}");
+    }
+
+    assert!(pretender(&steam, "exit").list_apps().is_err());
+    assert!(
+        pretender(&steam, "echo '@samrr what'")
+            .describe_app(GAME)
+            .is_err()
+    );
 }

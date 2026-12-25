@@ -47,10 +47,8 @@ impl Agent {
             .spawn()
             .map_err(AgentError::lost)?;
 
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(AgentError::lost("it cannot be talked to"));
-        };
-
+        let (input, output) = Option::zip(child.stdin.take(), child.stdout.take())
+            .ok_or_else(|| AgentError::lost("it cannot be talked to"))?;
         let mut output = BufReader::new(output);
 
         match listen(&mut output) {

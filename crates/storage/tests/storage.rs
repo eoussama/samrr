@@ -326,3 +326,70 @@ fn an_app_of_a_mac_keeps_nothing_inside_itself() {
         Some(PathBuf::from("/stick/Contents/MacOS")),
     );
 }
+
+#[test]
+fn says_when_the_settings_do_not_go_along() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+    let before = computer.files();
+
+    // Something with the name of the settings is where they are to go.
+    let chosen = computer.path("stuff");
+    fs::create_dir_all(chosen.join(DATA_FOLDER).join("settings.json")).unwrap();
+
+    assert!(matches!(
+        beside.move_to(Place::Folder(chosen)),
+        Err(StorageError::NotWritable { .. }),
+    ));
+    assert_eq!(computer.files(), before);
+    assert_eq!(*computer.start().place(), Place::Program);
+}
+
+#[test]
+fn says_when_the_choice_cannot_be_written_down() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    fs::create_dir(computer.path("app").join(NOTE_FILE)).unwrap();
+
+    assert!(matches!(
+        beside.move_to(Place::Profile),
+        Err(StorageError::NotNoted { .. }),
+    ));
+}
+
+#[test]
+fn nothing_is_chosen_where_there_is_nowhere_to_write_it_down() {
+    let computer = Computer::new();
+    let chosen = computer.path("stuff");
+    fs::create_dir(&chosen).unwrap();
+
+    let error = Storage::open(Homes::default())
+        .move_to(Place::Folder(chosen))
+        .unwrap_err();
+
+    assert_eq!(
+        error,
+        StorageError::NotNoted {
+            reason: "there is no folder for it".to_owned(),
+        },
+    );
+}
+
+// Two folders that are surely on two disks are only known on Linux, where one is the memory.
+#[cfg(target_os = "linux")]
+#[test]
+fn takes_the_pictures_along_to_another_disk() {
+    let computer = Computer::new();
+    let memory = tempfile::tempdir_in("/dev/shm").unwrap();
+    let beside = computer.start();
+    save(&beside);
+
+    let moved = beside
+        .move_to(Place::Folder(memory.path().to_owned()))
+        .unwrap();
+
+    assert_eq!(read(&moved.pictures().join("a.jpg")), "a");
+    assert_eq!(read(&moved.settings()), "settings");
+    assert!(!beside.pictures().exists());
+}

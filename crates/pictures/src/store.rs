@@ -31,7 +31,7 @@ impl PictureStore {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
-            .tls_config(tls())
+            .tls_config(tls(SYSTEM_TLS))
             .user_agent(concat!("samrr/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();
@@ -102,9 +102,12 @@ impl PictureStore {
     }
 }
 
-/// The TLS that is part of the system on Windows and macOS, and of this program on Linux.
-fn tls() -> TlsConfig {
-    if cfg!(any(windows, target_vendor = "apple")) {
+/// Whether the system has a TLS of its own, as Windows and macOS do and Linux does not.
+const SYSTEM_TLS: bool = cfg!(any(windows, target_vendor = "apple"));
+
+/// The TLS that is part of the system, or the one that is part of this program.
+fn tls(of_the_system: bool) -> TlsConfig {
+    if of_the_system {
         TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
@@ -138,4 +141,19 @@ fn is_picture(bytes: &[u8]) -> bool {
     webp || [&b"\xFF\xD8\xFF"[..], b"\x89PNG\r\n\x1A\n", b"GIF8"]
         .iter()
         .any(|start| bytes.starts_with(start))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trusts_whom_the_system_trusts_where_it_has_a_tls() {
+        assert_eq!(tls(true).provider(), TlsProvider::NativeTls);
+        assert!(matches!(
+            tls(true).root_certs(),
+            RootCerts::PlatformVerifier
+        ));
+        assert_eq!(tls(false).provider(), TlsProvider::Rustls);
+    }
 }

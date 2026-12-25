@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use samrr_locate::{LocateError, SteamInstall, first_install};
+use samrr_locate::{LocateError, ROOT_ENV, SteamInstall, candidate_roots, first_install};
 use tempfile::{TempDir, tempdir};
 
 /// A folder with a Steam in each of `whole`, and only a leftover folder in each of `leftover`.
@@ -101,4 +101,17 @@ fn knows_the_way_to_the_files_of_steam() {
         install.local_config(22),
         path("userdata/22/config/localconfig.vdf")
     );
+}
+
+#[test]
+fn looks_where_the_system_puts_it_when_nobody_says_otherwise() {
+    // The tests are not told where Steam is, and nothing here depends on whether there is one.
+    assert!(std::env::var_os(ROOT_ENV).is_none());
+
+    let roots = candidate_roots();
+
+    assert!(roots.iter().all(|root| root.is_absolute()));
+    if cfg!(unix) {
+        assert_ne!(roots, [] as [PathBuf; 0]);
+    }
 }

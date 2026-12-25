@@ -28,6 +28,7 @@ fn a_float_is_read_out_of_a_text_as_out_of_a_number() {
     assert_eq!(Value::from(3).to_f32(), Some(3.0));
     assert_eq!(Value::from(0.5_f32).to_f32(), Some(0.5));
     assert_eq!(Value::from(7_u64).to_f32(), Some(7.0));
+    assert_eq!(Value::from(-7_i64).to_f32(), Some(-7.0));
 }
 
 #[test]
@@ -37,6 +38,8 @@ fn a_yes_is_any_number_but_zero() {
     assert_eq!(Value::from(-1).to_bool(), Some(true));
     assert_eq!(Value::from(0.9_f32).to_bool(), Some(false));
     assert_eq!(Value::from(0_u64).to_bool(), Some(false));
+    assert_eq!(Value::from(-1_i64).to_bool(), Some(true));
+    assert_eq!(Value::from(0_i64).to_bool(), Some(false));
     assert_eq!(Value::from("true").to_bool(), None);
 }
 
@@ -46,6 +49,9 @@ fn a_scalar_is_written_out_as_text_and_a_section_is_not() {
     assert_eq!(Value::from(-12).to_text().as_deref(), Some("-12"));
     assert_eq!(Value::from(1.5_f32).to_text().as_deref(), Some("1.5"));
     assert_eq!(Value::from(9_u64).to_text().as_deref(), Some("9"));
+    assert_eq!(Value::from(-9_i64).to_text().as_deref(), Some("-9"));
+    assert_eq!(Value::Pointer(8).to_text().as_deref(), Some("8"));
+    assert_eq!(Value::Color(7).to_text().as_deref(), Some("7"));
     assert_eq!(Value::from(Section::new()).to_text(), None);
 }
 

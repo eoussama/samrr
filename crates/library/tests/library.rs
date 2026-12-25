@@ -537,3 +537,21 @@ fn knows_where_the_icon_of_an_achievement_is() {
         "https://cdn.steamstatic.com/steamcommunity/public/images/apps/10/won.jpg",
     );
 }
+
+#[test]
+fn knows_the_kinds_and_the_systems_steam_names() {
+    let kind = AppKind::from_steam;
+
+    assert_eq!(kind("Game"), Some(AppKind::Game));
+    assert_eq!(kind("beta"), Some(AppKind::Game));
+    assert_eq!(kind("DEMO"), Some(AppKind::Demo));
+    assert_eq!(kind("mod"), Some(AppKind::Mod));
+    assert_eq!(kind("Tool"), Some(AppKind::Software));
+    assert_eq!(kind("application"), Some(AppKind::Software));
+    assert_eq!(kind("music"), None);
+
+    for (system, name) in [("windows", "Windows"), ("macos", "Mac"), ("linux", "Linux")] {
+        assert_eq!(System::from_steam(system).unwrap().name(), name);
+    }
+    assert_eq!(System::from_steam("beos"), None);
+}

@@ -205,3 +205,62 @@ fn being_read_only_in_part_is_no_failure() {
 
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn locks_every_achievement_there_is() {
+    let steam = FakeSteam::new(&apps());
+
+    succeed(&steam, &["unlock", "10", "--all"]);
+
+    assert!(succeed(&steam, &["lock", "10", "--all"]).contains("0 of 3 unlocked"));
+}
+
+#[test]
+fn says_which_rules_a_statistic_has() {
+    let grows = FakeStat::new("Wins", "Wins", FakeStatValue::Integer(1)).increment_only();
+    let guarded = FakeStat::new("Rank", "Rank", FakeStatValue::Integer(7)).protected();
+    let steam = FakeSteam::new(&[FakeApp::game(10, "Lantern Keep")
+        .with_stat(grows)
+        .with_stat(guarded)]);
+
+    let shown = succeed(&steam, &["show", "10"]);
+
+    assert!(shown.contains("Wins = 1  Wins (can only grow)"), "{shown}");
+    assert!(shown.contains("Rank = 7  Rank (protected)"), "{shown}");
+}
+
+#[test]
+fn says_when_the_list_may_be_short_and_when_steam_is_offline() {
+    let steam = FakeSteam::with_options(&apps(), &["offline"]);
+    std::fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
+
+    let printed = succeed(&steam, &["doctor"]);
+
+    assert!(printed.contains("Connection   offline"));
+    assert!(printed.contains("Some apps may be missing"));
+
+    let listed = run(&steam, &["games"]);
+    let warned = String::from_utf8(listed.stderr).unwrap();
+    assert!(warned.contains("Some apps may be missing"));
+}
+
+// A place where nothing can be written to for lack of room is only known on Linux.
+#[cfg(target_os = "linux")]
+#[test]
+fn says_when_what_it_prints_goes_nowhere() {
+    let steam = FakeSteam::new(&apps());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_samrr-cli"))
+        .arg("games")
+        .envs(steam.environment())
+        .stdout(std::fs::File::create("/dev/full").unwrap())
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("No space left")
+    );
+}

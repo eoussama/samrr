@@ -97,3 +97,35 @@ impl From<SteamError> for AgentError {
         Self::new(kind, error.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn an_error_of_steam_is_of_the_kind_that_says_what_to_do_about_it() {
+        let kind = |error: SteamError| AgentError::from(error).kind;
+        let interface = String::new;
+
+        assert_eq!(kind(SteamError::NotRunning), AgentErrorKind::NotRunning);
+        assert_eq!(kind(SteamError::StoreRefused), AgentErrorKind::Refused);
+        assert_eq!(
+            kind(SteamError::StoreFailed { result: 2 }),
+            AgentErrorKind::Refused
+        );
+        assert_eq!(
+            kind(SteamError::TimedOut {
+                waited: Duration::from_secs(1)
+            }),
+            AgentErrorKind::Unanswered
+        );
+        assert_eq!(
+            kind(SteamError::MissingInterface {
+                interface: interface()
+            }),
+            AgentErrorKind::Other
+        );
+    }
+}

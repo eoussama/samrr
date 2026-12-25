@@ -150,6 +150,24 @@ fn says_when_a_picture_cannot_be_saved() {
 }
 
 #[test]
+fn leaves_nothing_behind_when_the_place_of_a_picture_is_taken() {
+    let folder = tempdir().unwrap();
+    let server = Server::start(&[("/a.png", PICTURE)]);
+    let store = PictureStore::new(folder.path());
+    let url = server.url("/a.png");
+    let place = store.path(&url);
+    fs::create_dir(&place).unwrap();
+
+    assert!(matches!(store.fetch(&url), Err(PictureError::Save(_))));
+
+    let left: Vec<_> = fs::read_dir(folder.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(left, [place]);
+}
+
+#[test]
 fn names_a_file_after_its_address() {
     let store = PictureStore::new("");
     let name = |url: &str| store.path(url).to_str().unwrap().to_owned();

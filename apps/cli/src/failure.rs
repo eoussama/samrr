@@ -40,8 +40,22 @@ impl From<io::Error> for Failure {
     }
 }
 
-impl From<serde_json::Error> for Failure {
-    fn from(error: serde_json::Error) -> Self {
-        Self(error.to_string())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_to_do_about_what_can_be_helped() {
+        let said = |kind| {
+            Failure::from(AgentError {
+                kind,
+                message: "It went wrong".to_owned(),
+            })
+            .to_string()
+        };
+
+        assert!(said(AgentErrorKind::NotRunning).contains("Start Steam"));
+        assert!(said(AgentErrorKind::Unanswered).contains("Check with `show`"));
+        assert_eq!(said(AgentErrorKind::Refused), "It went wrong");
     }
 }
