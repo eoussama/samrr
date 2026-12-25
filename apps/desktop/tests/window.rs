@@ -424,6 +424,14 @@ fn does_without_a_folder_whose_disk_is_not_there(cx: &mut TestAppContext) {
     assert!(samrr.read("app/samrr-location.json").contains("/no/disk"));
 }
 
+#[gpui_kit::test]
+fn the_title_bar_does_not_take_the_clicks_of_what_is_in_it(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+
+    assert!(samrr.is_reached_through("title-bar"));
+    assert!(!samrr.is_reached_through("settings"));
+}
+
 /// How many changes of a game are not stored.
 fn unstored(game: &samrr_desktop::GameView) -> usize {
     game.change_count()

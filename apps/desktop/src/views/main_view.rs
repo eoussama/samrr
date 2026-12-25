@@ -225,6 +225,9 @@ impl MainView {
                         .icon(IconName::Settings)
                         .tooltip("Settings")
                         .accessibility_label("Settings")
+                        // Windows drags the window by whatever the pointer reaches the bar
+                        // through, and a click there never arrives.
+                        .occlude()
                         .on_click(|_, window, cx| open_settings(window, cx)),
                 ),
             )

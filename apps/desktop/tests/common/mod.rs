@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ElementId, Entity, Task, TestAppContext, Window,
+    AnyWindowHandle, App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, ScrollDelta, Styled as _, Task, TestAppContext, Window,
+    WindowOptions, div, point,
 };
 use samrr_agent::Agent;
 use samrr_desktop::{Connector, Files, GameView, MainView, Setup, open_main_window, setup};
@@ -157,6 +159,35 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.input(text, cx));
     }
 
+    /// Whether the pointer reaches what is behind the window through what is called `id`.
+    ///
+    /// Windows asks this of the title bar before a click: where the part the window is dragged
+    /// by is reached, it drags the window, and nothing in front of that part is ever clicked.
+    pub fn is_reached_through(&mut self, id: impl Into<ElementId>) -> bool {
+        let main = self.main.clone();
+        let opening = self.cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Behind {
+                    main,
+                    reached: false,
+                })
+            })
+        });
+        self.cx.run_until_parked();
+        let (window, behind) = finished(opening).unwrap();
+
+        // Only scrolling asks for everything the pointer reaches, as Windows does.
+        self.cx
+            .update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.scroll(id, ScrollDelta::Lines(point(0., 1.)), cx);
+                window.remove_window();
+            })
+            .unwrap();
+
+        behind.read_with(self.cx, |behind, _| behind.reached)
+    }
+
     /// Whether what is called `id` is in the window.
     pub fn is_there(&mut self, id: impl Into<ElementId>) -> bool {
         self.act(|window, _| window.try_find(id).is_some())
@@ -269,6 +300,21 @@ impl<'a> Samrr<'a> {
     /// Whether the achievement at a place of the open game is unlocked in Steam.
     pub fn is_unlocked_in_steam(&mut self, place: usize) -> bool {
         self.game(|game| game.editor().unwrap().game().achievements[place].unlocked)
+    }
+}
+
+/// Something behind the whole window, that knows whether the pointer reached it.
+struct Behind {
+    main: Entity<MainView>,
+    reached: bool,
+}
+
+impl Render for Behind {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui_kit::Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .on_scroll(cx.listener(|this, _, _, _| this.reached = true))
+            .child(self.main.clone())
     }
 }
 
