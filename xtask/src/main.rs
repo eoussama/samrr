@@ -1,7 +1,11 @@
-//! The checks of the workspace, run the same way on a desk and in the workflows.
+//! The checks and the packages of the workspace, made the same way on a desk and in the
+//! workflows.
 //!
 //! `cargo xtask check` runs every step in order and stops at the first that fails.
-//! `cargo xtask <step>` runs one of them.
+//! `cargo xtask <step>` runs one of them. `cargo xtask package` puts together what a release
+//! hands out for the platform it runs on.
+
+mod package;
 
 use std::env;
 use std::process::{Command, ExitCode};
@@ -58,6 +62,21 @@ const STEPS: &[Step] = &[
 fn main() -> ExitCode {
     let wanted = env::args().nth(1);
 
+    if wanted.as_deref() == Some("package") {
+        return match package::package() {
+            Ok(archive) => {
+                println!("\nPacked {}", archive.display());
+
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("\nThe package failed: {error}");
+
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let steps: Vec<&Step> = match wanted.as_deref() {
         Some("check") => STEPS.iter().collect(),
         Some(name) => STEPS.iter().filter(|step| step.name == name).collect(),
@@ -96,7 +115,8 @@ fn run(step: &Step) -> bool {
 
 /// Say what can be asked for.
 fn print_usage() {
-    eprintln!("Usage: cargo xtask <check|step>\n");
+    eprintln!("Usage: cargo xtask <check|package|step>\n");
+    eprintln!("  {:<8} What a release hands out, in dist", "package");
     eprintln!("  {:<8} Every step below, in order", "check");
 
     for step in STEPS {

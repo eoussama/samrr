@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Samrr
+GenericName=Achievement Manager
+Comment=Manage the achievements and statistics of your Steam games
+Exec=samrr
+Icon=es.ouss.samrr
+Terminal=false
+Categories=Utility;
+Keywords=steam;achievements;statistics;stats;
+StartupWMClass=es.ouss.samrr
