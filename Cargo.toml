@@ -12,6 +12,8 @@ repository = "https://github.com/eoussama/samrr"
 publish = false
 
 [workspace.dependencies]
+samrr-keyvalues = { path = "crates/keyvalues" }
+
 thiserror = "2"
 
 [workspace.lints.rust]
