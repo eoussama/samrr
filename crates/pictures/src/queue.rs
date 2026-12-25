@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use crate::error::PictureError;
 use crate::store::PictureStore;
@@ -15,6 +15,7 @@ use crate::store::PictureStore;
 #[derive(Debug)]
 pub struct PictureQueue {
     shared: Arc<Shared>,
+    workers: Vec<JoinHandle<()>>,
 }
 
 /// What the threads and the queue share.
@@ -55,20 +56,22 @@ impl PictureQueue {
         let shared = Arc::new(Shared::default());
         let done = Arc::new(done);
 
-        for _ in 0..workers {
-            let (shared, store, done) = (shared.clone(), store.clone(), done.clone());
+        let workers = (0..workers)
+            .map(|_| {
+                let (shared, store, done) = (shared.clone(), store.clone(), done.clone());
 
-            thread::spawn(move || {
-                while let Some(url) = next(&shared) {
-                    let picture = store.fetch(&url);
+                thread::spawn(move || {
+                    while let Some(url) = next(&shared) {
+                        let picture = store.fetch(&url);
 
-                    shared.waiting().known.remove(&url);
-                    done(&url, picture);
-                }
-            });
-        }
+                        shared.waiting().known.remove(&url);
+                        done(&url, picture);
+                    }
+                })
+            })
+            .collect();
 
-        Self { shared }
+        Self { shared, workers }
     }
 
     /// Ask for the picture at `url`. One that waits already moves to the front, and one that
@@ -84,12 +87,29 @@ impl PictureQueue {
             waiting.urls.push(url);
         }
     }
+
+    /// Download nothing more, and wait until nothing is written any more.
+    ///
+    /// What is being downloaded is still finished, which can take as long as a slow server.
+    pub fn close(mut self) {
+        self.end();
+
+        for worker in self.workers.drain(..) {
+            // One that failed writes nothing any more either.
+            let _ = worker.join();
+        }
+    }
+
+    /// Have the threads end once they are done with what they are at.
+    fn end(&self) {
+        self.shared.waiting().ended = true;
+        self.shared.changed.notify_all();
+    }
 }
 
 impl Drop for PictureQueue {
     fn drop(&mut self) {
-        self.shared.waiting().ended = true;
-        self.shared.changed.notify_all();
+        self.end();
     }
 }
 

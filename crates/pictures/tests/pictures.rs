@@ -225,3 +225,29 @@ fn a_picture_that_failed_can_be_asked_for_again() {
 
     assert_eq!(server.requests().len(), 2);
 }
+
+#[test]
+fn nothing_is_written_once_a_queue_is_closed() {
+    let folder = tempdir().unwrap();
+    let server = Server::start(&[("/slow.png", PICTURE), ("/next.png", PICTURE)]);
+    let store = PictureStore::new(folder.path());
+    let queue = PictureQueue::new(&store, 1, |_, _| {});
+
+    queue.request(&server.url("/slow.png"));
+    while server.requests().is_empty() {
+        thread::yield_now();
+    }
+    queue.request(&server.url("/next.png"));
+
+    // It is told to end while the first picture is on its way, which is still finished.
+    let release = server.release.clone();
+    let releasing = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        release.send(()).unwrap();
+    });
+    queue.close();
+    releasing.join().unwrap();
+
+    assert!(store.cached(&server.url("/slow.png")).is_some());
+    assert_eq!(server.requests(), ["/slow.png"]);
+}
