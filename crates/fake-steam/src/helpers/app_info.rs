@@ -179,6 +179,10 @@ fn app_section(app: &FakeApp) -> Section {
         )
         .with("gameid", id);
 
+    if !app.systems.is_empty() {
+        common.push("oslist", app.systems.as_str());
+    }
+
     if !app.achievements.is_empty() || !app.stats.is_empty() {
         common.push("community_visible_stats", "1");
     }

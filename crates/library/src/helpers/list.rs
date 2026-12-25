@@ -1,6 +1,6 @@
 //! Listing what the account owns.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::PathBuf;
 
@@ -10,6 +10,7 @@ use samrr_locate::SteamInstall;
 use super::app_info::AppInfoFile;
 use super::artwork::{artwork_url, local_artwork};
 use super::candidates::known_apps;
+use super::twins::tell_apart;
 use crate::consts::FALLBACK_LANGUAGE;
 use crate::errors::AppInfoError;
 use crate::types::{Account, App, AppKind, AppList, Artwork};
@@ -38,6 +39,7 @@ pub struct Library<'a, A> {
 pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
     let mut listed = BTreeSet::new();
     let mut list = AppList::default();
+    let mut systems = HashMap::new();
 
     for path in app_info_files(library.install) {
         let bytes = fs::read(path).map_err(|error| AppInfoError::Unreadable {
@@ -52,6 +54,11 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
             Ok(file) => {
                 for (app_id, info) in file.read_all(|app_id| library.account.owns(app_id)) {
                     listed.insert(app_id);
+                    systems.extend(
+                        info.at(&["common", "oslist"])
+                            .and_then(Value::to_text)
+                            .map(|list| (app_id, list)),
+                    );
                     list.apps.extend(describe(library, app_id, Some(&info)));
                 }
             }
@@ -68,6 +75,7 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
 
     list.apps
         .sort_by_cached_key(|app| (app.name.to_lowercase(), app.id));
+    tell_apart(&mut list.apps, &systems);
     list
 }
 
@@ -143,6 +151,7 @@ fn describe<A: Account>(
         name,
         kind,
         artwork,
+        told_apart_by: None,
     })
 }
 

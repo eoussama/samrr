@@ -12,6 +12,9 @@ pub struct FakeApp {
     /// The kind Steam files it under, such as `game` or `demo`.
     pub kind: String,
 
+    /// The systems it is for, with commas between them, or nothing when Steam does not say.
+    pub systems: String,
+
     /// Whether the account owns it.
     pub owned: bool,
 
@@ -40,6 +43,15 @@ impl FakeApp {
     pub fn of_kind(self, kind: &str) -> Self {
         Self {
             kind: kind.into(),
+            ..self
+        }
+    }
+
+    /// The same app, for some systems only.
+    #[must_use]
+    pub fn for_systems(self, systems: &str) -> Self {
+        Self {
+            systems: systems.into(),
             ..self
         }
     }

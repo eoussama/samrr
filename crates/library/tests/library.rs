@@ -234,6 +234,39 @@ fn what_has_a_picture_is_found_when_nothing_describes_it() {
 }
 
 #[test]
+fn tells_apps_of_the_same_name_apart() {
+    let steam = FakeSteam::new(&[
+        FakeApp::game(1, "Harbor").for_systems("windows"),
+        FakeApp::game(2, "harbor").for_systems("macos"),
+        FakeApp::game(3, "Quarry").for_systems("windows,linux"),
+        FakeApp::game(4, "Quarry").for_systems("windows,linux"),
+        FakeApp::game(5, "Quarry"),
+        FakeApp::game(6, "Tide").for_systems("macos"),
+    ]);
+    let account = owner(&[1, 2, 3, 4, 5, 6]);
+    let list = list_apps(&library(&steam, &account));
+
+    let told: Vec<_> = list
+        .apps
+        .iter()
+        .map(|app| (app.id, app.told_apart_by.as_deref()))
+        .collect();
+
+    assert_eq!(
+        told,
+        [
+            (1, Some("Windows")),
+            (2, Some("Mac")),
+            (3, Some("App 3")),
+            (4, Some("App 4")),
+            (5, Some("App 5")),
+            // Nothing else has this name, so there is nothing to tell.
+            (6, None),
+        ],
+    );
+}
+
+#[test]
 fn describes_an_app_by_its_number_whatever_its_kind() {
     let steam = FakeSteam::new(&apps());
     let account = owner(&[20, 40, 70]);
@@ -414,6 +447,7 @@ fn searches_by_name_by_number_and_by_kind() {
         name: name.to_owned(),
         kind,
         artwork: Artwork::Url(String::new()),
+        told_apart_by: None,
     };
     let apps = [
         app(10, "Lantern Keep", AppKind::Game),

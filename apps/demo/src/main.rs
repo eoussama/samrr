@@ -56,12 +56,13 @@ fn prepare(folder: &Path, program: &Path) -> io::Result<(PathBuf, FakeSteam)> {
     let program = bring(program, &home)?;
 
     let games = games::all();
+    let everything = [games.clone(), games::without_pictures()].concat();
     let options = env::var("SAMRR_DEMO_OPTIONS").unwrap_or_default();
     let options: Vec<&str> = options
         .split(',')
         .filter(|option| !option.is_empty())
         .collect();
-    let steam = FakeSteam::install_in(&folder.join("steam"), &games, &options)?;
+    let steam = FakeSteam::install_in(&folder.join("steam"), &everything, &options)?;
     let pictures = PictureStore::new(home.join(DATA_FOLDER).join("pictures"));
 
     for game in &games {

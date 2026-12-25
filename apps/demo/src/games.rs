@@ -115,7 +115,18 @@ pub(crate) fn all() -> Vec<FakeApp> {
     games.push(FakeApp::game(FIRST + 3, "Lantern Keep: The Long Night").of_kind("Mod"));
     games.push(FakeApp::game(FIRST + 4, "Somebody Else's Game").not_owned());
 
+    // A game that came to another system later is another app, under the same name.
+    games.push(small_game(FIRST + 5, "Saltmarsh Radio").for_systems("macos"));
+
     games
+}
+
+/// Every app that Steam has no picture of, as it is with most of what is no game.
+pub(crate) fn without_pictures() -> Vec<FakeApp> {
+    vec![
+        FakeApp::game(FIRST + 6, "Lantern Keep Dedicated Server").of_kind("Tool"),
+        FakeApp::game(FIRST + 7, "Quarry Kings Test Server"),
+    ]
 }
 
 /// The game that is shown, with something of everything.
