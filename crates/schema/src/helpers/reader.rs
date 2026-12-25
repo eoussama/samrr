@@ -37,14 +37,7 @@ pub fn read_schema(bytes: &[u8], app_id: u32, language: &str) -> Result<GameSche
         .section(&app_id.to_string())
         .ok_or(SchemaError::MissingGame { app_id })?;
 
-    let mut schema = GameSchema {
-        name: game
-            .get("gamename")
-            .and_then(Value::to_text)
-            .filter(|name| !name.is_empty()),
-        ..GameSchema::default()
-    };
-
+    let mut schema = GameSchema::default();
     let nodes = game.section("stats").into_iter().flatten();
 
     for node in nodes.filter_map(|entry| entry.value.as_section()) {
@@ -97,7 +90,7 @@ fn kind_of(node: &Section) -> Option<NodeKind> {
 
 /// The statistic a node defines, or `None` when it has no id to ask Steam for.
 fn stat(node: &Section, kind: StatKind, language: &str) -> Option<StatDefinition> {
-    let id = id_of(node)?;
+    let id = node.text("name")?;
 
     Some(StatDefinition {
         name: localized(node.section("display"), "name", language).unwrap_or_else(|| id.clone()),
@@ -122,29 +115,20 @@ fn achievements<'a>(
 
 /// The achievement a bit defines, or `None` when it has no id to ask Steam for.
 fn achievement(bit: &Section, language: &str) -> Option<AchievementDefinition> {
-    let id = id_of(bit)?;
+    let id = bit.text("name")?;
     let display = bit.section("display");
-    let icon = file_name(display, "icon");
+    let file = |key| display?.text(key);
+    let icon = file("icon");
 
     Some(AchievementDefinition {
         name: localized(display, "name", language).unwrap_or_else(|| id.clone()),
         description: localized(display, "desc", language).unwrap_or_default(),
         hidden: display.is_some_and(|display| flag(display, "hidden")),
-        icon_locked: file_name(display, "icon_gray").or_else(|| icon.clone()),
+        icon_locked: file("icon_gray").or_else(|| icon.clone()),
         icon,
         permission: permission(bit),
         id,
     })
-}
-
-/// The id a node or a bit has, unless it is empty.
-fn id_of(section: &Section) -> Option<String> {
-    section.get("name")?.to_text().filter(|id| !id.is_empty())
-}
-
-/// The file name `display` holds under `key`, unless it is empty.
-fn file_name(display: Option<&Section>, key: &str) -> Option<String> {
-    display?.get(key)?.to_text().filter(|name| !name.is_empty())
 }
 
 /// Whether `section` holds a yes under `key`.
@@ -172,7 +156,6 @@ fn limits<T: Default + PartialEq>(node: &Section, read: fn(&Value) -> Option<T>)
         min: limit("min"),
         max: limit("max"),
         max_change: limit("maxchange").filter(|change| *change != T::default()),
-        default: limit("default").unwrap_or_default(),
     }
 }
 

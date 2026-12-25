@@ -44,8 +44,7 @@ pub fn visible_achievements(editor: &Editor, filter: &AchievementFilter) -> Vec<
 ///
 /// The description of a hidden achievement is not searched, as finding it would give it away.
 fn matches(achievement: &Achievement, query: &str) -> bool {
-    let secret = achievement.hidden && !achievement.unlocked;
-    let description = if secret {
+    let description = if achievement.is_secret() {
         ""
     } else {
         achievement.description.as_str()

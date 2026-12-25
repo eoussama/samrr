@@ -1,7 +1,7 @@
 //! Changing where the player stands with a game.
 
 use samrr_agent::Agent;
-use samrr_core::{BulkAction, Editor};
+use samrr_core::Editor;
 
 use super::show::game_text;
 use super::{connect, print};
@@ -14,12 +14,7 @@ pub(crate) fn change(which: &Which, unlocked: bool) -> Result<(), Failure> {
     let mut editor = Editor::new(agent.load()?);
 
     if which.all {
-        let action = if unlocked {
-            BulkAction::Unlock
-        } else {
-            BulkAction::Lock
-        };
-        let protected = editor.apply(action, 0..editor.game().achievements.len());
+        let protected = editor.set_all_unlocked(0..editor.game().achievements.len(), unlocked);
 
         if protected > 0 {
             eprintln!("Left out {protected} that only the game's own servers can change.");

@@ -7,14 +7,6 @@ use crate::consts::{
 use crate::errors::ParseError;
 use crate::types::{Section, Value};
 
-/// How a binary file writes what the format leaves open.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct BinaryOptions<'a> {
-    /// The table the keys are taken from, for a file that writes each key as a 32-bit index
-    /// into a table instead of spelling it out. Without a table, keys are read as texts.
-    pub keys: Option<&'a [String]>,
-}
-
 /// Read a whole binary file whose keys are spelled out.
 ///
 /// The file is a section without a name: its named values follow one another up to an end
@@ -24,38 +16,24 @@ pub struct BinaryOptions<'a> {
 ///
 /// A [`ParseError`] that says where the data stops making sense.
 pub fn read_binary(bytes: &[u8]) -> Result<Section, ParseError> {
-    read_binary_with(bytes, BinaryOptions::default())
+    read_binary_with_keys(bytes, None)
 }
 
-/// Read a whole binary file, with the keys written as `options` says.
+/// Read a whole binary file that may take its keys from a table.
+///
+/// With `keys`, the file writes each key as a 32-bit index into them instead of spelling it
+/// out. Without, this is [`read_binary`].
 ///
 /// # Errors
 ///
 /// A [`ParseError`] that says where the data stops making sense.
-pub fn read_binary_with(bytes: &[u8], options: BinaryOptions<'_>) -> Result<Section, ParseError> {
-    read_binary_prefix(bytes, options).map(|(section, _)| section)
-}
-
-/// Read the section `bytes` starts with, and tell how many bytes it took.
-///
-/// This is for a file that packs sections one after another, or between other data: what
-/// comes after the end marker of the section is left alone.
-///
-/// # Errors
-///
-/// A [`ParseError`] that says where the data stops making sense.
-pub fn read_binary_prefix(
-    bytes: &[u8],
-    options: BinaryOptions<'_>,
-) -> Result<(Section, usize), ParseError> {
-    let mut reader = Reader {
+pub fn read_binary_with_keys(bytes: &[u8], keys: Option<&[String]>) -> Result<Section, ParseError> {
+    Reader {
         bytes,
         offset: 0,
-        keys: options.keys,
-    };
-    let section = reader.section(0)?;
-
-    Ok((section, reader.offset))
+        keys,
+    }
+    .section(0)
 }
 
 /// A cursor over the bytes being read.
@@ -137,21 +115,14 @@ impl Reader<'_> {
 
     /// Read exactly `N` bytes.
     fn array<const N: usize>(&mut self) -> Result<[u8; N], ParseError> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .filter(|end| *end <= self.bytes.len());
-        let Some(end) = end else {
-            return Err(ParseError::UnexpectedEnd {
+        let array = self.bytes[self.offset..]
+            .first_chunk()
+            .ok_or(ParseError::UnexpectedEnd {
                 offset: self.bytes.len(),
-            });
-        };
+            })?;
+        self.offset += N;
 
-        let mut array = [0; N];
-        array.copy_from_slice(&self.bytes[self.offset..end]);
-        self.offset = end;
-
-        Ok(array)
+        Ok(*array)
     }
 
     /// Read a text up to its zero byte. Bytes that are not UTF-8 are replaced, not refused:

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::errors::{ProtectedError, StatError};
 use crate::helpers::{check_stat, parse_stat};
-use crate::types::{AchievementChange, BulkAction, Changes, Game, Stat, StatChange, StatValue};
+use crate::types::{AchievementChange, Changes, Game, Stat, StatChange, StatValue};
 
 /// A game, with the changes made to it since Steam last said where the player stands.
 ///
@@ -53,14 +53,6 @@ impl Editor {
         self.achievements.contains(&place)
     }
 
-    /// How many achievements are unlocked, with the changes.
-    #[must_use]
-    pub fn unlocked_count(&self) -> usize {
-        (0..self.game.achievements.len())
-            .filter(|place| self.is_unlocked(*place))
-            .count()
-    }
-
     /// Unlock or lock an achievement. One that is not there is left at that.
     ///
     /// # Errors
@@ -82,20 +74,16 @@ impl Editor {
         Ok(())
     }
 
-    /// Do the same to many achievements at once, and tell how many were left out because Steam
+    /// Unlock or lock many achievements at once, and tell how many were left out because Steam
     /// would not let them change.
-    pub fn apply(&mut self, action: BulkAction, places: impl IntoIterator<Item = usize>) -> usize {
+    pub fn set_all_unlocked(
+        &mut self,
+        places: impl IntoIterator<Item = usize>,
+        unlocked: bool,
+    ) -> usize {
         places
             .into_iter()
-            .filter(|place| {
-                let unlocked = match action {
-                    BulkAction::Unlock => true,
-                    BulkAction::Lock => false,
-                    BulkAction::Invert => !self.is_unlocked(*place),
-                };
-
-                self.set_unlocked(*place, unlocked).is_err()
-            })
+            .filter(|place| self.set_unlocked(*place, unlocked).is_err())
             .count()
     }
 
@@ -158,12 +146,17 @@ impl Editor {
         self.stats.iter().map(|(place, value)| (*place, *value))
     }
 
-    /// How many achievements are to be locked, and with that lose when they were unlocked.
-    #[must_use]
-    pub fn lock_count(&self) -> usize {
+    /// The places of the achievements that are to be locked, and with that lose when they were
+    /// unlocked.
+    pub fn to_be_locked(&self) -> impl Iterator<Item = usize> + '_ {
         self.changed_achievements()
             .filter(|place| !self.is_unlocked(*place))
-            .count()
+    }
+
+    /// How many achievements are to be locked.
+    #[must_use]
+    pub fn lock_count(&self) -> usize {
+        self.to_be_locked().count()
     }
 
     /// What takes everything back to where Steam has it now, once the changes are stored.

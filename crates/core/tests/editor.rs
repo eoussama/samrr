@@ -1,8 +1,8 @@
 //! What changing a game leaves to be stored.
 
 use samrr_core::{
-    Achievement, AchievementChange, BulkAction, Changes, Editor, Game, ProtectedError, Stat,
-    StatChange, StatError, StatRules, StatValue,
+    Achievement, AchievementChange, Changes, Editor, Game, ProtectedError, Stat, StatChange,
+    StatError, StatRules, StatValue,
 };
 
 /// An achievement that is unlocked or not, and protected or not.
@@ -47,7 +47,7 @@ fn starts_with_nothing_changed() {
     assert_eq!(editor.changes(), Changes::default());
     assert!(editor.changes().is_empty());
     assert_eq!(editor.change_count(), 0);
-    assert_eq!(editor.unlocked_count(), 1);
+    assert_eq!(unlocked(&editor), [1]);
     assert_eq!(editor.game().unlocked_count(), 1);
     assert_eq!(editor.stat_value(0), Some(StatValue::Integer(3)));
 }
@@ -111,22 +111,23 @@ fn a_protected_achievement_does_not_change() {
     assert!(editor.changes().is_empty());
 }
 
+/// The places of the achievements that are unlocked, with the changes.
+fn unlocked(editor: &Editor) -> Vec<usize> {
+    (0..editor.game().achievements.len())
+        .filter(|place| editor.is_unlocked(*place))
+        .collect()
+}
+
 #[test]
 fn many_change_at_once_but_for_the_protected_ones() {
     let mut editor = editor();
 
-    assert_eq!(editor.apply(BulkAction::Unlock, 0..3), 1);
-    assert_eq!(editor.unlocked_count(), 2);
+    assert_eq!(editor.set_all_unlocked(0..3, true), 1);
+    assert_eq!(unlocked(&editor), [0, 1]);
     assert_eq!(editor.change_count(), 1);
 
-    assert_eq!(editor.apply(BulkAction::Lock, 0..3), 0);
-    assert_eq!(editor.unlocked_count(), 0);
-
-    assert_eq!(editor.apply(BulkAction::Invert, [0, 1, 2]), 1);
-    assert_eq!(editor.unlocked_count(), 2);
-
-    assert_eq!(editor.apply(BulkAction::Invert, [0]), 0);
-    assert!(!editor.is_unlocked(0));
+    assert_eq!(editor.set_all_unlocked(0..3, false), 0);
+    assert_eq!(unlocked(&editor), [] as [usize; 0]);
 }
 
 #[test]

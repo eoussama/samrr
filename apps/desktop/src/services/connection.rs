@@ -55,6 +55,19 @@ struct Link {
     agent: Mutex<Option<Agent>>,
 }
 
+impl Drop for Link {
+    /// End the agent on a thread that may wait, as it takes a moment to be gone.
+    fn drop(&mut self) {
+        let agent = self
+            .agent
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+
+        blocking::unblock(move || drop(agent)).detach();
+    }
+}
+
 impl Connection {
     /// Ask the agent for something, starting it first when it does not run.
     ///

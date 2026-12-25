@@ -3,6 +3,8 @@
 use std::future::Future as _;
 use std::pin::pin;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -82,6 +84,9 @@ pub struct Samrr<'a> {
     pub computer: TempDir,
     window: AnyWindowHandle,
 
+    /// How many agents were started.
+    started: Arc<AtomicUsize>,
+
     /// Keeps the folder of the Steam for as long as the window is open.
     _steam: FakeSteam,
 }
@@ -98,7 +103,10 @@ impl<'a> Samrr<'a> {
         cx.executor().allow_parking();
 
         let environment = steam.environment();
+        let started = Arc::new(AtomicUsize::new(0));
+        let counter = started.clone();
         let connector = Connector::new(move |app_id| {
+            counter.fetch_add(1, Ordering::Relaxed);
             let mut command = Command::new(env!("CARGO_BIN_EXE_samrr"));
             command.arg("--steam-agent").envs(environment.clone());
 
@@ -125,6 +133,7 @@ impl<'a> Samrr<'a> {
             main,
             computer,
             window,
+            started,
             _steam: steam,
         };
 
@@ -133,7 +142,7 @@ impl<'a> Samrr<'a> {
         samrr.wait_until(|main, cx| {
             let library = main.library().read(cx);
 
-            library.failure().is_some() || !library.shown(cx).is_empty()
+            library.failure().is_some() || !library.shown().is_empty()
         });
         samrr
     }
@@ -159,18 +168,28 @@ impl<'a> Samrr<'a> {
 
     /// Press a key. What is pressed with Control is pressed with Command on a Mac.
     pub fn press(&mut self, key: &str) {
-        let key = if cfg!(target_os = "macos") {
-            key.replace("ctrl-", "cmd-")
-        } else {
-            key.to_owned()
-        };
+        self.act(|window, cx| window.press(&on_this_system(key), cx));
+    }
 
-        self.act(|window, cx| window.press(&key, cx));
+    /// Hold a key, which presses it over and over before anything comes of it.
+    pub fn hold(&mut self, key: &str) {
+        self.act(|window, cx| {
+            for _ in 0..3 {
+                window.press(&on_this_system(key), cx);
+            }
+        });
     }
 
     /// Write a text where the focus is.
     pub fn write(&mut self, text: &str) {
         self.act(|window, cx| window.input(text, cx));
+    }
+
+    /// Write something in place of what a statistic is at.
+    pub fn write_stat(&mut self, place: usize, text: &str) {
+        self.click(("stat-value", place));
+        self.press("ctrl-a");
+        self.write(text);
     }
 
     /// Whether the pointer reaches what is behind the window through what is called `id`.
@@ -340,6 +359,11 @@ impl<'a> Samrr<'a> {
         gpui_kit::VisualTestContext::from_window(window, self.cx).simulate_close()
     }
 
+    /// How many agents were started, by now.
+    pub fn started(&self) -> usize {
+        self.started.load(Ordering::Relaxed)
+    }
+
     /// The address that was opened last.
     pub fn opened(&self) -> Option<String> {
         self.cx.opened_url()
@@ -374,7 +398,7 @@ impl<'a> Samrr<'a> {
         self.main.read_with(self.cx, |main, cx| {
             main.library()
                 .read(cx)
-                .shown(cx)
+                .shown()
                 .iter()
                 .map(|app| app.name.clone())
                 .collect()
@@ -390,6 +414,15 @@ impl<'a> Samrr<'a> {
     /// Whether the achievement at a place of the open game is unlocked in Steam.
     pub fn is_unlocked_in_steam(&mut self, place: usize) -> bool {
         self.game(|game| game.editor().unwrap().game().achievements[place].unlocked)
+    }
+}
+
+/// A key as it is on this system.
+fn on_this_system(key: &str) -> String {
+    if cfg!(target_os = "macos") {
+        key.replace("ctrl-", "cmd-")
+    } else {
+        key.to_owned()
     }
 }
 

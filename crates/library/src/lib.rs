@@ -12,7 +12,6 @@ mod types;
 
 pub use errors::AppInfoError;
 pub use helpers::{
-    AppInfoFile, Library, achievement_icon_url, artwork_url, describe_app, filter_apps, list_apps,
-    local_artwork,
+    AppInfoFile, Library, achievement_icon_url, describe_app, find_apps, list_apps, local_artwork,
 };
-pub use types::{Account, App, AppFilter, AppKind, AppList, Artwork, Difference, System};
+pub use types::{Account, App, AppFilter, AppKind, AppList, Artwork, Difference, Found, System};

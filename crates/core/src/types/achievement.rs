@@ -32,3 +32,11 @@ pub struct Achievement {
     /// The file name of the icon it has while locked.
     pub icon_locked: Option<String>,
 }
+
+impl Achievement {
+    /// Whether what it takes is still kept from the player.
+    #[must_use]
+    pub fn is_secret(&self) -> bool {
+        self.hidden && !self.unlocked
+    }
+}

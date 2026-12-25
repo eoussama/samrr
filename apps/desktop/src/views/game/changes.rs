@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -15,7 +15,7 @@ use samrr_core::Editor;
 
 use super::view::{GameView, Task};
 use crate::actions::StoreChanges;
-use crate::helpers::{Clickable as _, count, date};
+use crate::helpers::{Clickable as _, button, count, date};
 
 /// How wide the pane is.
 const WIDTH: f32 = 280.;
@@ -32,12 +32,12 @@ enum Change {
 
 /// What is to change, with what loses something first.
 fn changes(editor: &Editor) -> Vec<Change> {
-    let (unlocked, locked): (Vec<_>, Vec<_>) = editor
+    let unlocked = editor
         .changed_achievements()
-        .partition(|place| editor.is_unlocked(*place));
+        .filter(|place| editor.is_unlocked(*place));
 
-    locked
-        .into_iter()
+    editor
+        .to_be_locked()
         .chain(unlocked)
         .map(Change::Achievement)
         .chain(editor.changed_stats().map(|(place, _)| Change::Stat(place)))
@@ -70,7 +70,7 @@ impl GameView {
             .h_full()
             .border_l_1()
             .border_color(theme.border)
-            .bg(theme.sidebar)
+            .bg(theme.title_bar)
             .child(
                 v_flex()
                     .flex_none()
@@ -180,7 +180,7 @@ impl GameView {
                     .child(div().text_xs().truncate().text_color(color).child(says)),
             )
             .child(
-                Button::new(id)
+                button(id)
                     .ghost()
                     .xsmall()
                     .icon(IconName::X)
@@ -245,7 +245,7 @@ impl GameView {
                     }),
             )
             .child(
-                Button::new("store")
+                button("store")
                     .primary()
                     .tooltip_with_action("Store in Steam what is listed here", &StoreChanges, None)
                     .label(if changed == 0 {
@@ -261,7 +261,7 @@ impl GameView {
                 changed > 0 || mistakes > 0 || self.error.is_some(),
                 |this| {
                     this.child(
-                        Button::new("discard")
+                        button("discard")
                             .ghost()
                             .label(if changed == 0 && mistakes == 0 {
                                 "Dismiss"

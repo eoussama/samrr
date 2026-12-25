@@ -286,9 +286,7 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
 
-    samrr.click(("stat-value", 0_usize));
-    samrr.press("ctrl-a");
-    samrr.write("400");
+    samrr.write_stat(0, "400");
     assert_eq!(samrr.game(unstored), 0);
     assert!(samrr.is_there(("store-warning", 0_usize)));
 
@@ -296,9 +294,7 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     samrr.click(("undo-stat", 0_usize));
     assert!(!samrr.is_there(("store-warning", 0_usize)));
 
-    samrr.click(("stat-value", 0_usize));
-    samrr.press("ctrl-a");
-    samrr.write("40");
+    samrr.write_stat(0, "40");
     assert_eq!(samrr.game(unstored), 1);
     assert!(samrr.is_there(("drop-stat", 0_usize)));
 
@@ -528,7 +524,7 @@ fn waits_for_steam_to_be_started(cx: &mut TestAppContext) {
 
     FakeSteam::install_in(&root, &apps(), &[]).unwrap();
     samrr.click("try-again");
-    samrr.wait_until(|main, cx| !main.library().read(cx).shown(cx).is_empty());
+    samrr.wait_until(|main, cx| !main.library().read(cx).shown().is_empty());
 
     assert!(!samrr.is_there("try-again"));
 }
@@ -759,7 +755,7 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
         ("sponsor", "https://github.com/sponsors/eoussama"),
     ] {
         samrr.click(link);
-        assert_eq!(samrr.cx.opened_url().as_deref(), Some(address));
+        assert_eq!(samrr.opened().as_deref(), Some(address));
     }
 }
 
@@ -869,9 +865,7 @@ fn says_what_has_no_way_back(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
 
-    samrr.click(("stat-value", 1_usize));
-    samrr.press("ctrl-a");
-    samrr.write("7");
+    samrr.write_stat(1, "7");
     samrr.click("store");
     samrr.wait_for_game(KEEP);
 
@@ -885,9 +879,7 @@ fn a_statistic_is_taken_back_where_it_is_listed(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
-    samrr.click(("stat-value", 0_usize));
-    samrr.press("ctrl-a");
-    samrr.write("40");
+    samrr.write_stat(0, "40");
     assert_eq!(samrr.game(unstored), 1);
 
     samrr.click(("drop-stat", 0_usize));
@@ -902,9 +894,7 @@ fn what_does_not_fit_does_not_hold_up_what_does(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
     samrr.click_label("Statistics");
-    samrr.click(("stat-value", 0_usize));
-    samrr.press("ctrl-a");
-    samrr.write("4000");
+    samrr.write_stat(0, "4000");
 
     assert!(samrr.is_there(("store-warning", 0_usize)));
     samrr.click("store");
@@ -1107,8 +1097,19 @@ fn a_library_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext)
 
     behave(&root);
     samrr.press("ctrl-r");
-    samrr.wait_until(|main, cx| !main.library().read(cx).shown(cx).is_empty());
+    samrr.wait_until(|main, cx| !main.library().read(cx).shown().is_empty());
     assert!(!samrr.is_there("failure"));
+}
+
+#[gpui_kit::test]
+fn the_library_is_read_once_however_often_it_is_asked_for(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    let before = samrr.started();
+
+    samrr.hold("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+
+    assert_eq!(samrr.started(), before + 1);
 }
 
 #[gpui_kit::test]
@@ -1288,9 +1289,7 @@ fn a_statistic_has_one_limit_both_or_none(cx: &mut TestAppContext) {
 
     // The first of these cannot be less than 1, and the second no more than 9.
     for (place, written, fits) in [(2_usize, "0", false), (2, "99", true), (3, "10", false)] {
-        samrr.click(("stat-value", place));
-        samrr.press("ctrl-a");
-        samrr.write(written);
+        samrr.write_stat(place, written);
         samrr.press("enter");
 
         assert_eq!(

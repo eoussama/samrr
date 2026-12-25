@@ -1,11 +1,9 @@
 //! The library: finding a game, and opening it.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{
-    Input, InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp,
-};
+use gpui_kit::component::input::{InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp};
 use gpui_kit::component::list::{List, ListEvent, ListState};
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -14,24 +12,17 @@ use gpui_kit::{
     SharedString, Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{AgentError, AppListing};
-use samrr_library::{App, AppFilter, AppKind, filter_apps};
+use samrr_library::{App, AppFilter, AppKind, Found, find_apps};
 
-use super::delegate::LibraryDelegate;
-use super::delegate::render_row_bones;
+use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, count, notice};
+use crate::helpers::{Clickable as _, button, count, notice, search_field};
 use crate::services::{Connector, Pictures, Settings, ask};
 
-/// What happens in the library that matters outside of it.
+/// Tells that an app is to be opened.
 #[derive(Debug, Clone)]
-pub(crate) enum LibraryEvent {
-    /// A game is to be opened.
-    Open(App),
-
-    /// Whether Steam can be talked to changed.
-    ConnectionChanged,
-}
+pub(crate) struct OpenApp(pub App);
 
 /// How far the library is.
 #[derive(Debug, Default)]
@@ -84,7 +75,21 @@ impl Way {
 /// The library of the account.
 pub struct LibraryView {
     progress: Progress,
-    layout: Layout,
+
+    /// Every app of the library.
+    apps: Vec<App>,
+
+    /// What is searched for.
+    query: String,
+
+    /// Those of the apps that are shown.
+    pub(super) found: Found,
+
+    /// The app that is open.
+    pub(super) open: Option<u32>,
+
+    /// The place among those shown that the arrow keys went to, when they were used.
+    went_to: Option<usize>,
 
     /// How many games are beside each other on the page.
     page_columns: usize,
@@ -93,19 +98,11 @@ pub struct LibraryView {
     /// Why some apps may be missing, when they may be.
     warning: Option<SharedString>,
 
-    filter: AppFilter,
     search: Entity<InputState>,
-    pub(super) list: Entity<ListState<LibraryDelegate>>,
+    list: Entity<ListState<LibraryDelegate>>,
 
-    /// How many of the apps that are looked for have no achievements and no statistics, shown or
-    /// not.
-    unmanageable: usize,
-
-    /// The number that is searched for, when no app of the library has it.
-    wanted: Option<u32>,
-
-    /// The number of the app that Steam is asked about, when one is looked for by its number.
-    looking_for: Option<u32>,
+    /// Whether Steam is asked about an app that is looked for by its number.
+    is_asking: bool,
 
     /// Why the app that was looked for by its number was not found.
     not_found: Option<SharedString>,
@@ -113,7 +110,7 @@ pub struct LibraryView {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<LibraryEvent> for LibraryView {}
+impl EventEmitter<OpenApp> for LibraryView {}
 
 impl LibraryView {
     /// Ask Steam for the library.
@@ -124,35 +121,32 @@ impl LibraryView {
                 .placeholder("Search by name or AppID")
                 .clean_on_escape()
         });
-        let delegate = LibraryDelegate::new(cx.weak_entity(), pictures.clone());
+        let delegate = LibraryDelegate::new(cx.weak_entity());
         let list = cx.new(|cx| ListState::new(delegate, window, cx));
 
         let subscriptions = vec![
             cx.subscribe_in(&search, window, Self::on_search),
-            cx.subscribe_in(&list, window, Self::on_list),
-            // The rows of the menu are drawn by the list, and those of the page here.
-            cx.observe(&pictures, |this, _, cx| {
-                this.list.update(cx, |_, cx| cx.notify());
-                cx.notify();
+            cx.subscribe(&list, |this, _, event, cx| {
+                if let ListEvent::Confirm(index) = event {
+                    this.open(index.row, cx);
+                }
             }),
+            cx.observe(&pictures, |_, _, cx| cx.notify()),
         ];
 
         let mut this = Self {
             progress: Progress::Loading,
-            layout: Layout::Page,
+            apps: Vec::new(),
+            query: String::new(),
+            found: Found::default(),
+            open: None,
+            went_to: None,
             page_columns: 1,
             grid_scroll: UniformListScrollHandle::new(),
             warning: None,
-            filter: AppFilter {
-                kinds: Settings::get(cx).kinds.iter().copied().collect(),
-                unmanageable: Settings::get(cx).unmanageable,
-                ..AppFilter::default()
-            },
             search,
             list,
-            unmanageable: 0,
-            wanted: None,
-            looking_for: None,
+            is_asking: false,
             not_found: None,
             _subscriptions: subscriptions,
         };
@@ -163,14 +157,35 @@ impl LibraryView {
 
     /// The apps that are shown, in the order they are.
     #[must_use]
-    pub fn shown<'a>(&self, cx: &'a gpui_kit::App) -> Vec<&'a App> {
-        let delegate = self.list.read(cx).delegate();
-
-        delegate
-            .shown
-            .iter()
-            .filter_map(|place| delegate.apps.get(*place))
+    pub fn shown(&self) -> Vec<&App> {
+        (0..self.found.places.len())
+            .filter_map(|place| self.app(place))
             .collect()
+    }
+
+    /// The app at a place among those that are shown.
+    pub(super) fn app(&self, place: usize) -> Option<&App> {
+        self.apps.get(*self.found.places.get(place)?)
+    }
+
+    /// The place of the app that Enter opens, when it is to be seen: the one the arrow keys went
+    /// to, or the first that was found.
+    pub(super) fn marked(&self) -> Option<usize> {
+        self.went_to
+            .or((!self.query.trim().is_empty()).then_some(0))
+            .filter(|place| *place < self.found.places.len())
+    }
+
+    /// Open the app at a place among those that are shown, and tell whether there is one.
+    pub(super) fn open(&self, place: usize, cx: &mut Context<Self>) -> bool {
+        let app = self.app(place).cloned();
+        let is_there = app.is_some();
+
+        if let Some(app) = app {
+            cx.emit(OpenApp(app));
+        }
+
+        is_there
     }
 
     /// Why Steam did not give the library, when it did not.
@@ -200,7 +215,6 @@ impl LibraryView {
 
         Pictures::global(cx).update(cx, |pictures, _| pictures.retry());
         self.progress = Progress::Loading;
-        cx.emit(LibraryEvent::ConnectionChanged);
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -218,35 +232,29 @@ impl LibraryView {
             Ok(listing) => {
                 self.progress = Progress::Ready;
                 self.warning = listing.warning.map(Into::into);
-                self.list
-                    .update(cx, |list, _| list.delegate_mut().apps = listing.apps);
-                self.apply_filter(cx);
+                self.apps = listing.apps;
+                self.find(cx);
             }
             Err(error) => self.progress = Progress::Failed(error),
         }
 
-        cx.emit(LibraryEvent::ConnectionChanged);
         cx.notify();
-    }
-
-    /// How many apps are shown.
-    pub(super) fn shown_count(&self, cx: &gpui_kit::App) -> usize {
-        self.list.read(cx).delegate().shown.len()
     }
 
     /// Mark the app that is open. The library is behind its name from then on, and over the
     /// whole window when there is none.
     pub(crate) fn set_open(&mut self, app_id: Option<u32>, cx: &mut Context<Self>) {
-        self.layout = if app_id.is_some() {
+        self.open = app_id;
+        cx.notify();
+    }
+
+    /// Where the library is.
+    fn layout(&self) -> Layout {
+        if self.open.is_some() {
             Layout::Menu
         } else {
             Layout::Page
-        };
-        cx.notify();
-        self.list.update(cx, |list, cx| {
-            list.delegate_mut().open = app_id;
-            cx.notify();
-        });
+        }
     }
 
     /// What has the focus while the library is searched.
@@ -258,44 +266,24 @@ impl LibraryView {
     pub(crate) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search
             .update(cx, |search, cx| search.set_value("", window, cx));
-        self.filter.query.clear();
-        self.apply_filter(cx);
+        self.query.clear();
+        self.find(cx);
         self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
-    /// Show the apps the filter lets through.
-    fn apply_filter(&mut self, cx: &mut Context<Self>) {
-        let filter = &self.filter;
-        let number = filter
-            .query
-            .trim()
-            .parse()
-            .ok()
-            .filter(|app_id| *app_id != 0);
+    /// Find the apps that are searched for, of those that are to be shown.
+    fn find(&mut self, cx: &mut Context<Self>) {
+        let settings = Settings::get(cx);
 
-        let every = AppFilter {
-            unmanageable: true,
-            ..filter.clone()
-        };
-
-        (self.unmanageable, self.wanted) = self.list.update(cx, |list, cx| {
-            let delegate = list.delegate_mut();
-            let every = filter_apps(&delegate.apps, &every);
-            let unmanageable = every
-                .iter()
-                .filter(|place| !delegate.apps[**place].manageable)
-                .count();
-
-            delegate.shown = filter_apps(&delegate.apps, filter);
-            delegate.went_to = None;
-            delegate.searching = !filter.query.trim().is_empty();
-            cx.notify();
-
-            let wanted = number.filter(|app_id| delegate.apps.iter().all(|app| app.id != *app_id));
-
-            (unmanageable, wanted)
-        });
-
+        self.found = find_apps(
+            &self.apps,
+            &AppFilter {
+                query: self.query.clone(),
+                kinds: settings.kinds.clone(),
+                unmanageable: settings.unmanageable,
+            },
+        );
+        self.went_to = None;
         self.not_found = None;
         cx.notify();
     }
@@ -309,42 +297,32 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         if let InputEvent::PressEnter { .. } = event {
-            let chosen = {
-                let delegate = self.list.read(cx).delegate();
-                delegate.app(delegate.marked().unwrap_or_default()).cloned()
-            };
+            let is_there = self.open(self.marked().unwrap_or_default(), cx);
 
-            if let Some(app) = chosen {
-                cx.emit(LibraryEvent::Open(app));
-            } else if let Some(app_id) = self.wanted {
+            if let Some(app_id) = self.found.unknown.filter(|_| !is_there) {
                 self.look_for(app_id, window, cx);
             }
         } else if let InputEvent::Change = event {
-            self.filter.query = search.read(cx).value().to_string();
-            self.apply_filter(cx);
+            self.query = search.read(cx).value().to_string();
+            self.find(cx);
         }
     }
 
     /// Go from the app that is marked to one near it, or to the first when none is.
     fn go(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(last) = self.shown_count(cx).checked_sub(1) else {
+        let Some(last) = self.found.places.len().checked_sub(1) else {
             return;
         };
 
         let columns = self.columns();
-        let place = self.list.update(cx, |list, cx| {
-            let delegate = list.delegate_mut();
-            let place = delegate
-                .marked()
-                .map_or(0, |place| way.from(place, last, columns));
+        let place = self
+            .marked()
+            .map_or(0, |place| way.from(place, last, columns));
 
-            delegate.went_to = Some(place);
+        self.went_to = Some(place);
+        self.list.update(cx, |list, cx| {
             list.scroll_to_item(IndexPath::new(place), ScrollStrategy::Nearest, window, cx);
-            cx.notify();
-
-            place
         });
-
         self.grid_scroll
             .scroll_to_item(place / columns, ScrollStrategy::Nearest);
         cx.notify();
@@ -352,7 +330,7 @@ impl LibraryView {
 
     /// How many apps are beside each other.
     fn columns(&self) -> usize {
-        match self.layout {
+        match self.layout() {
             Layout::Page => self.page_columns,
             Layout::Menu => 1,
         }
@@ -360,36 +338,19 @@ impl LibraryView {
 
     /// Whether the arrow keys to the left and right go from one game to the next. Until one is
     /// marked with the others, they go through what is searched for.
-    fn goes_sideways(&self, cx: &gpui_kit::App) -> bool {
-        self.layout == Layout::Page && self.list.read(cx).delegate().went_to.is_some()
-    }
-
-    /// Open the app on the row that was chosen.
-    #[allow(clippy::unused_self)]
-    fn on_list(
-        // What a list says is told to the view it is in, whether that has to change or not.
-        &mut self,
-        list: &Entity<ListState<LibraryDelegate>>,
-        event: &ListEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let ListEvent::Confirm(index) = event
-            && let Some(app) = list.read(cx).delegate().app(index.row).cloned()
-        {
-            cx.emit(LibraryEvent::Open(app));
-        }
+    fn goes_sideways(&self) -> bool {
+        self.layout() == Layout::Page && self.went_to.is_some()
     }
 
     /// Ask Steam about an app that is not in the library, and open it when it is owned.
     fn look_for(&mut self, app_id: u32, window: &mut Window, cx: &mut Context<Self>) {
-        if self.looking_for.is_some() {
+        if self.is_asking {
             return;
         }
 
         let connection = Connector::global(cx).connect(None);
 
-        self.looking_for = Some(app_id);
+        self.is_asking = true;
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -397,14 +358,13 @@ impl LibraryView {
 
             // When the window is gone, there is nobody to show it to.
             let _ = this.update(cx, |this, cx| {
-                this.looking_for = None;
+                this.is_asking = false;
 
                 match app {
-                    Ok(app) => cx.emit(LibraryEvent::Open(app)),
+                    Ok(app) => cx.emit(OpenApp(app)),
                     Err(error) => this.not_found = Some(error.message.into()),
                 }
 
-                this.list.update(cx, |_, cx| cx.notify());
                 cx.notify();
             });
         })
@@ -413,33 +373,26 @@ impl LibraryView {
 
     /// Show or leave out the apps of a kind, and remember it.
     fn toggle_kind(&mut self, kind: AppKind, cx: &mut Context<Self>) {
-        if !self.filter.kinds.remove(&kind) {
-            self.filter.kinds.insert(kind);
-        }
-
-        let kinds = AppKind::ALL
-            .into_iter()
-            .filter(|kind| self.filter.kinds.contains(kind));
-        let kinds = kinds.collect();
-
-        Settings::update(cx, |settings| settings.kinds = kinds);
-        self.apply_filter(cx);
+        Settings::update(cx, |settings| {
+            if !settings.kinds.remove(&kind) {
+                settings.kinds.insert(kind);
+            }
+        });
+        self.find(cx);
     }
 
     /// Show or leave out the apps with no achievements and no statistics, and remember it.
     fn toggle_unmanageable(&mut self, cx: &mut Context<Self>) {
-        self.filter.unmanageable = !self.filter.unmanageable;
-
-        let unmanageable = self.filter.unmanageable;
-        Settings::update(cx, |settings| settings.unmanageable = unmanageable);
-        self.apply_filter(cx);
+        Settings::update(cx, |settings| {
+            settings.unmanageable = !settings.unmanageable;
+        });
+        self.find(cx);
     }
 
-    /// What stands in for the rows when there are none.
-    ///
-    /// The list asks for it while it is drawn, so nothing here can look at the list.
+    /// What stands in for the games when there are none to show.
     pub(super) fn render_nothing_found(&self, cx: &mut Context<Self>) -> AnyElement {
-        let app_id = self.wanted;
+        let app_id = self.found.unknown;
+        let unmanageable = self.found.unmanageable;
 
         let (title, explanation): (&str, SharedString) = match (app_id, &self.not_found) {
             (_, Some(reason)) => ("Not found", reason.clone()),
@@ -447,19 +400,19 @@ impl LibraryView {
                 "Not in this list",
                 "Steam can still be asked whether the account owns an app with this number.".into(),
             ),
-            (None, None) if self.filter.kinds.is_empty() => (
+            (None, None) if Settings::get(cx).kinds.is_empty() => (
                 "Nothing is shown",
                 "Choose at least one kind of app to show.".into(),
             ),
-            (None, None) if self.unmanageable > 0 => (
+            (None, None) if unmanageable > 0 => (
                 "Nothing with achievements",
                 format!(
                     "{} left out, with no achievements and no statistics.",
-                    count(self.unmanageable, "app is", "apps are"),
+                    count(unmanageable, "app is", "apps are"),
                 )
                 .into(),
             ),
-            (None, None) if self.filter.query.trim().is_empty() => (
+            (None, None) if self.query.trim().is_empty() => (
                 "Nothing here",
                 "The account has no apps of the kinds that are shown.".into(),
             ),
@@ -470,17 +423,16 @@ impl LibraryView {
         };
 
         notice(IconName::SearchX, title, explanation, cx)
-            .when(app_id.is_none() && self.unmanageable > 0, |this| {
+            .when(app_id.is_none() && unmanageable > 0, |this| {
                 this.child(
-                    Button::new("show-unmanageable")
+                    button("show-unmanageable")
                         .mt_2()
                         .small()
-                        .label(if self.unmanageable == 1 {
+                        .label(if unmanageable == 1 {
                             "Show it"
                         } else {
                             "Show them"
                         })
-                        .cursor_pointer()
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
                 )
             })
@@ -488,12 +440,12 @@ impl LibraryView {
                 app_id.filter(|_| self.not_found.is_none()),
                 |this, app_id| {
                     this.child(
-                        Button::new("look-for")
+                        button("look-for")
                             .mt_2()
                             .small()
                             .label(format!("Ask for app {app_id}"))
-                            .loading(self.looking_for.is_some())
-                            .clickable(self.looking_for.is_none())
+                            .loading(self.is_asking)
+                            .clickable(!self.is_asking)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.look_for(app_id, window, cx);
                             })),
@@ -503,21 +455,9 @@ impl LibraryView {
             .into_any_element()
     }
 
-    /// The field that searches the library.
-    fn render_search(&self, cx: &mut Context<Self>) -> Input {
-        Input::new(&self.search)
-            .id("search-library")
-            .aria_label("Search the library")
-            .cleanable(true)
-            .prefix(
-                Icon::new(IconName::Search)
-                    .small()
-                    .text_color(cx.theme().muted_foreground),
-            )
-    }
-
     /// What is shown: the kinds, and whether those there is nothing to do in are too.
     fn render_kinds(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let settings = Settings::get(cx).clone();
         let kinds = AppKind::ALL.into_iter().map(|kind| {
             let name = kind_name(kind);
 
@@ -525,7 +465,7 @@ impl LibraryView {
                 .small()
                 .label(name)
                 .cursor_pointer()
-                .checked(self.filter.kinds.contains(&kind))
+                .checked(settings.kinds.contains(&kind))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_kind(kind, cx)))
         });
         let kinds: Vec<_> = kinds.collect();
@@ -539,24 +479,23 @@ impl LibraryView {
             .child(
                 Checkbox::new("unmanageable")
                     .small()
-                    .label(match self.unmanageable {
+                    .label(match self.found.unmanageable {
                         0 => "Without achievements".to_owned(),
                         number => format!("Without achievements ({number})"),
                     })
                     .tooltip("Also show those with no achievements and no statistics")
                     .cursor_pointer()
-                    .checked(self.filter.unmanageable)
+                    .checked(settings.unmanageable)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
             )
     }
 
     /// Reading the library again.
     fn render_reload(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("reload-library")
+        button("reload-library")
             .ghost()
             .icon(IconName::RefreshCw)
             .tooltip_with_action("Read the library again", &Reload, None)
-            .accessibility_label("Read the library again")
             .loading(self.is_loading())
             .clickable(!self.is_loading())
             .on_click(cx.listener(|this, _, window, cx| this.load(window, cx)))
@@ -568,19 +507,15 @@ impl LibraryView {
             .flex_none()
             .border_b_1()
             .border_color(cx.theme().border);
+        let search = search_field(&self.search, "search-library", "Search the library", cx);
 
-        match self.layout {
+        match self.layout() {
             Layout::Page => header.child(
                 h_flex()
                     .gap_5()
                     .px(SIDE)
                     .py_3()
-                    .child(
-                        self.render_search(cx)
-                            .flex_1()
-                            .min_w(px(160.))
-                            .max_w(px(320.)),
-                    )
+                    .child(search.flex_1().min_w(px(160.)).max_w(px(320.)))
                     .child(self.render_kinds(cx))
                     .child(div().flex_1())
                     .child(self.render_reload(cx)),
@@ -592,7 +527,7 @@ impl LibraryView {
                     .child(
                         h_flex()
                             .gap_1()
-                            .child(self.render_search(cx).flex_1())
+                            .child(search.flex_1())
                             .child(self.render_reload(cx)),
                     )
                     .child(self.render_kinds(cx)),
@@ -602,9 +537,8 @@ impl LibraryView {
 
     /// How many apps are shown, and what may be missing.
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let delegate = self.list.read(cx).delegate();
-        let (shown, all) = (delegate.shown.len(), delegate.apps.len());
-        let is_page = self.layout == Layout::Page;
+        let (shown, all) = (self.found.places.len(), self.apps.len());
+        let is_page = self.layout() == Layout::Page;
 
         let text = if self.is_loading() {
             "Reading the library…".to_owned()
@@ -647,9 +581,10 @@ impl LibraryView {
 
     /// The games, or what stands in for them.
     fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let is_coming = self.is_loading() && self.shown_count(cx) == 0;
+        let is_empty = self.found.places.is_empty();
+        let is_coming = self.is_loading() && is_empty;
 
-        if self.layout == Layout::Menu {
+        if self.layout() == Layout::Menu {
             return if is_coming {
                 render_row_bones().into_any_element()
             } else {
@@ -660,7 +595,7 @@ impl LibraryView {
         let grid = Grid::new(window.viewport_size().width);
         self.page_columns = grid.columns;
 
-        if self.shown_count(cx) > 0 {
+        if !is_empty {
             self.render_grid(grid, cx).into_any_element()
         } else if is_coming {
             render_grid_bones(grid, window.viewport_size().height).into_any_element()
@@ -687,13 +622,13 @@ impl Render for LibraryView {
                 cx.stop_propagation();
             }))
             .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
-                if this.goes_sideways(cx) {
+                if this.goes_sideways() {
                     this.go(Way::Right, window, cx);
                     cx.stop_propagation();
                 }
             }))
             .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
-                if this.goes_sideways(cx) {
+                if this.goes_sideways() {
                     this.go(Way::Left, window, cx);
                     cx.stop_propagation();
                 }

@@ -16,7 +16,5 @@ mod types;
 
 pub use consts::MAX_DEPTH;
 pub use errors::ParseError;
-pub use helpers::{
-    BinaryOptions, read_binary, read_binary_prefix, read_binary_with, read_text, write_binary,
-};
+pub use helpers::{read_binary, read_binary_with_keys, read_text, write_binary};
 pub use types::{Entry, Section, Value};

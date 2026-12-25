@@ -76,6 +76,12 @@ impl Section {
         self.get(key)?.as_section()
     }
 
+    /// What is held under `key` as a text, or `None` when there is nothing or it is empty.
+    #[must_use]
+    pub fn text(&self, key: &str) -> Option<String> {
+        self.get(key)?.to_text().filter(|text| !text.is_empty())
+    }
+
     /// The value at the end of `path`, each step of it a key of the section before.
     ///
     /// An empty path leads nowhere, and gives `None`.

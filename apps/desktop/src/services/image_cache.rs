@@ -4,16 +4,21 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EntityId, Global, ImageCacheError, Pixels, RenderImage,
-    Task, Window,
+    App, AppContext as _, Context, Entity, Global, ImageCacheError, Pixels, RenderImage, Task,
+    Window,
 };
 use image::imageops::FilterType;
 use image::{DynamicImage, Frame};
 
 /// How many pictures are kept ready to be drawn: more than the largest screen shows at once.
 const MOST: usize = 400;
+
+/// How long the sizes have to stay as they are before a picture that is shown in another one is
+/// made ready in its own.
+const REST: Duration = Duration::from_millis(120);
 
 /// The logo, large enough for any size it is drawn in.
 const LOGO: &[u8] = include_bytes!("../../../../assets/icons/icon.png");
@@ -47,6 +52,13 @@ pub(crate) struct DecodedPictures {
 
     /// Counts how often a picture was drawn, which tells which one was drawn before another.
     clock: u64,
+
+    /// What was asked for while it is shown in another size, and since when no other size was.
+    asked: HashSet<SizedPicture>,
+    resting: Option<Task<()>>,
+
+    /// What was asked for when the sizes came to rest, which is worth making ready.
+    settled: HashSet<SizedPicture>,
 }
 
 /// A picture that is ready, or why there is none.
@@ -56,9 +68,6 @@ type Made = Result<Arc<RenderImage>, ImageCacheError>;
 struct Decoded {
     /// The picture, or why it cannot be read, or `None` while it is not ready.
     image: Option<Made>,
-
-    /// The views to draw again once it is ready.
-    waiting: HashSet<EntityId>,
 
     drawn: u64,
 
@@ -77,6 +86,9 @@ impl DecodedPictures {
         let pictures = cx.new(|_| Self {
             pictures: HashMap::new(),
             clock: 0,
+            asked: HashSet::new(),
+            resting: None,
+            settled: HashSet::new(),
         });
 
         cx.set_global(GlobalDecodedPictures(pictures));
@@ -87,13 +99,16 @@ impl DecodedPictures {
         cx.global::<GlobalDecodedPictures>().0.clone()
     }
 
-    /// A picture that fills a frame of a size, or `None` while it is not ready. The view that
-    /// is `asking` is drawn again once it is.
+    /// A picture that fills a frame of a size, or `None` while it is not ready. Whatever asks is
+    /// drawn again once it is.
+    ///
+    /// One that is ready in another size stands in for it until then. While the window is pulled
+    /// larger or smaller every picture has a new size each time it is drawn, and none of those is
+    /// made ready before the window comes to rest.
     pub(crate) fn at(
         &mut self,
         source: &PictureSource,
         (width, height): (Pixels, Pixels),
-        asking: EntityId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Made> {
@@ -105,6 +120,14 @@ impl DecodedPictures {
         self.clock += 1;
 
         if !self.pictures.contains_key(&key) {
+            if let Some(stand_in) = self.in_another_size(source)
+                && !self.settled.contains(&key)
+            {
+                self.wait_for_rest(key, cx);
+
+                return Some(stand_in);
+            }
+
             if self.pictures.len() >= MOST {
                 self.make_room(window, cx);
             }
@@ -116,11 +139,41 @@ impl DecodedPictures {
         let picture = self.pictures.get_mut(&key)?;
         picture.drawn = self.clock;
 
-        if picture.image.is_none() {
-            picture.waiting.insert(asking);
-        }
+        picture
+            .image
+            .clone()
+            .or_else(|| self.in_another_size(source))
+    }
+
+    /// The picture that was drawn last of those from a source that are ready.
+    fn in_another_size(&mut self, source: &PictureSource) -> Option<Made> {
+        let picture = self
+            .pictures
+            .iter_mut()
+            .filter(|(key, picture)| key.source == *source && matches!(picture.image, Some(Ok(_))))
+            .map(|(_, picture)| picture)
+            .max_by_key(|picture| picture.drawn)?;
+        picture.drawn = self.clock;
 
         picture.image.clone()
+    }
+
+    /// Have what is shown in another size asked for again, once no new size was for a while.
+    fn wait_for_rest(&mut self, key: SizedPicture, cx: &mut Context<Self>) {
+        if !self.asked.insert(key) {
+            return;
+        }
+
+        // The wait that was going on ends with this one taking its place.
+        self.resting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REST).await;
+
+            // Once the program ends, there is nobody to show it to.
+            let _ = this.update(cx, |this, cx| {
+                this.settled = std::mem::take(&mut this.asked);
+                cx.notify();
+            });
+        }));
     }
 
     /// Make a picture ready, away from the window.
@@ -133,19 +186,15 @@ impl DecodedPictures {
 
             // Once the program ends, there is nobody to show it to.
             let _ = this.update(cx, |this, cx| {
-                this.pictures.entry(key).and_modify(|picture| {
-                    picture.image = Some(image);
-
-                    for view in picture.waiting.drain() {
-                        App::notify(cx, view);
-                    }
-                });
+                this.pictures
+                    .entry(key)
+                    .and_modify(|picture| picture.image = Some(image));
+                cx.notify();
             });
         });
 
         Decoded {
             image: None,
-            waiting: HashSet::new(),
             drawn: 0,
             _task: task,
         }
@@ -242,9 +291,7 @@ mod tests {
     ) -> Option<Made> {
         cx.update(|window, cx| {
             DecodedPictures::global(cx).update(cx, |pictures, cx| {
-                let asking = cx.entity_id();
-
-                pictures.at(source, (px(size), px(size)), asking, window, cx)
+                pictures.at(source, (px(size), px(size)), window, cx)
             })
         })
     }
@@ -264,8 +311,46 @@ mod tests {
             on_screen(px(20.), scale).cast_signed()
         );
         assert_eq!(ask(&PictureSource::Logo, 20., cx).unwrap().unwrap(), small);
+    }
 
-        assert!(ask(&PictureSource::Logo, 34., cx).is_none());
+    #[gpui_kit::test]
+    fn a_picture_is_made_in_a_new_size_once_the_window_comes_to_rest(cx: &mut TestAppContext) {
+        /// Ask for the logo, and tell how large what stands for it is.
+        fn drawn(size: f32, cx: &mut gpui_kit::VisualTestContext) -> i32 {
+            let made = ask(&PictureSource::Logo, size, cx).unwrap().unwrap();
+            cx.run_until_parked();
+
+            made.size(0).width.0
+        }
+
+        fn wait(time: Duration, cx: &mut gpui_kit::VisualTestContext) {
+            cx.executor().advance_clock(time);
+            cx.run_until_parked();
+        }
+
+        cx.update(DecodedPictures::init);
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let scale = cx.update(|window, _| window.scale_factor());
+        let whole = |size| on_screen(px(size), scale).cast_signed();
+        ask(&PictureSource::Logo, 20., cx);
+        cx.run_until_parked();
+
+        // Neither of the sizes lasts, so what there is stands in for them.
+        assert_eq!(drawn(30., cx), whole(20.));
+        wait(REST / 2, cx);
+        assert_eq!(drawn(31., cx), whole(20.));
+        wait(REST / 2, cx);
+        assert_eq!(drawn(31., cx), whole(20.));
+
+        // Being drawn again in the same size does not put it off, and what was there stands in
+        // until it is ready.
+        wait(REST / 2, cx);
+        assert_eq!(drawn(31., cx), whole(20.));
+        assert_eq!(drawn(31., cx), whole(31.));
+
+        // The size that was passed on the way was never made.
+        let made = cx.update(|_, cx| DecodedPictures::global(cx).read(cx).pictures.len());
+        assert_eq!(made, 2);
     }
 
     #[gpui_kit::test]

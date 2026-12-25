@@ -1,14 +1,13 @@
 //! What is asked before something is lost. Nothing else interrupts the player.
 
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, Window};
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
-use crate::helpers::{answers, count, date};
+use crate::helpers::{answers, ask_first, count, date};
 
 impl GameView {
     /// Store the changes, when there are any. Locking an achievement loses the day it was
@@ -30,11 +29,12 @@ impl GameView {
                 self.app.name,
             ),
             loss_text(editor),
+            "Cancel",
             format!(
                 "Store and lose {}",
                 count(editor.lock_count(), "date", "dates")
             ),
-            |this, window, cx| this.start(Task::Store, window, cx),
+            |this: &mut Self, window, cx| this.start(Task::Store, window, cx),
             window,
             cx,
         );
@@ -42,13 +42,10 @@ impl GameView {
 
     /// How much is lost when the changes go, in words.
     pub(crate) fn unstored_text(&self) -> String {
-        match self.change_count() {
-            1 => "1 change is not stored in Steam yet.".to_owned(),
-            many => format!(
-                "{} are not stored in Steam yet.",
-                count(many, "change", "changes")
-            ),
-        }
+        format!(
+            "{} not stored in Steam yet.",
+            count(self.change_count(), "change is", "changes are")
+        )
     }
 
     /// Ask Steam again where the player stands, unless it is still asked for something. What was
@@ -62,8 +59,9 @@ impl GameView {
         ask_first(
             "Discard changes and reload?",
             self.unstored_text(),
+            "Cancel",
             "Discard and reload",
-            |this, window, cx| {
+            |this: &mut Self, window, cx| {
                 this.discard(cx);
                 this.start(Task::Load, window, cx);
             },
@@ -109,7 +107,6 @@ impl GameView {
                     } else {
                         "Reset statistics"
                     },
-                    ButtonVariant::Danger,
                 ))
                 .on_ok(move |_, window, cx| {
                     // Once the game is closed, there is nothing left to do it to.
@@ -127,8 +124,7 @@ impl GameView {
 /// What locking the achievements that are to be locked loses.
 fn loss_text(editor: &Editor) -> String {
     let locked: Vec<_> = editor
-        .changed_achievements()
-        .filter(|place| !editor.is_unlocked(*place))
+        .to_be_locked()
         .map(|place| &editor.game().achievements[place])
         .collect();
 
@@ -146,32 +142,4 @@ fn loss_text(editor: &Editor) -> String {
     };
 
     format!("{lost} Steam keeps no copy, and unlocking again later sets a new date.")
-}
-
-/// Ask whether something that loses what there is can go ahead.
-fn ask_first(
-    title: impl Into<SharedString>,
-    explanation: impl Into<SharedString>,
-    answer: impl Into<SharedString>,
-    go_on: impl Fn(&mut GameView, &mut Window, &mut Context<GameView>) + Clone + 'static,
-    window: &mut Window,
-    cx: &mut Context<GameView>,
-) {
-    let (title, explanation, answer) = (title.into(), explanation.into(), answer.into());
-    let this = cx.weak_entity();
-
-    window.open_alert_dialog(cx, move |alert, _, _| {
-        let (this, go_on) = (this.clone(), go_on.clone());
-
-        alert
-            .title(title.clone())
-            .description(explanation.clone())
-            .footer(answers("Cancel", answer.clone(), ButtonVariant::Danger))
-            .on_ok(move |_, window, cx| {
-                // Once the game is closed, there is nothing left to do it to.
-                let _ = this.update(cx, |this, cx| go_on(this, window, cx));
-
-                true
-            })
-    });
 }

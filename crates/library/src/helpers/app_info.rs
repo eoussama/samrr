@@ -1,6 +1,6 @@
 //! Reading what the client knows about every app it has met.
 
-use samrr_keyvalues::{BinaryOptions, Section, read_binary_with};
+use samrr_keyvalues::{Section, Value, read_binary_with_keys};
 
 use crate::consts::{CHECKSUM_LENGTH, HEADER_LENGTH, MAGIC_V2A, MAGIC_V27, MAGIC_V28, MAGIC_V29};
 use crate::errors::AppInfoError;
@@ -9,8 +9,7 @@ use crate::errors::AppInfoError;
 /// many it splits them over since the end of 2026.
 ///
 /// It describes far more apps than an account owns, at length. So it is opened without being
-/// read: [`AppInfoFile::app_ids`] goes from one app to the next, and [`AppInfoFile::read`]
-/// reads one.
+/// read: [`AppInfoFile::read_all`] reads those that are wanted, and [`AppInfoFile::read`] one.
 #[derive(Debug)]
 pub struct AppInfoFile<'a> {
     /// Where each app is described, in the order of the file.
@@ -30,7 +29,7 @@ impl<'a> AppInfoFile<'a> {
     /// An [`AppInfoError`] when the file is in a format that is not known, or has no table of
     /// keys where it should.
     pub fn open(bytes: &'a [u8]) -> Result<Self, AppInfoError> {
-        let mut cursor = Cursor { bytes, offset: 0 };
+        let mut cursor = Cursor(bytes);
         let magic = cursor.u32().ok_or(AppInfoError::Damaged)?;
         cursor.u32().ok_or(AppInfoError::Damaged)?;
 
@@ -80,12 +79,9 @@ impl<'a> AppInfoFile<'a> {
         // How long the apps are together, and two checksums.
         cursor.take(12)?;
 
-        let mut index = Cursor {
-            bytes: cursor.take(index_length)?,
-            offset: 0,
-        };
+        let mut index = Cursor(cursor.take(index_length)?);
         let keys = read_keys(cursor.take(keys_length)?, key_count)?;
-        let bodies = cursor.bytes.get(cursor.offset..)?;
+        let Cursor(bodies) = cursor;
         let mut entries = Vec::new();
 
         for _ in 0..apps {
@@ -111,11 +107,6 @@ impl<'a> AppInfoFile<'a> {
         })
     }
 
-    /// The number of every app the file describes.
-    pub fn app_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.entries.iter().map(|(app_id, _)| *app_id)
-    }
-
     /// What the client knows about an app, or `None` when it does not describe it, or not in
     /// a way that can be read.
     #[must_use]
@@ -138,27 +129,22 @@ impl<'a> AppInfoFile<'a> {
 
     /// Read how an app is described.
     fn read_body(&self, body: &[u8]) -> Option<Section> {
-        let file = read_binary_with(
-            body,
-            BinaryOptions {
-                keys: self.keys.as_deref(),
-            },
-        )
-        .ok()?;
+        let file = read_binary_with_keys(body, self.keys.as_deref()).ok()?;
 
-        file.section("appinfo").cloned()
+        // An app is described at length, so it is taken out and not copied.
+        file.into_iter().find_map(|entry| match entry.value {
+            Value::Section(info) if entry.key.eq_ignore_ascii_case("appinfo") => Some(info),
+            _ => None,
+        })
     }
 }
 
 /// Read a table of keys that starts with how many there are.
 fn read_counted_keys(table: &[u8]) -> Option<Vec<String>> {
-    let mut cursor = Cursor {
-        bytes: table,
-        offset: 0,
-    };
+    let mut cursor = Cursor(table);
     let count = cursor.length()?;
 
-    read_keys(table.get(cursor.offset..)?, count)
+    read_keys(cursor.0, count)
 }
 
 /// Read `count` keys, each with the zero byte that ends it.
@@ -174,20 +160,13 @@ fn read_keys(table: &[u8], count: usize) -> Option<Vec<String>> {
     (keys.len() == count).then_some(keys)
 }
 
-/// A place in the bytes of a file.
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
+/// The bytes of a file that were not read yet.
+struct Cursor<'a>(&'a [u8]);
 
 impl<'a> Cursor<'a> {
     /// The next `length` bytes, or `None` when fewer are left.
     fn take(&mut self, length: usize) -> Option<&'a [u8]> {
-        let end = self.offset.checked_add(length)?;
-        let taken = self.bytes.get(self.offset..end)?;
-        self.offset = end;
-
-        Some(taken)
+        self.0.split_off(..length)
     }
 
     /// The next 32-bit number.

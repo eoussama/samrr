@@ -44,7 +44,7 @@ fn achievement_line(achievement: &Achievement) -> String {
     let mark = if achievement.unlocked { "[x]" } else { "[ ]" };
     let mut line = format!("{mark} {}  {}", achievement.id, achievement.name);
 
-    if achievement.hidden && !achievement.unlocked {
+    if achievement.is_secret() {
         line += " (hidden)";
     } else if !achievement.description.is_empty() {
         line += ": ";

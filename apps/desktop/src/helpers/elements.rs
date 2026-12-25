@@ -3,15 +3,20 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, DialogAction, DialogClose, DialogFooter};
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Img, Length, Pixels, SharedString, Window, div, img, px, relative};
+use gpui_kit::{
+    App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString, Window,
+    div, img, px, relative,
+};
 use samrr_library::AppKind;
 
-use crate::services::{DecodedPictures, Picture, PictureSource};
+use crate::services::{DecodedPictures, Picture, PictureSource, Pictures};
 
 /// Where the keys of a dialog work.
 pub(crate) const DIALOG: &str = "Dialog";
@@ -21,11 +26,58 @@ pub(crate) trait Clickable: Styled + Disableable + FluentBuilder {
     /// Whether it can be clicked now.
     #[must_use]
     fn clickable(self, can: bool) -> Self {
-        self.disabled(!can).when(can, Styled::cursor_pointer)
+        self.disabled(!can).map(|this| {
+            if can {
+                this.cursor_pointer()
+            } else {
+                this.cursor_default()
+            }
+        })
     }
 }
 
 impl<T: Styled + Disableable + FluentBuilder> Clickable for T {}
+
+/// A button, which says with a hand that it can be clicked until it is told that it cannot.
+pub(crate) fn button(id: impl Into<ElementId>) -> Button {
+    Button::new(id).cursor_pointer()
+}
+
+/// A field that searches, with what it searches as its `label` for who cannot see it.
+pub(crate) fn search_field(
+    state: &Entity<InputState>,
+    id: &'static str,
+    label: &'static str,
+    cx: &App,
+) -> Input {
+    Input::new(state)
+        .id(id)
+        .aria_label(label)
+        .cleanable(true)
+        .prefix(
+            Icon::new(IconName::Search)
+                .small()
+                .text_color(cx.theme().muted_foreground),
+        )
+}
+
+/// How high the picture of an app is for its width, which is how the store cuts them.
+pub(crate) fn artwork_height(width: Pixels) -> Pixels {
+    (width * (215. / 460.)).round()
+}
+
+/// The picture of an app, as wide as that.
+pub(crate) fn app_picture(app: &samrr_library::App, width: Pixels, cx: &mut App) -> Div {
+    let artwork = Pictures::global(cx).update(cx, |pictures, _| pictures.artwork(&app.artwork));
+
+    picture_frame(
+        artwork,
+        width,
+        artwork_height(width),
+        kind_icon(app.kind),
+        cx,
+    )
+}
 
 /// A picture that fills a frame of a size. While it comes the frame pulses, and when there is
 /// none an icon stands in for it.
@@ -69,7 +121,7 @@ pub(crate) fn picture_frame(
 }
 
 /// What stands in for the picture of an app that has none.
-pub(crate) fn kind_icon(kind: AppKind) -> IconName {
+fn kind_icon(kind: AppKind) -> IconName {
     match kind {
         AppKind::Game | AppKind::Demo => IconName::Gamepad2,
         AppKind::Mod => IconName::Puzzle,
@@ -102,23 +154,51 @@ pub(crate) fn logo(size: Pixels) -> impl IntoElement {
 /// A picture that was made for the size it is drawn in.
 fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     img(move |window: &mut Window, cx: &mut App| {
-        let asking = window.current_view();
-
         DecodedPictures::global(cx).update(cx, |pictures, cx| {
-            pictures.at(&source, (width, height), asking, window, cx)
+            pictures.at(&source, (width, height), window, cx)
         })
     })
     .w(width)
     .h(height)
+    // One that stands in from another size is a little off in its shape.
+    .object_fit(ObjectFit::Fill)
     .rounded(px(4.))
 }
 
+/// Ask whether something that loses what there is can go ahead, and do it when it can.
+pub(crate) fn ask_first<V: 'static>(
+    title: impl Into<SharedString>,
+    explanation: impl Into<SharedString>,
+    never_mind: &'static str,
+    answer: impl Into<SharedString>,
+    go_on: impl Fn(&mut V, &mut Window, &mut Context<V>) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let (title, explanation, answer) = (title.into(), explanation.into(), answer.into());
+    let view = cx.weak_entity();
+
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        let (view, go_on) = (view.clone(), go_on.clone());
+
+        alert
+            .title(title.clone())
+            .description(explanation.clone())
+            .footer(answers(never_mind, answer.clone()))
+            .on_ok(move |_, window, cx| {
+                // Once the view is gone, so is what was to be done with it.
+                let _ = view.update(cx, |view, cx| go_on(view, window, cx));
+
+                true
+            })
+    });
+}
+
 /// The two answers to a question: to leave everything as it is, which is also what the keys do,
-/// and to go on.
+/// and to go on, which loses something.
 pub(crate) fn answers(
     never_mind: impl Into<SharedString>,
     go_on: impl Into<SharedString>,
-    variant: ButtonVariant,
 ) -> DialogFooter {
     let never_mind = never_mind.into();
 
@@ -132,10 +212,9 @@ pub(crate) fn answers(
         .child(
             div().child(
                 DialogAction::new().child(
-                    Button::new("ok")
+                    button("ok")
                         .label(go_on)
-                        .with_variant(variant)
-                        .cursor_pointer(),
+                        .with_variant(ButtonVariant::Danger),
                 ),
             ),
         )
@@ -180,7 +259,7 @@ pub(crate) fn notice(
 mod tests {
     use std::path::Path;
 
-    use gpui_kit::{Context, TestAppContext};
+    use gpui_kit::TestAppContext;
 
     use super::*;
 

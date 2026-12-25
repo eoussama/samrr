@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use samrr_keyvalues::{Section, Value};
 use samrr_locate::SteamInstall;
@@ -43,28 +43,19 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
     let mut systems = HashMap::new();
 
     for path in app_info_files(library.install) {
-        let bytes = fs::read(path).map_err(|error| AppInfoError::Unreadable {
-            reason: error.to_string(),
+        let read = read_apps(&path, library.account, |app_id, info| {
+            listed.insert(app_id);
+            systems.extend(
+                info.at(&["common", "oslist"])
+                    .and_then(Value::to_text)
+                    .map(|list| (app_id, list)),
+            );
+            list.apps.extend(describe(library, app_id, Some(info)));
         });
 
-        match bytes
-            .as_deref()
-            .map_err(Clone::clone)
-            .and_then(AppInfoFile::open)
-        {
-            Ok(file) => {
-                for (app_id, info) in file.read_all(|app_id| library.account.owns(app_id)) {
-                    listed.insert(app_id);
-                    systems.extend(
-                        info.at(&["common", "oslist"])
-                            .and_then(Value::to_text)
-                            .map(|list| (app_id, list)),
-                    );
-                    list.apps.extend(describe(library, app_id, Some(&info)));
-                }
-            }
-            // The other files still say what they know.
-            Err(error) => list.incomplete = Some(error),
+        // The other files still say what they know.
+        if let Err(error) = read {
+            list.incomplete = Some(error);
         }
     }
 
@@ -99,6 +90,23 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
     describe(library, app_id, info.as_ref()).or_else(|| describe(library, app_id, None))
 }
 
+/// Hand each app of a file that the account owns to `take`, with what the client knows about it.
+fn read_apps<A: Account>(
+    path: &Path,
+    account: &A,
+    mut take: impl FnMut(u32, &Section),
+) -> Result<(), AppInfoError> {
+    let bytes = fs::read(path).map_err(|error| AppInfoError::Unreadable {
+        reason: error.to_string(),
+    })?;
+
+    for (app_id, info) in AppInfoFile::open(&bytes)?.read_all(|app_id| account.owns(app_id)) {
+        take(app_id, &info);
+    }
+
+    Ok(())
+}
+
 /// Every file in which the client keeps what it knows about its apps.
 ///
 /// Those of a folder when it has them, and the one that older clients write otherwise. That one
@@ -128,7 +136,7 @@ fn describe<A: Account>(
     info: Option<&Section>,
 ) -> Option<App> {
     let common = info.and_then(|info| info.section("common"));
-    let text = |key| common?.get(key)?.to_text().filter(|text| !text.is_empty());
+    let text = |key| common?.text(key);
 
     let kind = match text("type") {
         Some(kind) => AppKind::from_steam(&kind)?,

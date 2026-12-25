@@ -11,18 +11,16 @@ use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
 };
 
-use super::view::{LibraryEvent, LibraryView};
-use crate::helpers::{bone, difference_mark, difference_text, kind_icon, picture_frame, text_bone};
-use crate::services::Pictures;
+use super::view::{LibraryView, OpenApp};
+use crate::helpers::{
+    app_picture, artwork_height, bone, difference_mark, difference_text, text_bone,
+};
 
 /// How much room there is on both sides of the page.
 pub(super) const SIDE: Pixels = px(20.);
 
 /// How wide the picture of a game is at least.
 const LEAST: f32 = 190.;
-
-/// How high a picture is for its width, which is how the store cuts them.
-const HEIGHT_FOR_WIDTH: f32 = 215. / 460.;
 
 /// How much room there is around a picture, in what is clicked.
 const AROUND: f32 = 8.;
@@ -36,9 +34,8 @@ pub(super) struct Grid {
     /// How many are beside each other.
     pub columns: usize,
 
-    /// How large each picture is.
+    /// How wide each picture is.
     width: Pixels,
-    height: Pixels,
 }
 
 impl Grid {
@@ -52,14 +49,14 @@ impl Grid {
         Self {
             columns: columns as usize,
             width: px(width),
-            height: px((width * HEIGHT_FOR_WIDTH).round()),
         }
     }
 }
 
 /// A library that is still to come, laid out as it will be, over a window of a height.
 pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement {
-    let row = grid.height + px(2. * AROUND + NAME);
+    let height = artwork_height(grid.width);
+    let row = height + px(2. * AROUND + NAME);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let rows = (window / row).ceil() as usize;
 
@@ -77,7 +74,7 @@ pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement 
                     v_flex()
                         .flex_none()
                         .p(px(AROUND))
-                        .child(bone(grid.width, grid.height))
+                        .child(bone(grid.width, height))
                         .child(
                             h_flex()
                                 .h(px(NAME))
@@ -91,7 +88,7 @@ pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement 
 impl LibraryView {
     /// Every game that is shown, with its picture.
     pub(super) fn render_grid(&self, grid: Grid, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.shown_count(cx).div_ceil(grid.columns);
+        let rows = self.found.places.len().div_ceil(grid.columns);
 
         div()
             .size_full()
@@ -134,14 +131,8 @@ impl LibraryView {
         place: usize,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let (app, marked) = {
-            let delegate = self.list.read(cx).delegate();
-            (
-                delegate.app(place)?.clone(),
-                delegate.marked() == Some(place),
-            )
-        };
-        let artwork = Pictures::global(cx).update(cx, |pictures, _| pictures.artwork(&app.artwork));
+        let app = self.app(place)?.clone();
+        let marked = self.marked() == Some(place);
         let name = SharedString::from(app.name.clone());
         let words = difference_text(&app).map(SharedString::from);
         let theme = cx.theme();
@@ -158,13 +149,7 @@ impl LibraryView {
             .cursor_pointer()
             .when(marked, |game| game.bg(under))
             .when(!marked, |game| game.hover(|game| game.bg(over)))
-            .child(picture_frame(
-                artwork,
-                grid.width,
-                grid.height,
-                kind_icon(app.kind),
-                cx,
-            ))
+            .child(app_picture(&app, grid.width, cx))
             .child(
                 h_flex()
                     .h(px(NAME))
@@ -197,7 +182,7 @@ impl LibraryView {
                 })
                 .build(window, cx)
             })
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(LibraryEvent::Open(app.clone()))));
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenApp(app.clone()))));
 
         Some(game.into_any_element())
     }

@@ -2,8 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What an app is, of the kinds that can have achievements.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// What an app is, of the kinds that can have achievements, in the order they are shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppKind {
     /// A game, or one in testing.

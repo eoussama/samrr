@@ -1,24 +1,23 @@
 //! The achievements of the game.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::Input;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    Anchor, Context, Div, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
-    relative,
-};
+use gpui_kit::{Anchor, Context, Div, Pixels, SharedString, WeakEntity, Window, div, px, relative};
 use samrr_core::{Achievement, AchievementFilter, AchievementOrder, AchievementStatus};
 use samrr_library::achievement_icon_url;
 
-use super::view::{GameView, WIDE};
-use crate::helpers::{Clickable as _, bone, date, notice, picture_frame, text_bone};
+use super::table::{GUARDED, ROW, bones, head, undo_button};
+use super::view::{GameView, is_wide};
+use crate::helpers::{
+    Clickable as _, bone, button, date, notice, picture_frame, search_field, text_bone,
+};
 use crate::services::{Picture, Pictures};
 
 /// The ways to choose which achievements are shown, in the order they are offered.
@@ -61,17 +60,11 @@ impl Column {
     }
 }
 
-/// How high a row is.
-const ROW: Pixels = px(56.);
-
 /// How wide and high the icon of an achievement is.
 const PICTURE: Pixels = px(36.);
 
 /// The achievements that are shown, a row for each.
 pub(super) struct AchievementsDelegate {
-    /// The places of those that are shown.
-    pub shown: Vec<usize>,
-
     /// Whether Shift was held when a row was clicked last. By the time the list tells of the
     /// click, it may not be any more.
     pub with_shift: bool,
@@ -83,7 +76,6 @@ impl AchievementsDelegate {
     /// The rows of `game`, none so far.
     pub(super) fn new(game: WeakEntity<GameView>) -> Self {
         Self {
-            shown: Vec::new(),
             with_shift: false,
             game,
         }
@@ -93,8 +85,10 @@ impl AchievementsDelegate {
 impl ListDelegate for AchievementsDelegate {
     type Item = ListItem;
 
-    fn items_count(&self, _: usize, _: &gpui_kit::App) -> usize {
-        self.shown.len()
+    fn items_count(&self, _: usize, cx: &gpui_kit::App) -> usize {
+        self.game
+            .upgrade()
+            .map_or(0, |game| game.read(cx).shown.len())
     }
 
     fn render_item(
@@ -103,12 +97,11 @@ impl ListDelegate for AchievementsDelegate {
         window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let place = *self.shown.get(index.row)?;
-        let wide = window.viewport_size().width >= WIDE;
+        let wide = is_wide(window);
 
-        self.game
-            .upgrade()?
-            .update(cx, |game, cx| game.render_achievement(place, wide, cx))
+        self.game.upgrade()?.update(cx, |game, cx| {
+            game.render_achievement(*game.shown.get(index.row)?, wide, cx)
+        })
     }
 
     fn item_accessibility_label(
@@ -118,7 +111,7 @@ impl ListDelegate for AchievementsDelegate {
     ) -> Option<SharedString> {
         let game = self.game.upgrade()?;
         let game = game.read(cx);
-        let place = *self.shown.get(index.row)?;
+        let place = *game.shown.get(index.row)?;
         let achievement = game.editor()?.game().achievements.get(place)?;
 
         Some(
@@ -214,14 +207,14 @@ impl GameView {
             .px_5()
             .py_3()
             .child(
-                Button::new("unlock")
+                button("unlock")
                     .map(|button| if unlocks > 0 { button.info() } else { button })
                     .label(numbered("Unlock", unlocks))
                     .clickable(unlocks > 0 && self.task.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(true, cx))),
             )
             .child(
-                Button::new("lock")
+                button("lock")
                     .map(|button| {
                         if locks > 0 {
                             button.danger().outline()
@@ -249,16 +242,13 @@ impl GameView {
                     }),
             )
             .child(
-                Input::new(&self.search)
-                    .id("search-achievements")
-                    .aria_label("Search achievements")
-                    .w(px(if wide { 210. } else { 160. }))
-                    .cleanable(true)
-                    .prefix(
-                        Icon::new(IconName::Search)
-                            .small()
-                            .text_color(cx.theme().muted_foreground),
-                    ),
+                search_field(
+                    &self.search,
+                    "search-achievements",
+                    "Search achievements",
+                    cx,
+                )
+                .w(px(if wide { 210. } else { 160. })),
             )
             .child(render_choice(
                 "status",
@@ -280,19 +270,11 @@ impl GameView {
 
     /// What each column holds, over the box that selects every achievement that is shown.
     fn render_columns(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let selectable = self.selectable(cx).len();
+        let selectable = self.selectable().count();
         let selected = self.selected.len();
-        let theme = cx.theme();
 
-        h_flex()
-            .flex_none()
-            .h(px(32.))
-            .px_5()
+        head(cx)
             .gap_3()
-            .border_b_1()
-            .border_color(theme.border)
-            .text_xs()
-            .text_color(theme.muted_foreground)
             .child(
                 Checkbox::new("select-shown")
                     .accessibility_label("Select all that are shown")
@@ -381,7 +363,7 @@ impl GameView {
         achievement: &Achievement,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let secret = achievement.hidden && !achievement.unlocked && !self.revealed.contains(&place);
+        let secret = achievement.is_secret() && !self.revealed.contains(&place);
 
         let line = h_flex()
             .h(px(18.))
@@ -399,11 +381,10 @@ impl GameView {
         }
 
         line.child("Hidden until it is unlocked").child(
-            Button::new(("reveal", place))
+            button(("reveal", place))
                 .link()
                 .xsmall()
                 .label("Show")
-                .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The row is not to take this for a click on itself.
                     cx.stop_propagation();
@@ -418,12 +399,9 @@ impl GameView {
         let cell = h_flex().flex_none().gap_1().text_xs();
 
         if achievement.protected {
-            return cell.text_color(theme.muted_foreground).child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .child("Only the game's servers can change it"),
-            );
+            return cell
+                .text_color(theme.muted_foreground)
+                .child(div().min_w_0().truncate().child(GUARDED));
         }
 
         let Some(editor) = self
@@ -450,17 +428,16 @@ impl GameView {
                 .child(text),
         )
         .child(
-            Button::new(("undo-achievement", place))
-                .ghost()
-                .xsmall()
-                .label("Undo")
-                .accessibility_label(format!("Undo the change to {}", achievement.name))
-                .clickable(self.task.is_none())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    // The row is not to take this for a click on itself.
-                    cx.stop_propagation();
-                    this.revert_achievement(place, cx);
-                })),
+            undo_button(
+                ("undo-achievement", place),
+                &achievement.name,
+                self.task.is_none(),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                // The row is not to take this for a click on itself.
+                cx.stop_propagation();
+                this.revert_achievement(place, cx);
+            })),
         )
     }
 }
@@ -480,13 +457,12 @@ fn render_choice<T: Copy + PartialEq + 'static>(
         .find(|(choice, _)| *choice == chosen)
         .map_or("", |(_, name)| name);
 
-    Button::new(id)
+    button(id)
         .outline()
         .label(name)
         .tooltip(about)
         .accessibility_label(format!("{about}: {name}"))
         .dropdown_caret(true)
-        .cursor_pointer()
         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
             choices.iter().fold(menu, |menu, (choice, name)| {
                 let (game, choice) = (game.clone(), *choice);
@@ -522,42 +498,29 @@ fn menu_row(name: &'static str) -> PopupMenuItem {
     .accessibility_label(name)
 }
 
-/// The rows of achievements that are still to come, more than a window has room for.
+/// The achievements that are still to come.
 fn render_bones(wide: bool, cx: &gpui_kit::App) -> impl IntoElement {
-    let line = cx.theme().border;
-
-    v_flex()
-        .id("game-loading")
-        .test_support()
-        .size_full()
-        .overflow_hidden()
-        .children((0..40).map(|row| {
-            h_flex()
-                .flex_none()
-                .w_full()
-                .h(ROW)
-                .px_5()
-                .gap_3()
-                .border_b_1()
-                .border_color(line)
-                .child(bone(px(16.), px(16.)))
-                .child(bone(PICTURE, PICTURE))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_2()
-                        .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
-                        .child(text_bone(row + 3, px(10.))),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .w(NOW.width(wide))
-                        .child(text_bone(row + 1, px(10.))),
-                )
-                .child(div().flex_none().w(AFTER.width(wide)))
-        }))
+    bones("game-loading", cx, move |empty, row| {
+        empty
+            .gap_3()
+            .child(bone(px(16.), px(16.)))
+            .child(bone(PICTURE, PICTURE))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
+                    .child(text_bone(row + 3, px(10.))),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(NOW.width(wide))
+                    .child(text_bone(row + 1, px(10.))),
+            )
+            .child(div().flex_none().w(AFTER.width(wide)))
+    })
 }
 
 /// The box of a row, ticked while it is selected.

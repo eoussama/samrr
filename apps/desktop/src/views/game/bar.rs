@@ -2,13 +2,13 @@
 
 use gpui_kit::Context;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 
 use super::view::{GameView, Task};
 use crate::actions::Reload;
-use crate::helpers::Clickable as _;
+use crate::helpers::{Clickable as _, button};
 
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
@@ -26,9 +26,6 @@ impl GameView {
     }
 
     /// Reloading, showing the game in Steam, and resetting it.
-    ///
-    /// Windows drags the window by whatever the pointer reaches the bar through, and a click
-    /// there never arrives. Each button covers it.
     pub(crate) fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let app_id = self.app.id;
         let idle = self.task.is_none();
@@ -37,7 +34,7 @@ impl GameView {
             .flex_none()
             .gap_1()
             .child(
-                Button::new("reload-game")
+                button("reload-game")
                     .ghost()
                     .small()
                     .icon(IconName::RefreshCw)
@@ -45,27 +42,23 @@ impl GameView {
                     .tooltip_with_action("Ask Steam again where you stand", &Reload, None)
                     .loading(self.task == Some(Task::Load))
                     .clickable(idle)
-                    .occlude()
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reload(window, cx))),
             )
             .child(
-                Button::new("show-in-steam")
+                button("show-in-steam")
                     .ghost()
                     .small()
                     .label("Show in Steam")
-                    .cursor_pointer()
-                    .occlude()
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("steam://nav/games/details/{app_id}"));
                     }),
             )
             .child(
-                Button::new("reset")
+                button("reset")
                     .ghost()
                     .small()
                     .label("Reset…")
                     .clickable(idle && self.editor.is_some())
-                    .occlude()
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reset(window, cx))),
             )
     }

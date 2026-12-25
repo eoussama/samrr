@@ -4,5 +4,5 @@ mod delegate;
 mod grid;
 mod view;
 
-pub(crate) use view::LibraryEvent;
 pub use view::LibraryView;
+pub(crate) use view::OpenApp;

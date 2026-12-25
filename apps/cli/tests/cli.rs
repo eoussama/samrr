@@ -127,6 +127,11 @@ fn unlocks_everything_but_what_is_protected() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("2 of 3 unlocked"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Left out 1"));
+
+    // Where nothing is protected, nothing is said about it.
+    let output = run(&steam, &["unlock", "20", "--all"]);
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
 
 #[test]

@@ -1,8 +1,8 @@
 //! Listing what the account owns.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
-use samrr_library::{App, AppFilter, AppKind, filter_apps};
+use samrr_library::{App, AppFilter, AppKind, find_apps};
 
 use super::{connect, json, print};
 use crate::failure::Failure;
@@ -12,7 +12,7 @@ pub(crate) fn games(search: String, all: bool, as_json: bool) -> Result<(), Fail
     let listing = connect(None)?.list_apps()?;
 
     let kinds = if all {
-        HashSet::from(AppKind::ALL)
+        BTreeSet::from(AppKind::ALL)
     } else {
         AppFilter::default().kinds
     };
@@ -21,7 +21,8 @@ pub(crate) fn games(search: String, all: bool, as_json: bool) -> Result<(), Fail
         kinds,
         unmanageable: all,
     };
-    let apps: Vec<&App> = filter_apps(&listing.apps, &filter)
+    let apps: Vec<&App> = find_apps(&listing.apps, &filter)
+        .places
         .into_iter()
         .map(|place| &listing.apps[place])
         .collect();

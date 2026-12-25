@@ -3,14 +3,13 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
 use gpui_kit::component::{IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, Focusable as _, Pixels, SharedString, Subscription,
-    TestSupportExt as _, UniformListScrollHandle, Window, div, px,
+    AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
+    UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementFilter, Changes, Editor, Game, visible_achievements};
@@ -18,11 +17,13 @@ use samrr_library::App;
 
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
-use crate::helpers::{count, error_title, notice};
+use crate::helpers::{button, count, error_title, notice};
 use crate::services::{Connection, Connector, Pictures, ask};
 
-/// How wide the window is where there is room for what can be done without.
-pub(crate) const WIDE: Pixels = px(1040.);
+/// Whether the window has room for what can be done without.
+pub(crate) fn is_wide(window: &Window) -> bool {
+    window.viewport_size().width >= px(1040.)
+}
 
 /// What Steam is being asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +85,9 @@ pub struct GameView {
     pub(super) search: Entity<InputState>,
     pub(super) achievements: Entity<ListState<AchievementsDelegate>>,
 
+    /// The places of the achievements that are shown, in the order they are.
+    pub(super) shown: Vec<usize>,
+
     /// The places of the achievements that are selected, which says nothing about whether they
     /// are to change.
     pub(super) selected: BTreeSet<usize>,
@@ -129,17 +133,12 @@ impl GameView {
             }),
             cx.subscribe_in(&achievements, window, |this, list, event, _, cx| {
                 if let ListEvent::Confirm(IndexPath { row, .. }) = event {
-                    let list = list.read(cx).delegate();
-                    let (shown, with_shift) = (list.shown.clone(), list.with_shift);
+                    let with_shift = list.read(cx).delegate().with_shift;
 
-                    this.select(&shown, *row, with_shift, cx);
+                    this.select(*row, with_shift, cx);
                 }
             }),
-            // The rows are drawn by the list, so it is the one to draw again.
-            cx.observe(&pictures, |this, _, cx| {
-                this.achievements.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            }),
+            cx.observe(&pictures, |_, _, cx| cx.notify()),
         ];
 
         let mut this = Self {
@@ -152,6 +151,7 @@ impl GameView {
             filter: AchievementFilter::default(),
             search,
             achievements,
+            shown: Vec::new(),
             selected: BTreeSet::new(),
             last_selected: None,
             stored: None,
@@ -325,20 +325,16 @@ impl GameView {
     /// Show the achievements the filter lets through, as they are now. One that is not shown
     /// any more is not selected either, as nothing is done to what is out of sight.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        let shown = self
+        self.shown = self
             .editor
             .as_ref()
             .map_or_default(|editor| visible_achievements(editor, &self.filter));
-
-        self.selected.retain(|place| shown.contains(place));
-        self.achievements
-            .update(cx, |list, _| list.delegate_mut().shown = shown);
-        self.redraw(cx);
-    }
-
-    /// Draw the game again, with the rows, which are drawn by the list.
-    fn redraw(&self, cx: &mut Context<Self>) {
-        self.achievements.update(cx, |_, cx| cx.notify());
+        self.selected = self
+            .shown
+            .iter()
+            .copied()
+            .filter(|place| self.selected.contains(place))
+            .collect();
         cx.notify();
     }
 
@@ -352,18 +348,19 @@ impl GameView {
 
     /// Select the achievement on a row of those that are shown, or let go of it. With
     /// `up_to`, select every one from the row that was clicked last.
-    fn select(&mut self, shown: &[usize], row: usize, up_to: bool, cx: &mut Context<Self>) {
-        let Some(place) = shown.get(row).copied().filter(|_| self.task.is_none()) else {
+    fn select(&mut self, row: usize, up_to: bool, cx: &mut Context<Self>) {
+        let place = self.shown.get(row).copied();
+        let Some(place) = place.filter(|_| self.task.is_none()) else {
             return;
         };
 
         let from = self
             .last_selected
             .filter(|_| up_to)
-            .and_then(|last| shown.iter().position(|it| *it == last));
+            .and_then(|last| self.shown.iter().position(|it| *it == last));
 
         if let Some(from) = from {
-            let between = &shown[from.min(row)..=from.max(row)];
+            let between = &self.shown[from.min(row)..=from.max(row)];
             let free = between.iter().copied().filter(|it| self.can_change(*it));
             let free: Vec<_> = free.collect();
 
@@ -373,30 +370,27 @@ impl GameView {
         }
 
         self.last_selected = Some(place);
-        self.redraw(cx);
+        cx.notify();
     }
 
     /// Of the achievements that are shown, those that can be selected.
-    pub(super) fn selectable(&self, cx: &gpui_kit::App) -> Vec<usize> {
-        let shown = &self.achievements.read(cx).delegate().shown;
-
-        shown
+    pub(super) fn selectable(&self) -> impl Iterator<Item = usize> + '_ {
+        self.shown
             .iter()
             .copied()
             .filter(|place| self.can_change(*place))
-            .collect()
     }
 
     /// Select every achievement that is shown, or let go of all when they are selected.
     pub(super) fn select_shown(&mut self, cx: &mut Context<Self>) {
-        let all: BTreeSet<_> = self.selectable(cx).into_iter().collect();
+        let all: BTreeSet<_> = self.selectable().collect();
 
         self.selected = if self.selected == all {
             BTreeSet::new()
         } else {
             all
         };
-        self.redraw(cx);
+        cx.notify();
     }
 
     /// Of the achievements that are selected, those that would change if all of them were
@@ -423,15 +417,13 @@ impl GameView {
         let places = self.selected_to(unlocked);
 
         self.edit(|editor| {
-            for place in places {
-                // Those that are protected cannot be selected.
-                let _ = editor.set_unlocked(place, unlocked);
-            }
+            // Those that are protected cannot be selected, so none is left out.
+            editor.set_all_unlocked(places, unlocked);
         });
 
         self.selected.clear();
         self.stored = None;
-        self.redraw(cx);
+        cx.notify();
     }
 
     /// Leave an achievement as Steam has it.
@@ -440,7 +432,7 @@ impl GameView {
     /// asked for again, so that a slip can be put right where it was made.
     pub(super) fn revert_achievement(&mut self, place: usize, cx: &mut Context<Self>) {
         self.edit(|editor| editor.revert_achievement(place));
-        self.redraw(cx);
+        cx.notify();
     }
 
     /// Leave a statistic as Steam has it, and its field too.
@@ -453,7 +445,7 @@ impl GameView {
     /// Show the description of a hidden achievement.
     pub(super) fn reveal(&mut self, place: usize, cx: &mut Context<Self>) {
         self.revealed.insert(place);
-        self.redraw(cx);
+        cx.notify();
     }
 
     /// Take everything back to where Steam has it.
@@ -484,15 +476,11 @@ impl GameView {
             .id("game-failure")
             .test_support()
             .when(error.kind != AgentErrorKind::NothingToManage, |this| {
-                this.child(
-                    Button::new("try-game-again")
-                        .mt_4()
-                        .label("Try again")
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.start(Task::Load, window, cx);
-                        })),
-                )
+                this.child(button("try-game-again").mt_4().label("Try again").on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.start(Task::Load, window, cx);
+                    }),
+                ))
             })
             .into_any_element();
 
@@ -508,7 +496,7 @@ impl Render for GameView {
             return div().id("game").size_full().child(failure);
         }
 
-        let wide = window.viewport_size().width >= WIDE;
+        let wide = is_wide(window);
         let page = match self.page {
             Page::Achievements => self.render_achievements(wide, cx).into_any_element(),
             Page::Stats => self.render_stats(cx).into_any_element(),

@@ -13,9 +13,6 @@ pub struct Limits<T> {
 
     /// How far one change may take the value from where it is.
     pub max_change: Option<T>,
-
-    /// The value the statistic starts at.
-    pub default: T,
 }
 
 /// The kind of number a statistic is, and what it may be set to.

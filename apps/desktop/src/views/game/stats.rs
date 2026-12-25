@@ -3,11 +3,10 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Context, Div, Entity, Pixels, SharedString, Subscription, TestSupportExt as _, Window, div, px,
@@ -15,11 +14,9 @@ use gpui_kit::{
 };
 use samrr_core::{Stat, StatError, StatRules};
 
+use super::table::{GUARDED, ROW, bones, head, undo_button};
 use super::view::GameView;
-use crate::helpers::{Clickable as _, bone, notice, text_bone};
-
-/// How high a row is.
-const ROW: Pixels = px(56.);
+use crate::helpers::{bone, notice, text_bone};
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -57,8 +54,6 @@ impl GameView {
             );
         }
 
-        let theme = cx.theme();
-
         v_flex()
             .size_full()
             .child(
@@ -67,19 +62,12 @@ impl GameView {
                     .px_5()
                     .py_3()
                     .text_sm()
-                    .text_color(theme.muted_foreground)
+                    .text_color(cx.theme().muted_foreground)
                     .child("Games act on these numbers. A wrong one can unlock or break things."),
             )
             .child(
-                h_flex()
-                    .flex_none()
-                    .h(px(32.))
-                    .px_5()
+                head(cx)
                     .gap_4()
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
                     .child(div().flex_1().min_w_0().child("Statistic"))
                     .child(div().flex_none().w(NOW).text_right().child("In Steam now"))
                     .child(div().flex_none().w(NEW).child("New value"))
@@ -197,15 +185,9 @@ impl GameView {
                     .w(UNDO)
                     .when(changed || error.is_some(), |cell| {
                         cell.child(
-                            Button::new(("undo-stat", place))
-                                .ghost()
-                                .xsmall()
-                                .label("Undo")
-                                .accessibility_label(format!("Undo the change to {}", stat.name))
-                                .clickable(idle)
-                                .on_click(
-                                    cx.listener(move |this, _, _, cx| this.revert_stat(place, cx)),
-                                ),
+                            undo_button(("undo-stat", place), &stat.name, idle).on_click(
+                                cx.listener(move |this, _, _, cx| this.revert_stat(place, cx)),
+                            ),
                         )
                     }),
             );
@@ -255,42 +237,29 @@ impl GameView {
     }
 }
 
-/// The rows of statistics that are still to come, more than a window has room for.
+/// The statistics that are still to come.
 fn render_bones(cx: &gpui_kit::App) -> impl IntoElement {
-    let line = cx.theme().border;
-
-    v_flex()
-        .id("stats-loading")
-        .test_support()
-        .size_full()
-        .overflow_hidden()
-        .children((0..40).map(|row| {
-            h_flex()
-                .flex_none()
-                .w_full()
-                .h(ROW)
-                .px_5()
-                .gap_4()
-                .border_b_1()
-                .border_color(line)
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_2()
-                        .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
-                        .child(div().w(relative(0.5)).child(text_bone(row + 3, px(10.)))),
-                )
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .w(NOW)
-                        .justify_end()
-                        .child(bone(px(36.), px(12.))),
-                )
-                .child(bone(NEW, px(32.)))
-                .child(div().flex_none().w(UNDO))
-        }))
+    bones("stats-loading", cx, |empty, row| {
+        empty
+            .gap_4()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
+                    .child(div().w(relative(0.5)).child(text_bone(row + 3, px(10.)))),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w(NOW)
+                    .justify_end()
+                    .child(bone(px(36.), px(12.))),
+            )
+            .child(bone(NEW, px(32.)))
+            .child(div().flex_none().w(UNDO))
+    })
 }
 
 /// What a statistic may be set to, in words.
@@ -304,7 +273,7 @@ fn rules_text(stat: &Stat) -> String {
     } = stat.rules;
 
     if protected {
-        return "Only the game's servers can change it".to_owned();
+        return GUARDED.to_owned();
     }
 
     let range = match (min, max) {

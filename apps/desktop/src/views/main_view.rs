@@ -1,7 +1,7 @@
 //! Everything in the window.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{
@@ -9,24 +9,24 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Action, Context, Entity, MouseButton, NavigationDirection, Pixels, SharedString, Subscription,
-    TestSupportExt as _, Window, div, px,
+    Action, Context, Div, Entity, MouseButton, NavigationDirection, Pixels, SharedString,
+    Subscription, TestSupportExt as _, Window, div, px,
 };
 use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_library::App;
 use samrr_storage::StorageError;
 
-use super::game::{GameView, WIDE};
-use super::library::{LibraryEvent, LibraryView};
+use super::game::{GameView, is_wide};
+use super::library::{LibraryView, OpenApp};
 use super::settings::open_settings;
 use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{
-    Clickable as _, answers, bone, difference_mark, error_title, kind_icon, logo, notice,
-    picture_frame,
+    Clickable as _, app_picture, ask_first, bone, button, difference_mark, error_title, logo,
+    notice,
 };
-use crate::services::{Files, Pictures, apply_appearance};
+use crate::services::{Files, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
@@ -51,7 +51,7 @@ impl MainView {
         let library = cx.new(|cx| LibraryView::new(window, cx));
 
         let subscriptions = vec![
-            cx.subscribe_in(&library, window, Self::on_library),
+            cx.subscribe_in(&library, window, Self::on_open),
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
         ];
 
@@ -86,21 +86,16 @@ impl MainView {
         self.game.as_ref()
     }
 
-    /// Do what the library asks for.
-    fn on_library(
+    /// Open the game that was chosen in the library.
+    fn on_open(
         &mut self,
         _: &Entity<LibraryView>,
-        event: &LibraryEvent,
+        OpenApp(app): &OpenApp,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match event {
-            LibraryEvent::Open(app) => {
-                self.stop_switching(window, cx);
-                self.ask_to_open(app.clone(), window, cx);
-            }
-            LibraryEvent::ConnectionChanged => cx.notify(),
-        }
+        self.stop_switching(window, cx);
+        self.ask_to_open(app.clone(), window, cx);
     }
 
     /// Do something with the game that is open, when there is one.
@@ -200,7 +195,7 @@ impl MainView {
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
     ) {
         let (title, explanation) = self.game.as_ref().map_or_default(|game| {
             let game = game.read(cx);
@@ -210,27 +205,16 @@ impl MainView {
                 game.unstored_text(),
             )
         });
-        let this = cx.weak_entity();
-        let go_on = std::rc::Rc::new(go_on);
 
-        window.open_alert_dialog(cx, move |alert, _, _| {
-            let (this, go_on) = (this.clone(), go_on.clone());
-
-            alert
-                .title(title.clone())
-                .description(explanation.clone())
-                .footer(answers(
-                    "Keep editing",
-                    "Discard changes",
-                    ButtonVariant::Danger,
-                ))
-                .on_ok(move |_, window, cx| {
-                    // Once the view is gone, so is what was to be done with it.
-                    let _ = this.update(cx, |this, cx| go_on(this, window, cx));
-
-                    true
-                })
-        });
+        ask_first(
+            title,
+            explanation,
+            "Keep editing",
+            "Discard changes",
+            go_on,
+            window,
+            cx,
+        );
     }
 
     /// Go to the field that searches the library, which is behind the name of the game while
@@ -279,17 +263,12 @@ impl MainView {
             .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
             .child(left)
             .child(
-                h_flex().flex_none().gap_1().pr_2().children(actions).child(
-                    Button::new("settings")
+                on_the_bar().gap_1().mr_2().children(actions).child(
+                    button("settings")
                         .ghost()
                         .small()
                         .icon(IconName::Settings)
                         .tooltip_with_action("Settings", &OpenSettings, None)
-                        .accessibility_label("Settings")
-                        .cursor_pointer()
-                        // Windows drags the window by whatever the pointer reaches the bar
-                        // through, and a click there never arrives.
-                        .occlude()
                         .on_click(|_, window, cx| open_settings(window, cx)),
                 ),
             )
@@ -306,25 +285,17 @@ impl MainView {
             let game = game.read(cx);
             (game.app().clone(), game.progress_text(), game.is_loading())
         };
-        let artwork = Pictures::global(cx).update(cx, |it, _| it.artwork(&app.artwork));
         let library = self.library.clone();
 
-        let trigger = Button::new("switch-game")
+        let trigger = button("switch-game")
             .outline()
             .accessibility_label(format!("{}, choose another game", app.name))
             .tooltip_with_action("Choose another game", &SearchLibrary, None)
             .dropdown_caret(true)
-            .cursor_pointer()
             .child(
                 h_flex()
                     .gap_2()
-                    .child(picture_frame(
-                        artwork,
-                        px(43.),
-                        px(20.),
-                        kind_icon(app.kind),
-                        cx,
-                    ))
+                    .child(app_picture(&app, px(43.), cx))
                     .child(
                         div()
                             .id("game-name")
@@ -342,37 +313,36 @@ impl MainView {
             .min_w_0()
             .gap_2()
             .child(
-                Button::new("back")
-                    .ghost()
-                    .small()
-                    .icon(IconName::ArrowLeft)
-                    .tooltip_with_action("Back to the library", &GoBack, None)
-                    .accessibility_label("Back to the library")
-                    .cursor_pointer()
-                    .occlude()
-                    .on_click(cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx))),
-            )
-            .child(
-                // The popover listens behind the button, so it is both of them that cover the
-                // bar, which Windows would drag the window by.
-                div().id("switcher").flex_none().occlude().child(
-                    Popover::new("library-popover")
-                        .p_0()
-                        .open(self.switching)
-                        .track_focus(&self.library.read(cx).search_focus(cx))
-                        .on_open_change(cx.listener(|this, open: &bool, window, cx| {
-                            if *open {
-                                this.switching = true;
-                                cx.notify();
-                            } else {
-                                this.stop_switching(window, cx);
-                            }
-                        }))
-                        .trigger(trigger)
-                        .content(move |_, _, _| {
-                            div().w(px(420.)).h(px(520.)).child(library.clone())
-                        }),
-                ),
+                on_the_bar()
+                    .gap_2()
+                    .child(
+                        button("back")
+                            .ghost()
+                            .small()
+                            .icon(IconName::ArrowLeft)
+                            .tooltip_with_action("Back to the library", &GoBack, None)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx)),
+                            ),
+                    )
+                    .child(
+                        Popover::new("library-popover")
+                            .p_0()
+                            .open(self.switching)
+                            .track_focus(&self.library.read(cx).search_focus(cx))
+                            .on_open_change(cx.listener(|this, open: &bool, window, cx| {
+                                if *open {
+                                    this.switching = true;
+                                    cx.notify();
+                                } else {
+                                    this.stop_switching(window, cx);
+                                }
+                            }))
+                            .trigger(trigger)
+                            .content(move |_, _, _| {
+                                div().w(px(420.)).h(px(520.)).child(library.clone())
+                            }),
+                    ),
             )
             .child(match progress {
                 Some(progress) => div()
@@ -408,14 +378,13 @@ impl MainView {
                     .gap_2()
                     .when(error.kind == AgentErrorKind::NotRunning, |this| {
                         this.child(
-                            Button::new("open-steam")
+                            button("open-steam")
                                 .label("Open Steam")
-                                .cursor_pointer()
                                 .on_click(|_, _, cx| cx.open_url(OPEN_STEAM)),
                         )
                     })
                     .child(
-                        Button::new("try-again")
+                        button("try-again")
                             .primary()
                             .label("Try again")
                             .loading(self.library.read(cx).is_loading())
@@ -431,7 +400,7 @@ impl MainView {
 
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let wide = window.viewport_size().width >= WIDE;
+        let wide = is_wide(window);
         let failure = self.library.read(cx).failure().cloned();
 
         // A game that is open stays, with what was changed in it, whatever happens to the list.
@@ -452,6 +421,14 @@ impl Render for MainView {
             .child(self.render_title_bar(wide, cx))
             .child(div().flex_1().min_h_0().child(content))
     }
+}
+
+/// Room for buttons on the bar at the top of the window.
+///
+/// Windows drags the window by whatever the pointer reaches the bar through, and a click there
+/// never arrives. So the bar is covered behind them.
+fn on_the_bar() -> Div {
+    h_flex().flex_none().occlude()
 }
 
 /// Do what the keyboard asks for, wherever the focus is, and also when it is nowhere, as when
@@ -475,7 +452,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
     on_key(window, cx, |this, _: &Reload, window, cx| {
         if this.game.is_some() {
             this.with_game(cx, |game, cx| game.ask_to_reload(window, cx));
-        } else {
+        } else if !this.library.read(cx).is_loading() {
             this.library
                 .update(cx, |library, cx| library.load(window, cx));
         }

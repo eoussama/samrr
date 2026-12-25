@@ -9,5 +9,5 @@ mod kind;
 pub use account::Account;
 pub use app::{App, AppList, Artwork};
 pub use difference::{Difference, System};
-pub use filter::AppFilter;
+pub use filter::{AppFilter, Found};
 pub use kind::AppKind;

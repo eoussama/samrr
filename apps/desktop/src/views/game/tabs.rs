@@ -1,13 +1,12 @@
 //! The two sides of the game, and what was stored last.
 
-use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, TestSupportExt as _, div, px};
 
 use super::view::{GameView, Page, Task};
-use crate::helpers::Clickable as _;
+use crate::helpers::{Clickable as _, button};
 
 impl GameView {
     /// The two sides of the game, each with how much of it is to change.
@@ -81,7 +80,7 @@ impl GameView {
             )
             .when(!stored.undo.is_empty(), |line| {
                 line.child(
-                    Button::new("undo-stored")
+                    button("undo-stored")
                         .small()
                         .outline()
                         .label("Undo")

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::dialog::{Cancel, DialogClose};
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use samrr_storage::Place;
 
-use crate::helpers::{Clickable as _, DIALOG, logo};
+use crate::helpers::{Clickable as _, DIALOG, button, logo};
 use crate::services::{Appearance, Files, Settings, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
@@ -65,7 +65,6 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
                     .small()
                     .icon(IconName::X)
                     .tooltip_with_action("Close", &Cancel, Some(DIALOG))
-                    .accessibility_label("Close")
                     .cursor_pointer()
             })));
 
@@ -249,7 +248,7 @@ impl SettingsView {
                     )
                     .when(in_folder, |row| {
                         row.child(
-                            Button::new("change-folder")
+                            button("change-folder")
                                 .small()
                                 .outline()
                                 .flex_none()
@@ -451,13 +450,12 @@ impl Look {
 
 /// Which Samrr this is, who made it, and how to thank them.
 fn render_about(cx: &App) -> impl IntoElement {
-    let button = |id, name, icon, address: &'static str| {
-        Button::new(id)
+    let link_button = |id, name, icon, address: &'static str| {
+        button(id)
             .small()
             .outline()
             .icon(icon)
             .label(name)
-            .cursor_pointer()
             .on_click(move |_, _, cx| cx.open_url(address))
     };
 
@@ -500,13 +498,13 @@ fn render_about(cx: &App) -> impl IntoElement {
                         .flex_none()
                         .items_end()
                         .gap_2()
-                        .child(button(
+                        .child(link_button(
                             "tip",
                             "Leave a tip",
                             IconName::Coffee,
                             "https://to.ouss.es/tip",
                         ))
-                        .child(button(
+                        .child(link_button(
                             "sponsor",
                             "Sponsor on GitHub",
                             IconName::Heart,

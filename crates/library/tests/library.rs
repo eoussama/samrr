@@ -1,6 +1,6 @@
 //! What ends up in the library, from which files, and how it is searched.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use samrr_fake_steam::{
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
     Account, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, Artwork, Difference,
-    Library, System, achievement_icon_url, describe_app, filter_apps, list_apps, local_artwork,
+    Library, System, achievement_icon_url, describe_app, find_apps, list_apps, local_artwork,
 };
 use tempfile::tempdir;
 
@@ -75,6 +75,11 @@ fn names(list: &AppList) -> Vec<&str> {
 fn write(path: &Path, contents: impl AsRef<[u8]>) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, contents).unwrap();
+}
+
+/// The numbers of the apps a file describes.
+fn app_ids(file: &AppInfoFile<'_>) -> Vec<u32> {
+    file.read_all(|_| true).map(|(app_id, _)| app_id).collect()
 }
 
 #[test]
@@ -367,11 +372,7 @@ fn reads_every_version_of_the_file() {
         let bytes = app_info_file(version, &apps());
         let file = AppInfoFile::open(&bytes).unwrap();
 
-        assert_eq!(
-            file.app_ids().collect::<Vec<_>>(),
-            [10, 20, 30, 40, 50, 60],
-            "{version:?}"
-        );
+        assert_eq!(app_ids(&file), [10, 20, 30, 40, 50, 60], "{version:?}");
         assert_eq!(
             file.read(30)
                 .unwrap()
@@ -414,13 +415,13 @@ fn reads_the_files_the_apps_are_split_over() {
         .into_iter()
         .flat_map(u32::to_le_bytes)
         .collect();
-    assert_eq!(AppInfoFile::open(&empty).unwrap().app_ids().count(), 0);
+    assert_eq!(app_ids(&AppInfoFile::open(&empty).unwrap()), [] as [u32; 0]);
 
     // Wherever one ends too soon, it is refused or gives no app, and never more than that.
     let (_, whole) = &parts[0];
     for end in 0..whole.len() - 1 {
         if let Ok(file) = AppInfoFile::open(&whole[..end]) {
-            assert_eq!(file.app_ids().count(), 0, "cut at {end}");
+            assert_eq!(app_ids(&file), [] as [u32; 0], "cut at {end}");
         }
     }
 }
@@ -431,7 +432,7 @@ fn a_file_that_is_cut_short_gives_the_apps_before_the_cut() {
 
     let file = AppInfoFile::open(&bytes[..bytes.len() - 30]).unwrap();
 
-    assert_eq!(file.app_ids().collect::<Vec<_>>(), [10]);
+    assert_eq!(app_ids(&file), [10]);
 }
 
 #[test]
@@ -496,7 +497,7 @@ fn searches_by_name_by_number_and_by_kind() {
     ];
 
     let found = |query: &str, kinds: &[AppKind]| {
-        filter_apps(
+        find_apps(
             &apps,
             &AppFilter {
                 query: query.to_owned(),
@@ -504,19 +505,20 @@ fn searches_by_name_by_number_and_by_kind() {
                 unmanageable: false,
             },
         )
+        .places
     };
 
-    assert_eq!(filter_apps(&apps, &AppFilter::default()), [0, 1]);
+    assert_eq!(find_apps(&apps, &AppFilter::default()).places, [0, 1]);
     assert_eq!(found("", &AppKind::ALL), [0, 1, 2]);
     assert_eq!(found(" LANTERN ", &AppKind::ALL), [0, 2]);
     assert_eq!(found("lantern", &[AppKind::Demo]), [2]);
     assert_eq!(found("10", &AppKind::ALL), [0, 1]);
     assert_eq!(found("nothing", &AppKind::ALL), [] as [usize; 0]);
-    assert_eq!(AppFilter::default().kinds, HashSet::from([AppKind::Game]));
+    assert_eq!(AppFilter::default().kinds, BTreeSet::from([AppKind::Game]));
 
     // What there is nothing to do in is shown only when it is asked for, whatever is searched.
     let with_all = |query: &str| {
-        filter_apps(
+        find_apps(
             &apps,
             &AppFilter {
                 query: query.to_owned(),
@@ -524,10 +526,45 @@ fn searches_by_name_by_number_and_by_kind() {
                 ..AppFilter::default()
             },
         )
+        .places
     };
     assert_eq!(with_all(""), [0, 1, 3]);
     assert_eq!(with_all("40"), [3]);
     assert_eq!(found("40", &AppKind::ALL), [] as [usize; 0]);
+}
+
+#[test]
+fn says_what_was_looked_for_and_is_not_shown() {
+    let app = |id, manageable| App {
+        id,
+        name: format!("Lantern {id}"),
+        kind: AppKind::Game,
+        artwork: Artwork::Url(String::new()),
+        manageable,
+        told_apart_by: None,
+    };
+    let apps = [app(10, true), app(20, false), app(30, false)];
+    let look_for = |query: &str, unmanageable| {
+        let found = find_apps(
+            &apps,
+            &AppFilter {
+                query: query.to_owned(),
+                unmanageable,
+                ..AppFilter::default()
+            },
+        );
+
+        (found.unmanageable, found.unknown)
+    };
+
+    // The same number is left out and shown.
+    assert_eq!(look_for("lantern", false), (2, None));
+    assert_eq!(look_for("lantern", true), (2, None));
+    assert_eq!(look_for(" 20 ", false), (1, None));
+
+    assert_eq!(look_for("40", false), (0, Some(40)));
+    assert_eq!(look_for("0", false), (2, None));
+    assert_eq!(look_for("4x", false), (0, None));
 }
 
 #[test]

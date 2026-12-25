@@ -1,8 +1,7 @@
 //! The binary form: what is read from it, what is refused, and that writing gives it back.
 
 use samrr_keyvalues::{
-    BinaryOptions, MAX_DEPTH, ParseError, Section, Value, read_binary, read_binary_prefix,
-    read_binary_with, write_binary,
+    MAX_DEPTH, ParseError, Section, Value, read_binary, read_binary_with_keys, write_binary,
 };
 
 /// A key or a text as the file holds it: its bytes and the zero byte that ends it.
@@ -94,16 +93,12 @@ fn either_end_marker_ends_a_section() {
 }
 
 #[test]
-fn tells_how_many_bytes_the_first_section_took() {
+fn leaves_what_follows_the_section_alone() {
     let mut bytes = entry(0x02, "a", &1_i32.to_le_bytes());
     bytes.push(0x08);
-    let taken = bytes.len();
     bytes.extend_from_slice(b"what follows is not ours");
 
-    let (section, length) = read_binary_prefix(&bytes, BinaryOptions::default()).unwrap();
-
-    assert_eq!(length, taken);
-    assert_eq!(section.get("a"), Some(&Value::Int32(1)));
+    assert_eq!(read_binary(&bytes), Ok(Section::new().with("a", 1)));
 }
 
 #[test]
@@ -120,7 +115,7 @@ fn takes_keys_from_a_table_when_given_one() {
     bytes.extend(inner);
     bytes.push(0x08);
 
-    let section = read_binary_with(&bytes, BinaryOptions { keys: Some(&keys) }).unwrap();
+    let section = read_binary_with_keys(&bytes, Some(&keys)).unwrap();
 
     assert_eq!(section.at(&["appinfo", "appid"]), Some(&Value::Int32(480)));
 }
@@ -133,7 +128,7 @@ fn refuses_a_key_the_table_does_not_hold() {
     bytes.extend_from_slice(&9_u32.to_le_bytes());
     bytes.extend_from_slice(&1_i32.to_le_bytes());
 
-    let error = read_binary_with(&bytes, BinaryOptions { keys: Some(&keys) }).unwrap_err();
+    let error = read_binary_with_keys(&bytes, Some(&keys)).unwrap_err();
 
     assert_eq!(
         error,
@@ -247,12 +242,6 @@ fn writing_gives_back_what_was_read() {
     let bytes = write_binary(&section);
 
     assert_eq!(read_binary(&bytes).unwrap(), section);
-    assert_eq!(
-        read_binary_prefix(&bytes, BinaryOptions::default())
-            .unwrap()
-            .1,
-        bytes.len()
-    );
 }
 
 #[test]

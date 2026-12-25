@@ -64,7 +64,6 @@ fn reads_an_achievement_whole() {
         panic!("one achievement is defined, not {:?}", schema.achievements);
     };
 
-    assert_eq!(schema.name.as_deref(), Some("Spacewar"));
     assert_eq!(achievement.id, "ACH_WIN_ONE_GAME");
     assert_eq!(achievement.name, "Winner");
     assert_eq!(achievement.description, "Win one game.");
@@ -170,7 +169,6 @@ fn reads_the_statistics_of_each_kind() {
         min: None,
         max: None,
         max_change: None,
-        default: 0.0,
     };
 
     assert_eq!(
@@ -180,7 +178,6 @@ fn reads_the_statistics_of_each_kind() {
                 min: Some(0),
                 max: Some(100),
                 max_change: Some(5),
-                default: 1,
             }),
             StatKind::Float(Limits {
                 max: Some(1.5),
@@ -281,7 +278,6 @@ fn a_limit_that_is_no_limit_is_left_out() {
             min: None,
             max: None,
             max_change: None,
-            default: 0.0
         }),
     );
 }

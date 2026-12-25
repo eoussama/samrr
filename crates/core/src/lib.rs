@@ -15,5 +15,5 @@ pub use errors::{ProtectedError, StatError};
 pub use helpers::{parse_stat, visible_achievements};
 pub use types::{
     Achievement, AchievementChange, AchievementFilter, AchievementOrder, AchievementStatus,
-    BulkAction, Changes, Game, Stat, StatChange, StatRules, StatValue,
+    Changes, Game, Stat, StatChange, StatRules, StatValue,
 };

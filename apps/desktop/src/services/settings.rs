@@ -1,5 +1,6 @@
 //! What is remembered from one time Samrr is opened to the next.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::{fs, io};
 
@@ -30,7 +31,7 @@ pub struct Settings {
     pub appearance: Appearance,
 
     /// The kinds of apps the library shows.
-    pub kinds: Vec<AppKind>,
+    pub kinds: BTreeSet<AppKind>,
 
     /// Whether the library shows the apps with no achievements and no statistics too.
     pub unmanageable: bool,
@@ -42,7 +43,7 @@ impl Default for Settings {
 
         Self {
             appearance: Appearance::default(),
-            kinds: filter.kinds.into_iter().collect(),
+            kinds: filter.kinds,
             unmanageable: filter.unmanageable,
         }
     }
