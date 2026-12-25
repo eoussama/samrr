@@ -27,8 +27,9 @@ jobs:
       contents: write
 
     # The oldest Linux there is a runner for: a program runs on a system as old as the one it
-    # was built on, and on newer ones. The second Mac is one with a chip from Intel.
+    # was built on, and on newer ones. The first Mac has a chip from Apple, and the second one
+    # from Intel, for which there are no tools newer than those of macOS 26.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-2025, macos-15, macos-26-intel]
+        os: [ubuntu-22.04, windows-2025, xcode-27, macos-26-intel]

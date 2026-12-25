@@ -31,9 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A Mac with a chip from Intel takes three times as long as any of these, so only a
-        # release waits for one. There are too few with macOS 26 to go round.
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        # The Mac has macOS 27 and the tools that came with it. One with a chip from Intel takes
+        # three times as long as any of these, so only a release waits for one.
+        os: [ubuntu-24.04, windows-2025, xcode-27]
 
     steps:
       - name: Checkout Code
