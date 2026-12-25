@@ -2,6 +2,11 @@
 # `cargo xtask check` runs what the Check workflow runs.
 xtask = "run --quiet --package xtask --"
 
+# What a program on Windows takes from the C++ of Microsoft is put in the program. It is not part of
+# Windows, and only some other programs bring it along.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
 [env]
 # The oldest macOS a program built on a newer one still runs on, which is the oldest the window
 # can be drawn on.

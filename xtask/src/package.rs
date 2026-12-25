@@ -100,7 +100,11 @@ impl Packer<'_> {
         for program in PROGRAMS {
             let file = format!("{program}{ending}");
 
-            fs::copy(self.target.join("release").join(&file), folder.join(file))?;
+            fs::copy(self.target.join("release").join(&file), folder.join(&file))?;
+
+            if self.system == "windows" {
+                stands_alone(&folder.join(file))?;
+            }
         }
 
         if self.system == "macos" {
@@ -173,6 +177,26 @@ impl Packer<'_> {
 
         Ok(folder.join(file))
     }
+}
+
+/// Make sure that a program needs nothing of the C++ of Microsoft, which is not on every Windows.
+/// Whoever builds one has it, so it would only be missed by a player.
+fn stands_alone(program: &Path) -> io::Result<()> {
+    let bytes = fs::read(program)?;
+
+    for library in ["VCRUNTIME140", "MSVCP140"] {
+        if bytes
+            .windows(library.len())
+            .any(|it| it.eq_ignore_ascii_case(library.as_bytes()))
+        {
+            return Err(io::Error::other(format!(
+                "{} needs {library}.dll, which is not part of Windows",
+                program.display()
+            )));
+        }
+    }
+
+    Ok(())
 }
 
 /// What packs a folder on a system.
@@ -291,6 +315,19 @@ mod tests {
                 "samrr-cli",
             ],
         );
+    }
+
+    #[test]
+    fn a_program_for_windows_needs_nothing_else() {
+        let folder = tempdir().unwrap();
+        let program = folder.path().join("samrr.exe");
+
+        fs::write(&program, "KERNEL32.dll api-ms-win-crt-heap-l1-1-0.dll").unwrap();
+        assert!(stands_alone(&program).is_ok());
+
+        fs::write(&program, "KERNEL32.dll vcruntime140.dll").unwrap();
+        let error = stands_alone(&program).unwrap_err().to_string();
+        assert!(error.contains("VCRUNTIME140.dll"), "{error}");
     }
 
     #[cfg(unix)]
