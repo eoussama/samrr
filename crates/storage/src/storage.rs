@@ -121,8 +121,10 @@ impl Storage {
             folders,
             problem: None,
         };
-        let settings_move = !is_same(&self.folders.settings, &next.folders.settings);
-        let pictures_move = !is_same(&self.folders.cache, &next.folders.cache);
+        // What is in a folder that is a link may be none of Samrr's, and stays where it is.
+        let moves = |from: &Path, to: &Path| !from.is_symlink() && !is_same(from, to);
+        let settings_move = moves(&self.folders.settings, &next.folders.settings);
+        let pictures_move = moves(&self.folders.cache, &next.folders.cache);
 
         // Everything the next start needs is there before anything here is given up.
         if settings_move && self.settings().is_file() && !self.settings().is_symlink() {

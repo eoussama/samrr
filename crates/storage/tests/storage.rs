@@ -565,4 +565,13 @@ fn nothing_is_taken_along_through_a_link_that_somebody_left() {
     fs::remove_dir_all(there.pictures()).unwrap();
     symlink(&private, there.pictures()).unwrap();
     nothing_moved(&there.move_to(Place::Profile).unwrap());
+
+    // One in place of the whole folder.
+    fs::create_dir(private.join("pictures")).unwrap();
+    fs::write(private.join("pictures/mine"), "mine").unwrap();
+    fs::remove_file(there.pictures()).unwrap();
+    fs::remove_dir(there.folder()).unwrap();
+    symlink(&private, there.folder()).unwrap();
+    nothing_moved(&there.move_to(Place::Profile).unwrap());
+    assert_eq!(read(&private.join("pictures/mine")), "mine");
 }
