@@ -7,9 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Context, Div, Entity, Pixels, SharedString, Subscription, Window, div, px, uniform_list,
@@ -17,7 +15,7 @@ use gpui_kit::{
 use samrr_core::{Stat, StatError, StatRules};
 
 use super::view::GameView;
-use crate::helpers::notice;
+use crate::helpers::{Clickable as _, notice};
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -196,7 +194,7 @@ impl GameView {
                                 .xsmall()
                                 .label("Undo")
                                 .accessibility_label(format!("Undo the change to {}", stat.name))
-                                .disabled(!idle)
+                                .clickable(idle)
                                 .on_click(
                                     cx.listener(move |this, _, _, cx| this.revert_stat(place, cx)),
                                 ),

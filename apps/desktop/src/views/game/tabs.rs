@@ -2,11 +2,12 @@
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, TestSupportExt as _, div, px};
 
 use super::view::{GameView, Page, Task};
+use crate::helpers::Clickable as _;
 
 impl GameView {
     /// The two sides of the game, each with how much of it is to change.
@@ -25,8 +26,16 @@ impl GameView {
                 Page::Achievements => 0,
                 Page::Stats => 1,
             })
-            .child(Tab::new().label(tab_name("Achievements", achievements)))
-            .child(Tab::new().label(tab_name("Statistics", stats)))
+            .child(
+                Tab::new()
+                    .cursor_pointer()
+                    .label(tab_name("Achievements", achievements)),
+            )
+            .child(
+                Tab::new()
+                    .cursor_pointer()
+                    .label(tab_name("Statistics", stats)),
+            )
             .when(wide, |bar| {
                 bar.suffix(
                     div()
@@ -77,7 +86,7 @@ impl GameView {
                         .outline()
                         .label("Undo")
                         .loading(self.task == Some(Task::Undo))
-                        .disabled(self.task.is_some())
+                        .clickable(self.task.is_none())
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.start(Task::Undo, window, cx);
                         })),

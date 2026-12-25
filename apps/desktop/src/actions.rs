@@ -9,8 +9,10 @@ actions!(
         StoreChanges,
         /// Ask Steam again where the player stands with the game that is open.
         ReloadGame,
-        /// Go to the field that searches the library.
+        /// Look for a game to open, or stop looking.
         SearchLibrary,
+        /// Go back from the game that is open to the library.
+        GoBack,
         /// Go to the field that searches the achievements.
         SearchAchievements,
         /// Open the settings.
@@ -31,13 +33,22 @@ macro_rules! with_command {
     };
 }
 
+/// The key that goes back, which is that of a browser.
+const GO_BACK: &str = if cfg!(target_os = "macos") {
+    "cmd-["
+} else {
+    "alt-left"
+};
+
 /// Give each action its keys.
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(with_command!("s"), StoreChanges, None),
         KeyBinding::new(with_command!("r"), ReloadGame, None),
         KeyBinding::new("f5", ReloadGame, None),
+        KeyBinding::new(with_command!("k"), SearchLibrary, None),
         KeyBinding::new(with_command!("l"), SearchLibrary, None),
+        KeyBinding::new(GO_BACK, GoBack, None),
         KeyBinding::new(with_command!("f"), SearchAchievements, None),
         KeyBinding::new(with_command!(","), OpenSettings, None),
         KeyBinding::new(with_command!("q"), Quit, None),

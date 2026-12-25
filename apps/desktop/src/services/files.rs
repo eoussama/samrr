@@ -3,6 +3,7 @@
 use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use samrr_storage::{Homes, Place, Storage, StorageError};
 
+use super::image_cache::DecodedPictures;
 use super::pictures::Pictures;
 use super::settings::Settings;
 
@@ -29,6 +30,7 @@ impl Files {
 
         Settings::load(storage.settings(), cx);
         Pictures::init(storage.pictures(), downloads, cx);
+        DecodedPictures::init(cx);
 
         let files = cx.new(|_| Self {
             storage,

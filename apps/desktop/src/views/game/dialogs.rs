@@ -8,7 +8,7 @@ use gpui_kit::{Context, SharedString, Window};
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
-use crate::helpers::{count, date};
+use crate::helpers::{answers, count, date};
 
 impl GameView {
     /// Store the changes, when there are any. Locking an achievement loses the day it was
@@ -95,19 +95,21 @@ impl GameView {
                             "Also lock every achievement, which loses the dates they were unlocked",
                         )
                         .checked(achievements_too)
+                        .cursor_pointer()
                         .on_change(move |on, window, cx| {
                             ticking.update(cx, |ticked, _| *ticked = *on);
                             window.refresh();
                         }),
                 )
-                .confirm()
-                .ok_text(if achievements_too {
-                    "Reset and lock all"
-                } else {
-                    "Reset statistics"
-                })
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text("Cancel")
+                .footer(answers(
+                    "Cancel",
+                    if achievements_too {
+                        "Reset and lock all"
+                    } else {
+                        "Reset statistics"
+                    },
+                    ButtonVariant::Danger,
+                ))
                 .on_ok(move |_, window, cx| {
                     // Once the game is closed, there is nothing left to do it to.
                     let _ = this.update(cx, |this, cx| {
@@ -163,10 +165,7 @@ fn ask_first(
         alert
             .title(title.clone())
             .description(explanation.clone())
-            .confirm()
-            .ok_text(answer.clone())
-            .ok_variant(ButtonVariant::Danger)
-            .cancel_text("Cancel")
+            .footer(answers("Cancel", answer.clone(), ButtonVariant::Danger))
             .on_ok(move |_, window, cx| {
                 // Once the game is closed, there is nothing left to do it to.
                 let _ = this.update(cx, |this, cx| go_on(this, window, cx));

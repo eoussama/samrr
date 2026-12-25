@@ -301,6 +301,67 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn goes_back_to_the_library(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    assert!(!samrr.is_there("back"));
+
+    samrr.open_game(KEEP);
+    samrr.click("back");
+    assert!(!samrr.is_a_game_open());
+
+    // The library is there to choose from again, by hand or by name.
+    samrr.write("tide");
+    samrr.press("enter");
+    samrr.wait_for_game(TIDE);
+
+    samrr.press(if cfg!(target_os = "macos") {
+        "cmd-["
+    } else {
+        "alt-left"
+    });
+    assert!(!samrr.is_a_game_open());
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+}
+
+#[gpui_kit::test]
+fn going_back_with_changes_asks_first(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+
+    samrr.click("back");
+    samrr.click_label("Keep editing");
+    assert_eq!(samrr.game(unstored), 1);
+
+    samrr.click("back");
+    samrr.click_label("Discard changes");
+    assert!(!samrr.is_a_game_open());
+}
+
+#[gpui_kit::test]
+fn games_are_chosen_with_the_arrow_keys(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+
+    // On the page they are beside each other, and the field that searches has the focus.
+    samrr.press("down");
+    samrr.press("right");
+    samrr.press("enter");
+    samrr.wait_for_game(TIDE);
+
+    // In the menu they are under each other.
+    samrr.press(SEARCH);
+    samrr.press("down");
+    samrr.press("enter");
+    samrr.wait_for_game(KEEP);
+
+    // The same keys put the menu away.
+    samrr.press(SEARCH);
+    assert!(samrr.is_there("search-library"));
+    samrr.press(SEARCH);
+    assert!(!samrr.is_there("search-library"));
+}
+
+#[gpui_kit::test]
 fn the_keys_work_after_the_library_was_put_away(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
@@ -551,6 +612,7 @@ fn the_title_bar_does_not_take_the_clicks_of_what_is_in_it(cx: &mut TestAppConte
     assert!(samrr.is_reached_through("title-bar"));
 
     for button in [
+        "back",
         "switch-game",
         "reload-game",
         "show-in-steam",
@@ -583,6 +645,7 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
 
     let mut taken = 0.;
     for button in [
+        "back",
         "switch-game",
         "reload-game",
         "show-in-steam",
@@ -614,6 +677,13 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
 }
 
 /// How many changes of a game are not stored.
+/// The keys that look for a game.
+const SEARCH: &str = if cfg!(target_os = "macos") {
+    "cmd-k"
+} else {
+    "ctrl-k"
+};
+
 fn unstored(game: &samrr_desktop::GameView) -> usize {
     game.change_count()
 }

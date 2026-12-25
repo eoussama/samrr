@@ -7,8 +7,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, Context, Div, Pixels, SharedString, WeakEntity, Window, div, px};
@@ -16,7 +15,7 @@ use samrr_core::{Achievement, AchievementFilter, AchievementOrder, AchievementSt
 use samrr_library::achievement_icon_url;
 
 use super::view::{GameView, WIDE};
-use crate::helpers::{date, notice, picture_frame};
+use crate::helpers::{Clickable as _, date, notice, picture_frame};
 use crate::services::Pictures;
 
 /// The ways to choose which achievements are shown, in the order they are offered.
@@ -213,7 +212,7 @@ impl GameView {
                 Button::new("unlock")
                     .map(|button| if unlocks > 0 { button.info() } else { button })
                     .label(numbered("Unlock", unlocks))
-                    .disabled(unlocks == 0 || self.task.is_some())
+                    .clickable(unlocks > 0 && self.task.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(true, cx))),
             )
             .child(
@@ -226,7 +225,7 @@ impl GameView {
                         }
                     })
                     .label(numbered("Lock", locks))
-                    .disabled(locks == 0 || self.task.is_some())
+                    .clickable(locks > 0 && self.task.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(false, cx))),
             )
             .child(
@@ -295,7 +294,7 @@ impl GameView {
                     .tooltip("Select all that are shown")
                     .checked(selected > 0 && selected == selectable)
                     .indeterminate(selected > 0 && selected < selectable)
-                    .disabled(selectable == 0 || self.task.is_some())
+                    .clickable(selectable > 0 && self.task.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.select_shown(cx))),
             )
             .child(div().flex_1().min_w_0().child("Achievement"))
@@ -360,6 +359,7 @@ impl GameView {
 
         Some(
             ListItem::new(("achievement", place))
+                .when(!achievement.protected, Styled::cursor_pointer)
                 .h(ROW)
                 .p_0()
                 .rounded(px(0.))
@@ -398,6 +398,7 @@ impl GameView {
                 .link()
                 .xsmall()
                 .label("Show")
+                .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The row is not to take this for a click on itself.
                     cx.stop_propagation();
@@ -449,7 +450,7 @@ impl GameView {
                 .xsmall()
                 .label("Undo")
                 .accessibility_label(format!("Undo the change to {}", achievement.name))
-                .disabled(self.task.is_some())
+                .clickable(self.task.is_none())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The row is not to take this for a click on itself.
                     cx.stop_propagation();
@@ -480,12 +481,13 @@ fn render_choice<T: Copy + PartialEq + 'static>(
         .tooltip(about)
         .accessibility_label(format!("{about}: {name}"))
         .dropdown_caret(true)
+        .cursor_pointer()
         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
             choices.iter().fold(menu, |menu, (choice, name)| {
                 let (game, choice) = (game.clone(), *choice);
 
                 menu.item(
-                    PopupMenuItem::new(*name)
+                    menu_row(name)
                         .checked(choice == chosen)
                         .on_click(move |_, _, cx| {
                             game.update(cx, |game, cx| {
@@ -496,6 +498,23 @@ fn render_choice<T: Copy + PartialEq + 'static>(
                 )
             })
         })
+}
+
+/// A row of a menu, which says with a hand that it can be clicked.
+fn menu_row(name: &'static str) -> PopupMenuItem {
+    PopupMenuItem::element(move |_, _| {
+        div().w_full().child(name).child(
+            // The menu draws the row around this, so the hand reaches out over all of it.
+            div()
+                .absolute()
+                .top(px(-8.))
+                .bottom(px(-8.))
+                .left(px(-32.))
+                .right(px(-8.))
+                .cursor_pointer(),
+        )
+    })
+    .accessibility_label(name)
 }
 
 /// The box of a row, ticked while it is selected.

@@ -349,6 +349,12 @@ impl<'a> Samrr<'a> {
         })
     }
 
+    /// Whether a game is open.
+    pub fn is_a_game_open(&mut self) -> bool {
+        self.main
+            .read_with(self.cx, |main, _| main.game().is_some())
+    }
+
     /// Whether the achievement at a place of the open game is unlocked in Steam.
     pub fn is_unlocked_in_steam(&mut self, place: usize) -> bool {
         self.game(|game| game.editor().unwrap().game().achievements[place].unlocked)

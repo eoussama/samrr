@@ -3,10 +3,11 @@
 use gpui_kit::Context;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
+use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 
 use super::view::{GameView, Task};
+use crate::helpers::Clickable as _;
 
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
@@ -37,7 +38,7 @@ impl GameView {
                     .label("Reload")
                     .tooltip("Ask Steam again where you stand")
                     .loading(self.task == Some(Task::Load))
-                    .disabled(!idle)
+                    .clickable(idle)
                     .occlude()
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reload(window, cx))),
             )
@@ -46,6 +47,7 @@ impl GameView {
                     .ghost()
                     .small()
                     .label("Show in Steam")
+                    .cursor_pointer()
                     .occlude()
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("steam://nav/games/details/{app_id}"));
@@ -56,7 +58,7 @@ impl GameView {
                     .ghost()
                     .small()
                     .label("Reset…")
-                    .disabled(!idle || self.editor.is_none())
+                    .clickable(idle && self.editor.is_some())
                     .occlude()
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reset(window, cx))),
             )

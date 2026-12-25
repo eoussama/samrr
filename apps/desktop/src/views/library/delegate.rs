@@ -21,6 +21,12 @@ pub(super) struct LibraryDelegate {
     /// The app that is open.
     pub open: Option<u32>,
 
+    /// The row the arrow keys went to, when they were used.
+    pub went_to: Option<usize>,
+
+    /// Whether something is searched for.
+    pub searching: bool,
+
     /// The view the list is in, which says what stands in for the rows when there are none.
     library: WeakEntity<LibraryView>,
 
@@ -34,6 +40,8 @@ impl LibraryDelegate {
             apps: Vec::new(),
             shown: Vec::new(),
             open: None,
+            went_to: None,
+            searching: false,
             library,
             pictures,
         }
@@ -42,6 +50,14 @@ impl LibraryDelegate {
     /// The app on a row.
     pub(super) fn app(&self, row: usize) -> Option<&App> {
         self.apps.get(*self.shown.get(row)?)
+    }
+
+    /// The row that Enter opens, when it is to be seen: the one the arrow keys went to, or the
+    /// first that was found.
+    pub(super) fn marked(&self) -> Option<usize> {
+        self.went_to
+            .or(self.searching.then_some(0))
+            .filter(|row| *row < self.shown.len())
     }
 }
 
@@ -60,6 +76,7 @@ impl ListDelegate for LibraryDelegate {
     ) -> Option<ListItem> {
         let app = self.app(index.row)?.clone();
         let is_open = self.open == Some(app.id);
+        let is_marked = self.marked() == Some(index.row);
         let artwork = self
             .pictures
             .update(cx, |pictures, _| pictures.artwork(&app.artwork));
@@ -84,7 +101,8 @@ impl ListDelegate for LibraryDelegate {
                 // The scrollbar is drawn over the end of the row.
                 .pr_3()
                 .rounded(px(6.))
-                .when(is_open, |item| item.bg(cx.theme().accent))
+                .cursor_pointer()
+                .when(is_marked, |item| item.bg(cx.theme().accent))
                 .child(row),
         )
     }

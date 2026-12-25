@@ -508,6 +508,7 @@ impl GameView {
                     Button::new("try-game-again")
                         .mt_4()
                         .label("Try again")
+                        .cursor_pointer()
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.start(Task::Load, window, cx);
                         })),

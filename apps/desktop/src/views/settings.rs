@@ -2,14 +2,15 @@
 
 use std::path::Path;
 
-use gpui_kit::component::button::Button;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dialog::DialogClose;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -18,6 +19,7 @@ use gpui_kit::{
 };
 use samrr_storage::Place;
 
+use crate::helpers::Clickable as _;
 use crate::services::{Appearance, Files, Settings, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
@@ -42,7 +44,23 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
     let view = cx.new(SettingsView::new);
 
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("Settings").w(px(540.)).child(view.clone())
+        let title = h_flex()
+            .justify_between()
+            .child("Settings")
+            .child(div().child(DialogClose::new().trigger(|button| {
+                button
+                    .ghost()
+                    .small()
+                    .icon(IconName::X)
+                    .accessibility_label("Close")
+                    .cursor_pointer()
+            })));
+
+        dialog
+            .title(title)
+            .close_button(false)
+            .w(px(540.))
+            .child(view.clone())
     });
 }
 
@@ -113,7 +131,7 @@ impl SettingsView {
                             .position(|(it, _)| *it == appearance)
                             .unwrap_or_default(),
                     )
-                    .children(APPEARANCES.map(|(_, name)| Tab::new().label(name)))
+                    .children(APPEARANCES.map(|(_, name)| Tab::new().cursor_pointer().label(name)))
                     .on_click(cx.listener(|_, index: &usize, window, cx| {
                         Settings::update(cx, |it| it.appearance = APPEARANCES[*index].0);
                         apply_appearance(window, cx);
@@ -174,7 +192,7 @@ impl SettingsView {
                             .small()
                             .flex_none()
                             .label("Change…")
-                            .disabled(moving)
+                            .clickable(!moving)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.choose_folder(window, cx);
                             })),
@@ -202,6 +220,7 @@ impl SettingsView {
                     .label(name)
                     .checked(chosen)
                     .disabled(moving)
+                    .when(!moving, Styled::cursor_pointer)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if !chosen {
                             choose(this, window, cx);

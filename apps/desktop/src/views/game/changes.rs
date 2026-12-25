@@ -5,9 +5,7 @@ use std::ops::Range;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, SharedString, TestSupportExt as _, Window, div, px,
@@ -16,7 +14,7 @@ use gpui_kit::{
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
-use crate::helpers::{count, date};
+use crate::helpers::{Clickable as _, count, date};
 
 /// How wide the pane is.
 const WIDTH: f32 = 280.;
@@ -190,7 +188,7 @@ impl GameView {
                     .icon(IconName::X)
                     .tooltip("Undo this change")
                     .accessibility_label(format!("Undo the change to {name}"))
-                    .disabled(self.task.is_some())
+                    .clickable(self.task.is_none())
                     .on_click(cx.listener(move |this, _, _, cx| match change {
                         Change::Achievement(place) => this.revert_achievement(place, cx),
                         Change::Stat(place) => this.revert_stat(place, cx),
@@ -257,7 +255,7 @@ impl GameView {
                         format!("Store {}", count(changed, "change", "changes"))
                     })
                     .loading(self.task == Some(Task::Store))
-                    .disabled(!self.can_store())
+                    .clickable(self.can_store())
                     .on_click(cx.listener(|this, _, window, cx| this.store(window, cx))),
             )
             .when(
@@ -271,7 +269,7 @@ impl GameView {
                             } else {
                                 "Discard all"
                             })
-                            .disabled(self.task.is_some())
+                            .clickable(self.task.is_none())
                             .on_click(cx.listener(|this, _, _, cx| this.discard(cx))),
                     )
                 },

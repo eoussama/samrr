@@ -3,19 +3,22 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{
+    Input, InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp,
+};
 use gpui_kit::component::list::{List, ListEvent, ListState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable as _, SharedString,
-    Subscription, TestSupportExt as _, Window, div, px,
+    AnyElement, Context, Div, Entity, EventEmitter, FocusHandle, Focusable as _, ScrollStrategy,
+    SharedString, Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{AgentError, AppListing};
 use samrr_library::{App, AppFilter, AppKind, filter_apps};
 
 use super::delegate::LibraryDelegate;
-use crate::helpers::{count, notice};
+use super::grid::{Grid, SIDE};
+use crate::helpers::{Clickable as _, count, notice};
 use crate::services::{Connector, Pictures, Settings, ask};
 
 /// What happens in the library that matters outside of it.
@@ -42,16 +45,55 @@ enum Progress {
     Failed(AgentError),
 }
 
+/// Where the library is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    /// Over the whole window, while no game is open.
+    Page,
+
+    /// Behind the name of the game that is open.
+    Menu,
+}
+
+/// Where an arrow key goes.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Way {
+    /// The place this way from another, of those up to `last` with some beside each other.
+    /// Where there is none, it is the one it was.
+    fn from(self, place: usize, last: usize, columns: usize) -> usize {
+        match self {
+            Self::Up => place.checked_sub(columns).unwrap_or(place),
+            // The last row may not reach as far as the one above it.
+            Self::Down if place / columns < last / columns => (place + columns).min(last),
+            Self::Down => place,
+            Self::Left => place.saturating_sub(1),
+            Self::Right => (place + 1).min(last),
+        }
+    }
+}
+
 /// The library of the account.
 pub struct LibraryView {
     progress: Progress,
+    layout: Layout,
+
+    /// How many games are beside each other on the page.
+    page_columns: usize,
+    pub(super) grid_scroll: UniformListScrollHandle,
 
     /// Why some apps may be missing, when they may be.
     warning: Option<SharedString>,
 
     filter: AppFilter,
     search: Entity<InputState>,
-    list: Entity<ListState<LibraryDelegate>>,
+    pub(super) list: Entity<ListState<LibraryDelegate>>,
 
     /// The number that is searched for, when no app of the library has it.
     wanted: Option<u32>,
@@ -82,14 +124,18 @@ impl LibraryView {
         let subscriptions = vec![
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&list, window, Self::on_list),
-            // The rows are drawn by the list, so it is the one to draw again.
+            // The rows of the menu are drawn by the list, and those of the page here.
             cx.observe(&pictures, |this, _, cx| {
                 this.list.update(cx, |_, cx| cx.notify());
+                cx.notify();
             }),
         ];
 
         let mut this = Self {
             progress: Progress::Loading,
+            layout: Layout::Page,
+            page_columns: 1,
+            grid_scroll: UniformListScrollHandle::new(),
             warning: None,
             filter: AppFilter {
                 kinds: Settings::get(cx).kinds.iter().copied().collect(),
@@ -173,8 +219,20 @@ impl LibraryView {
         cx.notify();
     }
 
-    /// Mark the app that is open.
+    /// How many apps are shown.
+    pub(super) fn shown_count(&self, cx: &gpui_kit::App) -> usize {
+        self.list.read(cx).delegate().shown.len()
+    }
+
+    /// Mark the app that is open. The library is behind its name from then on, and over the
+    /// whole window when there is none.
     pub(crate) fn set_open(&mut self, app_id: Option<u32>, cx: &mut Context<Self>) {
+        self.layout = if app_id.is_some() {
+            Layout::Menu
+        } else {
+            Layout::Page
+        };
+        cx.notify();
         self.list.update(cx, |list, cx| {
             list.delegate_mut().open = app_id;
             cx.notify();
@@ -192,6 +250,7 @@ impl LibraryView {
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.filter.query.clear();
         self.apply_filter(cx);
+        self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
     /// Show the apps the filter lets through.
@@ -207,6 +266,8 @@ impl LibraryView {
         self.wanted = self.list.update(cx, |list, cx| {
             let delegate = list.delegate_mut();
             delegate.shown = filter_apps(&delegate.apps, filter);
+            delegate.went_to = None;
+            delegate.searching = !filter.query.trim().is_empty();
             cx.notify();
 
             number.filter(|app_id| delegate.apps.iter().all(|app| app.id != *app_id))
@@ -216,7 +277,7 @@ impl LibraryView {
         cx.notify();
     }
 
-    /// Search as it is typed, and open the first app that is found on Enter.
+    /// Search as it is typed, and open the app that is marked on Enter, or the first.
     fn on_search(
         &mut self,
         search: &Entity<InputState>,
@@ -230,9 +291,12 @@ impl LibraryView {
                 self.apply_filter(cx);
             }
             InputEvent::PressEnter { .. } => {
-                let first = self.list.read(cx).delegate().app(0).cloned();
+                let chosen = {
+                    let delegate = self.list.read(cx).delegate();
+                    delegate.app(delegate.marked().unwrap_or_default()).cloned()
+                };
 
-                match (first, self.wanted) {
+                match (chosen, self.wanted) {
                     (Some(app), _) => cx.emit(LibraryEvent::Open(app)),
                     (None, Some(app_id)) => self.look_for(app_id, window, cx),
                     (None, None) => {}
@@ -240,6 +304,45 @@ impl LibraryView {
             }
             InputEvent::Focus | InputEvent::Blur => {}
         }
+    }
+
+    /// Go from the app that is marked to one near it, or to the first when none is.
+    fn go(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(last) = self.shown_count(cx).checked_sub(1) else {
+            return;
+        };
+
+        let columns = self.columns();
+        let place = self.list.update(cx, |list, cx| {
+            let delegate = list.delegate_mut();
+            let place = delegate
+                .marked()
+                .map_or(0, |place| way.from(place, last, columns));
+
+            delegate.went_to = Some(place);
+            list.scroll_to_item(IndexPath::new(place), ScrollStrategy::Nearest, window, cx);
+            cx.notify();
+
+            place
+        });
+
+        self.grid_scroll
+            .scroll_to_item(place / columns, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    /// How many apps are beside each other.
+    fn columns(&self) -> usize {
+        match self.layout {
+            Layout::Page => self.page_columns,
+            Layout::Menu => 1,
+        }
+    }
+
+    /// Whether the arrow keys to the left and right go from one game to the next. Until one is
+    /// marked with the others, they go through what is searched for.
+    fn goes_sideways(&self, cx: &gpui_kit::App) -> bool {
+        self.layout == Layout::Page && self.list.read(cx).delegate().went_to.is_some()
     }
 
     /// Open the app on the row that was chosen.
@@ -340,6 +443,7 @@ impl LibraryView {
                             .small()
                             .label(format!("Ask for app {app_id}"))
                             .loading(self.looking_for.is_some())
+                            .clickable(self.looking_for.is_none())
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.look_for(app_id, window, cx);
                             })),
@@ -349,61 +453,88 @@ impl LibraryView {
             .into_any_element()
     }
 
-    /// The field that searches, and the kinds that are shown.
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .flex_none()
-            .gap_2()
-            .p_3()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                h_flex()
-                    .gap_1()
-                    .child(
-                        Input::new(&self.search)
-                            .id("search-library")
-                            .aria_label("Search the library")
-                            .flex_1()
-                            .cleanable(true)
-                            .prefix(
-                                Icon::new(IconName::Search)
-                                    .small()
-                                    .text_color(cx.theme().muted_foreground),
-                            ),
-                    )
-                    .child(
-                        Button::new("reload-library")
-                            .ghost()
-                            .icon(IconName::RefreshCw)
-                            .tooltip("Read the library again")
-                            .accessibility_label("Read the library again")
-                            .loading(self.is_loading())
-                            .disabled(self.is_loading())
-                            .on_click(cx.listener(|this, _, window, cx| this.load(window, cx))),
-                    ),
+    /// The field that searches the library.
+    fn render_search(&self, cx: &mut Context<Self>) -> Input {
+        Input::new(&self.search)
+            .id("search-library")
+            .aria_label("Search the library")
+            .cleanable(true)
+            .prefix(
+                Icon::new(IconName::Search)
+                    .small()
+                    .text_color(cx.theme().muted_foreground),
             )
-            .child(
-                h_flex()
-                    .gap_4()
-                    .children(AppKind::ALL.into_iter().map(|kind| {
-                        let name = kind_name(kind);
+    }
 
-                        Checkbox::new(name)
-                            .small()
-                            .label(name)
-                            .checked(self.filter.kinds.contains(&kind))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_kind(kind, cx);
-                            }))
-                    })),
-            )
+    /// The kinds that are shown.
+    fn render_kinds(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .flex_none()
+            .gap_4()
+            .children(AppKind::ALL.into_iter().map(|kind| {
+                let name = kind_name(kind);
+
+                Checkbox::new(name)
+                    .small()
+                    .label(name)
+                    .cursor_pointer()
+                    .checked(self.filter.kinds.contains(&kind))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_kind(kind, cx);
+                    }))
+            }))
+    }
+
+    /// Reading the library again.
+    fn render_reload(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("reload-library")
+            .ghost()
+            .icon(IconName::RefreshCw)
+            .tooltip("Read the library again")
+            .accessibility_label("Read the library again")
+            .loading(self.is_loading())
+            .clickable(!self.is_loading())
+            .on_click(cx.listener(|this, _, window, cx| this.load(window, cx)))
+    }
+
+    /// What finds a game, in one line where there is room for it.
+    fn render_header(&self, cx: &mut Context<Self>) -> Div {
+        let header = div()
+            .flex_none()
+            .border_b_1()
+            .border_color(cx.theme().border);
+
+        match self.layout {
+            Layout::Page => header.child(
+                h_flex()
+                    .gap_5()
+                    .px(SIDE)
+                    .py_3()
+                    .child(self.render_search(cx).w(px(320.)))
+                    .child(self.render_kinds(cx))
+                    .child(div().flex_1())
+                    .child(self.render_reload(cx)),
+            ),
+            Layout::Menu => header.child(
+                v_flex()
+                    .gap_2()
+                    .p_3()
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .child(self.render_search(cx).flex_1())
+                            .child(self.render_reload(cx)),
+                    )
+                    .child(self.render_kinds(cx)),
+            ),
+        }
     }
 
     /// How many apps are shown, and what may be missing.
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let delegate = self.list.read(cx).delegate();
         let (shown, all) = (delegate.shown.len(), delegate.apps.len());
+        let is_page = self.layout == Layout::Page;
 
         let text = if self.is_loading() {
             "Reading the library…".to_owned()
@@ -414,8 +545,9 @@ impl LibraryView {
         };
 
         h_flex()
-            .h(px(28.))
-            .px_3()
+            .flex_none()
+            .h(px(30.))
+            .px(if is_page { SIDE } else { px(12.) })
             .gap_2()
             .border_t_1()
             .border_color(cx.theme().border)
@@ -426,6 +558,7 @@ impl LibraryView {
                 this.child(
                     h_flex()
                         .id("library-warning")
+                        .test_support()
                         .gap_1()
                         .text_color(cx.theme().warning)
                         .child(Icon::new(IconName::TriangleAlert).xsmall())
@@ -436,16 +569,62 @@ impl LibraryView {
                         }),
                 )
             })
+            .when(is_page, |this| {
+                this.child(div().flex_1())
+                    .child("Steam shows you playing a game while it is open here")
+            })
+    }
+
+    /// The games, or what stands in for them.
+    fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.layout == Layout::Menu {
+            return List::new(&self.list).into_any_element();
+        }
+
+        let grid = Grid::new(window.viewport_size().width);
+        self.page_columns = grid.columns;
+
+        if self.shown_count(cx) > 0 {
+            self.render_grid(grid, cx).into_any_element()
+        } else if self.is_loading() {
+            // The line at the bottom says what is waited for.
+            div().into_any_element()
+        } else {
+            self.render_nothing_found(cx)
+        }
     }
 }
 
 impl Render for LibraryView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = self.render_content(window, cx);
+
         v_flex()
             .id("library")
             .size_full()
+            // The arrow keys go through the games while the field that searches has the focus.
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                this.go(Way::Down, window, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                this.go(Way::Up, window, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
+                if this.goes_sideways(cx) {
+                    this.go(Way::Right, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
+                if this.goes_sideways(cx) {
+                    this.go(Way::Left, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .child(self.render_header(cx))
-            .child(div().flex_1().min_h_0().child(List::new(&self.list)))
+            .child(div().flex_1().min_h_0().child(content))
             .child(self.render_footer(cx))
     }
 }
@@ -457,5 +636,25 @@ fn kind_name(kind: AppKind) -> &'static str {
         AppKind::Demo => "Demos",
         AppKind::Mod => "Mods",
         AppKind::Software => "Software",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Way;
+
+    #[test]
+    fn the_arrow_keys_stay_among_the_games() {
+        // Seven games, three beside each other: the last one is alone in its row.
+        let from = |way: Way, place| way.from(place, 6, 3);
+
+        assert_eq!(from(Way::Down, 1), 4);
+        assert_eq!(from(Way::Down, 5), 6);
+        assert_eq!(from(Way::Down, 6), 6);
+        assert_eq!(from(Way::Up, 4), 1);
+        assert_eq!(from(Way::Up, 2), 2);
+        assert_eq!(from(Way::Right, 2), 3);
+        assert_eq!(from(Way::Right, 6), 6);
+        assert_eq!(from(Way::Left, 0), 0);
     }
 }

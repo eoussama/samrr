@@ -1,7 +1,5 @@
 //! Everything in the window.
 
-use std::sync::Arc;
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
@@ -11,8 +9,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Action, Context, Entity, Image, ImageFormat, Pixels, SharedString, Subscription,
-    TestSupportExt as _, Window, div, img, px,
+    Action, Context, Entity, MouseButton, NavigationDirection, Pixels, SharedString, Subscription,
+    TestSupportExt as _, Window, div, px,
 };
 use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_library::App;
@@ -22,16 +20,13 @@ use super::game::{GameView, WIDE};
 use super::library::{LibraryEvent, LibraryView};
 use super::settings::open_settings;
 use crate::actions::{
-    OpenSettings, Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges,
+    GoBack, OpenSettings, Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges,
 };
-use crate::helpers::{error_title, notice, picture_frame};
-use crate::services::{DecodedPictures, Files, Pictures, apply_appearance};
+use crate::helpers::{Clickable as _, answers, error_title, logo, notice, picture_frame};
+use crate::services::{Files, Pictures, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
-
-/// How many pictures are kept ready to be drawn: several screens of them.
-const DECODED_PICTURES: usize = 256;
 
 /// The address that opens Steam.
 const OPEN_STEAM: &str = "steam://open/main";
@@ -44,8 +39,6 @@ pub struct MainView {
     /// Whether another game is being chosen while one is open.
     switching: bool,
 
-    logo: Arc<Image>,
-    pictures: Entity<DecodedPictures>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -67,17 +60,13 @@ impl MainView {
         });
 
         listen_to_keys(window, cx);
+        library.read(cx).search_focus(cx).focus(window, cx);
         warn_of_missing_folder(window, cx);
 
         Self {
             library,
             game: None,
             switching: false,
-            logo: Arc::new(Image::from_bytes(
-                ImageFormat::Png,
-                include_bytes!("../../../../assets/icons/128x128.png").to_vec(),
-            )),
-            pictures: cx.new(|cx| DecodedPictures::new(DECODED_PICTURES, cx)),
             _subscriptions: subscriptions,
         }
     }
@@ -160,6 +149,29 @@ impl MainView {
         cx.notify();
     }
 
+    /// Go back to the library, and end the agent of the game that is open. When it has changes
+    /// that were not stored, ask first.
+    fn ask_to_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.game.is_none() {
+            return;
+        }
+
+        if self.unstored(cx) == 0 {
+            self.leave(window, cx);
+        } else {
+            self.ask_to_discard(window, cx, Self::leave);
+        }
+    }
+
+    /// Go back to the library.
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.game = None;
+        self.library
+            .update(cx, |library, cx| library.set_open(None, cx));
+        self.stop_switching(window, cx);
+        self.library.read(cx).search_focus(cx).focus(window, cx);
+    }
+
     /// Whether the window may close. When there are changes that were not stored, ask first.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.unstored(cx) == 0 {
@@ -203,10 +215,11 @@ impl MainView {
             alert
                 .title(title.clone())
                 .description(explanation.clone())
-                .confirm()
-                .ok_text("Discard changes")
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text("Keep editing")
+                .footer(answers(
+                    "Keep editing",
+                    "Discard changes",
+                    ButtonVariant::Danger,
+                ))
                 .on_ok(move |_, window, cx| {
                     // Once the view is gone, so is what was to be done with it.
                     let _ = this.update(cx, |this, cx| go_on(this, window, cx));
@@ -217,8 +230,13 @@ impl MainView {
     }
 
     /// Go to the field that searches the library, which is behind the name of the game while
-    /// one is open.
+    /// one is open. When it is there already, put it away.
     fn search_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.switching {
+            self.stop_switching(window, cx);
+            return;
+        }
+
         self.switching = self.game.is_some();
         self.library.read(cx).search_focus(cx).focus(window, cx);
         cx.notify();
@@ -244,7 +262,7 @@ impl MainView {
             None => (
                 h_flex()
                     .gap_2()
-                    .child(img(self.logo.clone()).size(px(18.)))
+                    .child(logo(px(20.)))
                     .child(div().text_sm().font_medium().child("Samrr"))
                     .into_any_element(),
                 None,
@@ -264,6 +282,7 @@ impl MainView {
                         .icon(IconName::Settings)
                         .tooltip("Settings")
                         .accessibility_label("Settings")
+                        .cursor_pointer()
                         // Windows drags the window by whatever the pointer reaches the bar
                         // through, and a click there never arrives.
                         .occlude()
@@ -289,7 +308,9 @@ impl MainView {
         let trigger = Button::new("switch-game")
             .outline()
             .accessibility_label(format!("{}, choose another game", app.name))
+            .tooltip_with_action("Choose another game", &SearchLibrary, None)
             .dropdown_caret(true)
+            .cursor_pointer()
             .child(
                 h_flex()
                     .gap_2()
@@ -308,7 +329,18 @@ impl MainView {
         h_flex()
             .flex_1()
             .min_w_0()
-            .gap_3()
+            .gap_2()
+            .child(
+                Button::new("back")
+                    .ghost()
+                    .small()
+                    .icon(IconName::ArrowLeft)
+                    .tooltip_with_action("Back to the library", &GoBack, None)
+                    .accessibility_label("Back to the library")
+                    .cursor_pointer()
+                    .occlude()
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx))),
+            )
             .child(
                 // The popover listens behind the button, so it is both of them that cover the
                 // bar, which Windows would drag the window by.
@@ -363,6 +395,7 @@ impl MainView {
                         this.child(
                             Button::new("open-steam")
                                 .label("Open Steam")
+                                .cursor_pointer()
                                 .on_click(|_, _, cx| cx.open_url(OPEN_STEAM)),
                         )
                     })
@@ -371,47 +404,13 @@ impl MainView {
                             .primary()
                             .label("Try again")
                             .loading(self.library.read(cx).is_loading())
+                            .clickable(!self.library.read(cx).is_loading())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.library
                                     .update(cx, |library, cx| library.load(window, cx));
                             })),
                     ),
             )
-    }
-
-    /// The library, in the middle of the window until a game is chosen.
-    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-
-        v_flex().size_full().items_center().child(
-            v_flex()
-                .w(px(560.))
-                .max_w_full()
-                .h_full()
-                .gap_4()
-                .p_6()
-                .child(
-                    v_flex()
-                        .flex_none()
-                        .child(div().text_xl().font_semibold().child("Choose a game"))
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme.muted_foreground)
-                                .child("Steam shows you playing it while it is open here."),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .border_1()
-                        .border_color(theme.border)
-                        .rounded(px(8.))
-                        .overflow_hidden()
-                        .child(self.library.clone()),
-                ),
-        )
     }
 }
 
@@ -424,14 +423,17 @@ impl Render for MainView {
         let content = match (&self.game, failure) {
             (Some(game), _) => game.clone().into_any_element(),
             (None, Some(error)) => self.render_failure(&error, cx).into_any_element(),
-            (None, None) => self.render_start(cx).into_any_element(),
+            (None, None) => self.library.clone().into_any_element(),
         };
 
         v_flex()
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .image_cache(self.pictures.clone())
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx)),
+            )
             .child(self.render_title_bar(wide, cx))
             .child(div().flex_1().min_h_0().child(content))
     }
@@ -442,6 +444,9 @@ impl Render for MainView {
 fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
     on_key(window, cx, |this, _: &SearchLibrary, window, cx| {
         this.search_library(window, cx);
+    });
+    on_key(window, cx, |this, _: &GoBack, window, cx| {
+        this.ask_to_leave(window, cx);
     });
     on_key(window, cx, |_, _: &OpenSettings, window, cx| {
         open_settings(window, cx);

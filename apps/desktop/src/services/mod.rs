@@ -12,7 +12,7 @@ pub use connection::Connector;
 pub(crate) use connection::{Connection, ask};
 pub use files::Files;
 pub(crate) use icons::Icons;
-pub(crate) use image_cache::DecodedPictures;
+pub(crate) use image_cache::{DecodedPictures, PictureSource};
 pub(crate) use pictures::Pictures;
 pub use settings::{Appearance, Settings};
 pub(crate) use theme::{apply_appearance, load_theme};
