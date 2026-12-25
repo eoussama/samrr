@@ -15,83 +15,20 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  build:
-    name: build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+  package:
+    name: ${{ matrix.os }}
+    uses: ./.github/workflows/package.yml
+    with:
+      os: ${{ matrix.os }}
 
-    # The oldest Linux there is a runner for: a program runs on a system as old as the one it
-    # was built on, and on newer ones.
-    strategy:
-      matrix:
-        # The second Mac is one with a chip from Intel.
-        os: [ubuntu-22.04, windows-2025, macos-26, macos-26-intel]
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # Installs the toolchain pinned by rust-toolchain.toml.
-      - name: Setup Rust
-        run: rustup toolchain install
-
-      - name: Install Linux Libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
-
-      - name: Setup the Audit and the Licenses
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit,cargo-about
-
-      # Nothing is released unless all of it passes.
-      - name: Check
-        run: cargo xtask check
-
-      - name: Package
-        run: cargo xtask package
-
-      - name: Keep the Package
-        uses: actions/upload-artifact@v7
-        with:
-          name: samrr-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
-          if-no-files-found: error
-
-  attach:
-    name: attach
-    needs: build
-    if: github.event_name == 'release'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
+    # Only what attaches a package makes use of it.
     permissions:
       contents: write
 
-    steps:
-      - name: Get the Packages
-        uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Write down their Checksums
-        working-directory: dist
-        run: sha256sum samrr-* > SHA256SUMS.txt
-
-      - name: Attach them to the Release
-        working-directory: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" samrr-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+    # The oldest Linux there is a runner for: a program runs on a system as old as the one it
+    # was built on, and on newer ones. The second Mac is one with a chip from Intel.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2025, macos-15, macos-26-intel]

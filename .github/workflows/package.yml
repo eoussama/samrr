@@ -1,0 +1,90 @@
+name: Package
+
+# Builds Samrr on one system and packs it, for the Release workflow. When a release was
+# published, it attaches the package as soon as it is there: a system that is slow, or that
+# there is no machine for, holds back no other.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: The runner to build on
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the toolchain pinned by rust-toolchain.toml.
+      - name: Setup Rust
+        run: rustup toolchain install
+
+      - name: Install Linux Libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+
+      - name: Setup the Audit and the Licenses
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-about
+
+      # Nothing is released for a system unless all of it passes there.
+      - name: Check
+        run: cargo xtask check
+
+      - name: Package
+        run: cargo xtask package
+
+      - name: Keep the Package
+        uses: actions/upload-artifact@v7
+        with:
+          name: samrr-${{ inputs.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  # Apart from the build, so that nothing that is built can write to the repository.
+  attach:
+    name: attach
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Get the Package
+        uses: actions/download-artifact@v8
+        with:
+          name: samrr-${{ inputs.os }}
+          path: dist
+
+      - name: Write down its Checksum
+        working-directory: dist
+        run: for package in samrr-*; do sha256sum "$package" > "$package.sha256"; done
+
+      - name: Attach it to the Release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" samrr-* --repo "$GITHUB_REPOSITORY"
