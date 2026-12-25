@@ -26,6 +26,7 @@ Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](ht
 - **Windows and Linux.** macOS is prepared for, and not tested yet.
 - **Nothing is stored until you say so.** Changes are marked, counted and kept aside, and go to Steam together or not at all.
 - **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
+- **Portable.** Its settings and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
 - **It keeps to your computer.** The library is read from the files Steam keeps there. Only pictures are downloaded, from Steam's own servers.
 
 > [!WARNING]
@@ -37,10 +38,14 @@ Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation.
 
 Get the package for your system from the [latest release](https://github.com/eoussama/samrr/releases/latest). Steam has to be running, with your account signed in.
 
-| System  | Package                  | How                                                                                          |
-| ------- | ------------------------ | -------------------------------------------------------------------------------------------- |
-| Windows | `samrr-*-windows.zip`    | Unpack it anywhere and start `samrr.exe`                                                     |
-| Linux   | `samrr-*-linux.tar.gz`   | Unpack it and start `samrr`, or run `./install.sh` to have it in your menu, with no root      |
+| System  | Package                | How                                                                                         |
+| ------- | ---------------------- | ------------------------------------------------------------------------------------------- |
+| Windows | `samrr-*-windows.zip`  | Unpack it anywhere and start `samrr.exe`                                                    |
+| Linux   | `samrr-*-linux.tar.gz` | Unpack it anywhere and start `samrr`. `./install.sh` adds it to your menu, if you want that |
+
+Nothing has to be installed. What Samrr saves goes in `samrr-data` beside it, and the settings offer two other places: your user profile, or a folder you choose. Samrr moves everything there, and leaves a small `samrr-location.json` beside itself to find it again. In a folder it cannot write to, such as `Program Files`, it uses your user profile.
+
+To update, put the files of the new version over the old ones. `samrr-data` is not among them, so everything stays.
 
 It needs a 64-bit system: Windows 10 or later, or a Linux with a Vulkan driver, which any that runs Steam games has.
 
@@ -73,6 +78,7 @@ Samrr is a [Cargo](https://doc.rust-lang.org/cargo/) workspace. Each package tes
 | [`samrr-core`](crates/core)               | The changes made to a game, and which of them the game allows                                                                |
 | [`samrr-agent`](crates/agent)             | The program that talks to Steam as one game, and the conversation the rest of Samrr has with it                              |
 | [`samrr-pictures`](crates/pictures)       | The pictures of Steam, downloaded once and kept                                                                              |
+| [`samrr-storage`](crates/storage)         | Where everything Samrr saves is, and moving it                                                                               |
 | [`samrr-fake-steam`](crates/fake-steam)   | A Steam that is not there, with a client library in C++, for the tests                                                       |
 | [`samrr`](apps/desktop)                   | The window                                                                                                                   |
 | [`samrr-cli`](apps/cli)                   | The command line                                                                                                             |
