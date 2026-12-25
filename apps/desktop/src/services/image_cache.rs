@@ -190,27 +190,20 @@ impl DecodedPictures {
         }
     }
 
-    /// Let go of the picture that was not drawn for the longest time.
+    /// Let go of the picture that was not drawn for the longest time, and of the one that stood in
+    /// for it then.
     fn make_room(&mut self, window: &mut Window, cx: &mut App) {
-        let oldest = self
-            .pictures
-            .iter()
-            .flat_map(|(source, sizes)| sizes.iter().map(move |it| (it.drawn, source, it.size)))
-            .min_by_key(|(drawn, ..)| *drawn)
-            .map(|(_, source, size)| (source.clone(), size));
+        let oldest = self.pictures.values().flatten().map(|it| it.drawn).min();
+        let mut gone: Vec<Decoded> = Vec::new();
 
-        if let Some((source, size)) = oldest
-            && let Some(sizes) = self.pictures.get_mut(&source)
-        {
-            let gone: Vec<_> = sizes.extract_if(.., |it| it.size == size).collect();
+        self.pictures.retain(|_, sizes| {
+            gone.extend(sizes.extract_if(.., |it| Some(it.drawn) == oldest));
 
-            if sizes.is_empty() {
-                self.pictures.remove(&source);
-            }
+            !sizes.is_empty()
+        });
 
-            for image in gone.into_iter().filter_map(|it| it.image?.ok()) {
-                cx.drop_image(image, Some(window));
-            }
+        for image in gone.into_iter().filter_map(|it| it.image?.ok()) {
+            cx.drop_image(image, Some(window));
         }
     }
 }

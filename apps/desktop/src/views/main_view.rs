@@ -223,14 +223,19 @@ impl MainView {
 
                 window.push_notification(Notification::info(text), cx);
             }
-        } else if self.unstored(cx) == 0 {
-            self.gone(&way, window, cx);
-        } else if let Some(game) = &self.game {
-            game.read(cx).leaving().ask(
+
+            return;
+        }
+
+        let game = self.game.as_ref().map(|game| game.read(cx));
+
+        match game.filter(|game| game.change_count() > 0) {
+            Some(game) => game.leaving().ask(
                 move |this: &mut Self, window, cx| this.gone(&way, window, cx),
                 window,
                 cx,
-            );
+            ),
+            None => self.gone(&way, window, cx),
         }
     }
 
