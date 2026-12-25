@@ -1,0 +1,4 @@
+# The toolchain every build, lint and test runs on, here and in the workflows.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]

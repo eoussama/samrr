@@ -1,0 +1,2 @@
+# Names that are written as they are, not as code. The two dots keep the ones Clippy already knows.
+doc-valid-idents = ["KeyValues", "SteamID", "AppID", ".."]

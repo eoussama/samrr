@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+description = "The checks of the workspace, run the same way on a desk and in the workflows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

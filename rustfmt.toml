@@ -1,0 +1,2 @@
+# Lines end with LF on every platform, as .gitattributes checks them out.
+newline_style = "Unix"
