@@ -1,15 +1,117 @@
 <p align="center">
-  <img width="100" src="./assets/logo.png">
+  <img width="100" src="./assets/logo.png" alt="Samrr logo">
 </p>
 
 <h1 align="center">Samrr</h1>
-<p align="center">Steam Achievement Management Rust Rewrite</p>
+<p align="center">Steam Achievement Manager Rust Rewrite: manage the achievements and statistics of your Steam games, on Windows and Linux.</p>
 
 <p align="center">
-    <img src="https://img.shields.io/github/v/tag/eoussama/samrr" />
-    <img src="https://img.shields.io/github/license/eoussama/samrr" />
-    <img src="https://img.shields.io/github/languages/code-size/eoussama/samrr" />
+    <img src="https://img.shields.io/github/v/tag/eoussama/samrr" alt="Latest tag" />
+    <img src="https://img.shields.io/github/license/eoussama/samrr" alt="License" />
+    <img src="https://img.shields.io/github/languages/code-size/eoussama/samrr" alt="Code size" />
+    <a href="https://github.com/eoussama/samrr/actions/workflows/ci.yml"><img src="https://github.com/eoussama/samrr/actions/workflows/ci.yml/badge.svg" alt="Check workflow status" /></a>
+    <a href="https://github.com/eoussama/samrr/actions/workflows/release.yml"><img src="https://github.com/eoussama/samrr/actions/workflows/release.yml/badge.svg" alt="Release workflow status" /></a>
 </p>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/dark.png">
+  <img src="./assets/screenshots/light.png" alt="Samrr with a game open: the library on the left, and the achievements of the game on the right, two of them about to change">
+</picture>
+
 ## Description
-Samrr, SAMRR, S.A.M.R.R, Summer, or Steam Achievement Manager Rust Rewrite is a SAM clone written in Rust.
+
+Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager) does, rewritten from the ground up in Rust. It lists the games on your account, shows where you stand with each, and unlocks, locks and edits what you tell it to.
+
+- **Native and light.** It is drawn on the GPU with [GPUI](https://gpui.rs), with no browser inside.
+- **Windows and Linux.** macOS is prepared for, and not tested yet.
+- **Nothing is stored until you say so.** Changes are marked, counted and kept aside, and go to Steam together or not at all.
+- **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
+- **It keeps to your computer.** The library is read from the files Steam keeps there. Only pictures are downloaded, from Steam's own servers.
+
+> [!WARNING]
+> Changing achievements and statistics is at your own risk. Samrr is not made for games that are played against others, where a changed statistic can be taken for cheating. While a game is open in Samrr, Steam shows the account as playing it.
+
+Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation.
+
+## Installation
+
+Get the package for your system from the [latest release](https://github.com/eoussama/samrr/releases/latest). Steam has to be running, with your account signed in.
+
+| System  | Package                  | How                                                                                          |
+| ------- | ------------------------ | -------------------------------------------------------------------------------------------- |
+| Windows | `samrr-*-windows.zip`    | Unpack it anywhere and start `samrr.exe`                                                     |
+| Linux   | `samrr-*-linux.tar.gz`   | Unpack it and start `samrr`, or run `./install.sh` to have it in your menu, with no root      |
+
+It needs a 64-bit system: Windows 10 or later, or a Linux with a Vulkan driver, which any that runs Steam games has.
+
+## Command line
+
+`samrr-cli` does the same from a terminal, and prints JSON for scripts with `--json`.
+
+```bash
+samrr-cli doctor                       # what is found of Steam, and what is not
+samrr-cli games --search portal        # the games on the account
+samrr-cli show 480                     # where you stand with a game
+samrr-cli unlock 480 ACH_WIN_ONE_GAME  # one achievement, several, or --all
+samrr-cli set-stat 480 NumGames 10     # a statistic, within the limits of the game
+samrr-cli reset 480 --yes              # every statistic, and with --achievements those too
+```
+
+When Samrr does not find Steam, `samrr-cli doctor` says where it looked. `SAMRR_STEAM_ROOT` tells it where to look instead.
+
+## Packages
+
+Samrr is a [Cargo](https://doc.rust-lang.org/cargo/) workspace. Each package tests itself and is used only through what it exports, and the apps bring them together.
+
+| Package                                   | Description                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [`samrr-keyvalues`](crates/keyvalues)     | Valve's KeyValues format, read from its binary and its text form                                                             |
+| [`samrr-schema`](crates/schema)           | What a game defines in Steam: its achievements and its statistics                                                            |
+| [`samrr-locate`](crates/locate)           | Where Steam is installed, and where it keeps what Samrr reads                                                                |
+| [`samrr-steam`](crates/steam)             | The Steam client, loaded from where it is installed and called through its own interfaces. Everything unsafe is in here      |
+| [`samrr-library`](crates/library)         | What the account owns: each app with its name, its kind and its artwork                                                      |
+| [`samrr-core`](crates/core)               | The changes made to a game, and which of them the game allows                                                                |
+| [`samrr-agent`](crates/agent)             | The program that talks to Steam as one game, and the conversation the rest of Samrr has with it                              |
+| [`samrr-pictures`](crates/pictures)       | The pictures of Steam, downloaded once and kept                                                                              |
+| [`samrr-fake-steam`](crates/fake-steam)   | A Steam that is not there, with a client library in C++, for the tests                                                       |
+| [`samrr`](apps/desktop)                   | The window                                                                                                                   |
+| [`samrr-cli`](apps/cli)                   | The command line                                                                                                             |
+| [`samrr-demo`](apps/demo)                 | Samrr on made-up games, to try it with no Steam and no account                                                               |
+
+[How Samrr talks to Steam](docs/steam.md) explains the interfaces it calls, the files it reads, and why there is an agent.
+
+## Development
+
+Requires [Rust](https://rustup.rs), which installs the version the project is pinned to, and a C++ compiler for the tests: Visual Studio's on Windows. On Debian and Ubuntu, the window also needs:
+
+```bash
+sudo apt install build-essential pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+```
+
+```bash
+cargo run -p samrr
+```
+
+| Command               | Description                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `cargo run -p samrr`  | Start the window                                                                        |
+| `cargo xtask audit`   | Look for known vulnerabilities, with [`cargo-audit`](https://crates.io/crates/cargo-audit) |
+| `cargo xtask format`  | Check the format. `cargo fmt` applies it                                                |
+| `cargo xtask lint`    | Lint the workspace                                                                      |
+| `cargo xtask test`    | Run every test, those that use the window included. None needs Steam or a screen        |
+| `cargo xtask build`   | Build the release                                                                       |
+| `cargo xtask check`   | Run all of the above but the first, in order                                            |
+| `cargo xtask package` | Put together what a release hands out, with [`cargo-about`](https://crates.io/crates/cargo-about) |
+
+To try the window on made-up games:
+
+```bash
+cargo build -p samrr
+cargo run -p samrr-demo -- target/demo target/debug/samrr
+```
+
+For contributing guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
