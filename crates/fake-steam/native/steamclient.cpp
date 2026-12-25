@@ -361,6 +361,11 @@ class Client final : public IClient {
 public:
     HSteamPipe CreateSteamPipe() override {
         load_state();
+        if (has("noisy")) {
+            // The real client prints to whatever loads it, and does not always end the line.
+            std::printf("Setting breakpad minidump AppID = %u\nCAppInfoCache", running_app());
+            std::fflush(stdout);
+        }
         return has("no-pipe") ? 0 : kPipe;
     }
 
