@@ -64,6 +64,11 @@ impl Files {
         self.error.as_ref()
     }
 
+    /// The same in words.
+    pub(crate) fn error_text(&self) -> Option<String> {
+        Some(format!("Nothing was moved: {}.", self.error()?))
+    }
+
     /// Move everything to another place, on a thread that may wait.
     ///
     /// It goes on when whoever asked for it is gone, as half of a move is worse than either

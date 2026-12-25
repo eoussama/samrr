@@ -614,13 +614,15 @@ fn the_window_closes_once_its_files_are_moved(cx: &mut TestAppContext) {
     samrr.click("Demos");
     let note = samrr.computer.path().join("app/samrr-location.json");
 
-    // The choice cannot be written down, which is there to be read.
+    // A folder is where the choice is to be written down, so nothing moves, and the window says so.
     fs::create_dir(&note).unwrap();
     samrr.click("settings");
     samrr.click_and_press("place-profile", "ctrl-q");
     samrr.wait_until_moved();
     assert!(samrr.is_open());
+    assert_eq!(samrr.notifications(), 2);
     assert!(samrr.exists("app/samrr-data/settings.json"));
+    samrr.let_time_pass();
 
     fs::remove_dir(note).unwrap();
     samrr.click("settings");

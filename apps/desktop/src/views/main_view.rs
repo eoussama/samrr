@@ -80,7 +80,13 @@ impl MainView {
         let subscriptions = vec![
             cx.subscribe_in(&library, window, Self::on_open),
             cx.observe_in(&Files::global(cx), window, |this, files, window, cx| {
-                let went_well = files.read(cx).error().is_none();
+                let wrong = files.read(cx).error_text();
+                let went_well = wrong.is_none();
+
+                // The settings say it themselves while they are open.
+                if let Some(wrong) = wrong.filter(|_| !window.has_active_dialog(cx)) {
+                    window.push_notification(Notification::error(wrong), cx);
+                }
 
                 this.go_on(Hold::Files, went_well, window, cx);
             }),
@@ -205,8 +211,8 @@ impl MainView {
     /// Leave the game that is open, when one is. When it has changes that were not stored, ask
     /// first.
     ///
-    /// What Samrr is in the middle of is waited for. When it goes wrong, that is said here and
-    /// nowhere else.
+    /// What Samrr is in the middle of is waited for. When it goes wrong, that is said in this
+    /// window and nowhere else, so the window stays.
     fn go(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(hold) = self.held_by(&way, cx) {
             if self.waiting.replace((way, hold)).is_none() {

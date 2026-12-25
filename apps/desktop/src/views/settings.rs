@@ -321,7 +321,7 @@ impl SettingsView {
         let wrong: Option<SharedString> = self
             .no_picker
             .clone()
-            .or_else(|| Some(format!("Nothing was moved: {}.", files.error()?).into()))
+            .or_else(|| files.error_text().map(Into::into))
             .or_else(|| {
                 let problem = storage.problem()?;
 
