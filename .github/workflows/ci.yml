@@ -1,8 +1,8 @@
 name: Check
 
 # Every push to main or develop and every pull request runs what `cargo xtask check` runs
-# before a commit: the audit, format, lint, tests and release build, on each platform
-# Samrr is released for.
+# before a commit: the audit, format, lint, tests and release build, on each system Samrr is
+# released for.
 on:
   push:
     branches: [main, develop]
@@ -31,8 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The second Mac is one with a chip from Intel.
-        os: [ubuntu-24.04, windows-2025, macos-26, macos-26-intel]
+        # A Mac with a chip from Intel takes three times as long as any of these, so only a
+        # release waits for one.
+        os: [ubuntu-24.04, windows-2025, macos-26]
 
     steps:
       - name: Checkout Code
