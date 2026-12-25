@@ -3,7 +3,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, ElementId, Pixels, TestSupportExt as _, px};
+use gpui_kit::{App, Div, ElementId, Pixels, TestSupportExt as _, Window, px};
 
 use crate::helpers::{Clickable as _, button};
 
@@ -27,21 +27,24 @@ pub(super) fn head(cx: &App) -> Div {
         .text_color(theme.muted_foreground)
 }
 
-/// The rows of a table that are still to come, more than a window has room for. What is in each
-/// is put there by `fill`.
+/// The rows of a table that are still to come, as many as fill the window. What is in each is put
+/// there by `fill`.
 pub(super) fn bones(
     id: &'static str,
+    window: &Window,
     cx: &App,
     fill: impl Fn(Div, usize) -> Div,
 ) -> impl IntoElement {
     let line = cx.theme().border;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rows = (window.viewport_size().height / ROW).ceil() as usize;
 
     v_flex()
         .id(id)
         .test_support()
         .size_full()
         .overflow_hidden()
-        .children((0..40).map(|row| {
+        .children((0..rows).map(|row| {
             let empty = h_flex()
                 .flex_none()
                 .w_full()

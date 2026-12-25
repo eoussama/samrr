@@ -498,8 +498,8 @@ impl Render for GameView {
 
         let wide = is_wide(window);
         let page = match self.page {
-            Page::Achievements => self.render_achievements(wide, cx).into_any_element(),
-            Page::Stats => self.render_stats(cx).into_any_element(),
+            Page::Achievements => self.render_achievements(window, cx).into_any_element(),
+            Page::Stats => self.render_stats(window, cx).into_any_element(),
         };
 
         div().id("game").size_full().child(

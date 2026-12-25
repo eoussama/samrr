@@ -79,8 +79,8 @@ pub(crate) fn app_picture(app: &samrr_library::App, width: Pixels, cx: &mut App)
     )
 }
 
-/// A picture that fills a frame of a size. While it comes the frame pulses, and when there is
-/// none an icon stands in for it.
+/// A picture that fills a frame of a size. While it is downloaded the frame pulses, and when there
+/// is none an icon stands in for it.
 pub(crate) fn picture_frame(
     picture: Picture,
     width: Pixels,
@@ -100,7 +100,6 @@ pub(crate) fn picture_frame(
             )
             .into_any_element()
     };
-    let pulse = move || bone(width, height).into_any_element();
     let frame = div()
         .flex_none()
         .w(width)
@@ -110,12 +109,9 @@ pub(crate) fn picture_frame(
         .bg(cx.theme().muted);
 
     match picture {
-        Picture::Ready(file) => frame.child(
-            picture_of(PictureSource::File(file), width, height)
-                .with_loading(pulse)
-                .with_fallback(stand_in),
-        ),
-        Picture::Coming => frame.child(pulse()),
+        Picture::Ready(file) => frame
+            .child(picture_of(PictureSource::File(file), width, height).with_fallback(stand_in)),
+        Picture::Coming => frame.child(bone(width, height)),
         Picture::Missing => frame.child(stand_in()),
     }
 }

@@ -39,7 +39,7 @@ pub(super) struct StatField {
 
 impl GameView {
     /// The statistics as a table, each with the field it is written in.
-    pub(super) fn render_stats(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_stats(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let stats = self
             .editor
             .as_ref()
@@ -79,7 +79,7 @@ impl GameView {
                     .min_h_0()
                     .relative()
                     .child(if self.is_loading() {
-                        render_bones(cx).into_any_element()
+                        render_bones(window, cx).into_any_element()
                     } else {
                         uniform_list("stats", stats, cx.processor(Self::render_stat_rows))
                             .size_full()
@@ -238,8 +238,8 @@ impl GameView {
 }
 
 /// The statistics that are still to come.
-fn render_bones(cx: &gpui_kit::App) -> impl IntoElement {
-    bones("stats-loading", cx, |empty, row| {
+fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
+    bones("stats-loading", window, cx, |empty, row| {
         empty
             .gap_4()
             .child(

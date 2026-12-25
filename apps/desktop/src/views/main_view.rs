@@ -22,10 +22,8 @@ use super::settings::open_settings;
 use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
-use crate::helpers::{
-    Clickable as _, app_picture, bone, button, difference_mark, error_title, logo, notice,
-};
-use crate::services::{Files, apply_appearance};
+use crate::helpers::{app_picture, bone, button, difference_mark, error_title, logo, notice};
+use crate::services::{DecodedPictures, Files, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
@@ -52,6 +50,9 @@ impl MainView {
         let subscriptions = vec![
             cx.subscribe_in(&library, window, Self::on_open),
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
+            cx.observe_window_bounds(window, |_, _, cx| {
+                DecodedPictures::global(cx).update(cx, DecodedPictures::wait_for_rest);
+            }),
         ];
 
         let this = cx.weak_entity();
@@ -126,11 +127,6 @@ impl MainView {
             return;
         }
 
-        if self.unstored(cx) == 0 {
-            self.open(app, window, cx);
-            return;
-        }
-
         self.ask_to_discard(window, cx, move |this, window, cx| {
             this.open(app.clone(), window, cx);
         });
@@ -149,13 +145,7 @@ impl MainView {
     /// Go back to the library, and end the agent of the game that is open. When it has changes
     /// that were not stored, ask first.
     fn ask_to_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.game.is_none() {
-            return;
-        }
-
-        if self.unstored(cx) == 0 {
-            self.leave(window, cx);
-        } else {
+        if self.game.is_some() {
             self.ask_to_discard(window, cx, Self::leave);
         }
     }
@@ -189,14 +179,17 @@ impl MainView {
         }
     }
 
-    /// Ask whether the game that is open can be left with its changes, and go on when it can.
+    /// Go on with what leaves the game that is open. When it has changes that were not stored, ask
+    /// first.
     fn ask_to_discard(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
         go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
     ) {
-        if let Some(game) = &self.game {
+        if self.unstored(cx) == 0 {
+            go_on(self, window, cx);
+        } else if let Some(game) = &self.game {
             game.read(cx).leaving().ask(go_on, window, cx);
         }
     }
@@ -344,7 +337,7 @@ impl MainView {
     }
 
     /// What the window shows when there is no library to show.
-    fn render_failure(&self, error: &AgentError, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_failure(error: &AgentError, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let explanation = match error.kind {
             AgentErrorKind::NotRunning => {
                 "Samrr talks to Steam through the Steam client. Start it, sign in, and try again."
@@ -371,8 +364,6 @@ impl MainView {
                         button("try-again")
                             .primary()
                             .label("Try again")
-                            .loading(self.library.read(cx).is_loading())
-                            .clickable(!self.library.read(cx).is_loading())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.library
                                     .update(cx, |library, cx| library.load(window, cx));
@@ -390,7 +381,7 @@ impl Render for MainView {
         // A game that is open stays, with what was changed in it, whatever happens to the list.
         let content = match (&self.game, failure) {
             (Some(game), _) => game.clone().into_any_element(),
-            (None, Some(error)) => self.render_failure(&error, cx).into_any_element(),
+            (None, Some(error)) => Self::render_failure(&error, cx).into_any_element(),
             (None, None) => self.library.clone().into_any_element(),
         };
 

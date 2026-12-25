@@ -91,8 +91,6 @@ pub struct LibraryView {
     /// The place among those shown that the arrow keys went to, when they were used.
     went_to: Option<usize>,
 
-    /// How many games are beside each other on the page.
-    page_columns: usize,
     pub(super) grid_scroll: UniformListScrollHandle,
 
     /// Why some apps may be missing, when they may be.
@@ -141,7 +139,6 @@ impl LibraryView {
             found: Found::default(),
             open: None,
             went_to: None,
-            page_columns: 1,
             grid_scroll: UniformListScrollHandle::new(),
             warning: None,
             search,
@@ -320,7 +317,7 @@ impl LibraryView {
             return;
         };
 
-        let columns = self.columns();
+        let columns = self.columns(window);
         let place = self
             .marked()
             .map_or(0, |place| way.from(place, last, columns));
@@ -335,9 +332,9 @@ impl LibraryView {
     }
 
     /// How many apps are beside each other.
-    fn columns(&self) -> usize {
+    fn columns(&self, window: &Window) -> usize {
         match self.layout() {
-            Layout::Page => self.page_columns,
+            Layout::Page => Grid::new(window.viewport_size().width).columns,
             Layout::Menu => 1,
         }
     }
@@ -589,7 +586,7 @@ impl LibraryView {
     }
 
     /// The games, or what stands in for them.
-    fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_content(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let is_empty = self.found.places.is_empty();
         let is_coming = self.is_loading() && is_empty;
 
@@ -602,7 +599,6 @@ impl LibraryView {
         }
 
         let grid = Grid::new(window.viewport_size().width);
-        self.page_columns = grid.columns;
 
         if !is_empty {
             self.render_grid(grid, cx).into_any_element()

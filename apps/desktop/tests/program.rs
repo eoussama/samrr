@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam};
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam, children_of};
 use tempfile::tempdir;
 
 /// The program in a folder of its own, as it keeps what it saves beside itself.
@@ -61,7 +61,7 @@ fn finds_its_place_and_its_library_when_it_is_started() {
     );
 
     let started = Instant::now();
-    while !folder.path().join("samrr-data").is_dir() || agents_of(&running.0) == 0 {
+    while !folder.path().join("samrr-data").is_dir() || children_of(running.0.id()) == 0 {
         assert!(
             started.elapsed() < Duration::from_secs(20),
             "it did not start"
@@ -72,21 +72,4 @@ fn finds_its_place_and_its_library_when_it_is_started() {
         );
         thread::sleep(Duration::from_millis(10));
     }
-}
-
-/// How many programs a program has started that still run.
-fn agents_of(program: &Child) -> usize {
-    let parent = program.id().to_string();
-
-    // After its name in brackets, a program has its state and then the number of its parent.
-    fs::read_dir("/proc")
-        .unwrap()
-        .filter_map(|entry| fs::read_to_string(entry.ok()?.path().join("stat")).ok())
-        .filter(|stat| {
-            stat.rsplit(')')
-                .next()
-                .and_then(|rest| rest.split_whitespace().nth(1))
-                == Some(parent.as_str())
-        })
-        .count()
 }

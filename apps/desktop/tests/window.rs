@@ -21,6 +21,16 @@ const BACK: &str = if cfg!(target_os = "macos") {
     "alt-left"
 };
 
+/// Every button of the bar at the top of the window, from left to right.
+const BAR: [&str; 6] = [
+    "back",
+    "switch-game",
+    "reload-game",
+    "show-in-steam",
+    "reset",
+    "settings",
+];
+
 #[gpui_kit::test]
 fn shows_the_games_and_searches_them(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
@@ -78,13 +88,9 @@ fn the_achievements_are_searched_and_chosen_by_status(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opens_an_app_by_its_number_when_the_list_does_not_have_it(cx: &mut TestAppContext) {
     let steam = FakeSteam::new(&apps());
-    let state = steam.install().root().join("state.txt");
-    let known = std::fs::read_to_string(&state).unwrap();
-    std::fs::write(
-        &state,
-        format!("{known}app\t{UNLISTED}\ndata\t{UNLISTED}\tname\tOld one\n"),
-    )
-    .unwrap();
+    tell_client(steam.install().root(), |said| {
+        format!("{said}app\t{UNLISTED}\ndata\t{UNLISTED}\tname\tOld one\n")
+    });
 
     let mut samrr = Samrr::open_on(cx, steam, computer());
 
@@ -572,9 +578,7 @@ fn a_game_goes_on_with_a_steam_that_was_started_again(cx: &mut TestAppContext) {
     samrr.unlock(&[0]);
 
     // The one the agent talks to is gone, and it is told so.
-    let state = root.join("state.txt");
-    let said = fs::read_to_string(&state).unwrap();
-    fs::write(state, format!("start\tanother\n{said}")).unwrap();
+    tell_client(&root, |said| format!("start\tanother\n{said}"));
     samrr.press("ctrl-s");
     samrr.wait_for_game(KEEP);
     assert_eq!(
@@ -754,14 +758,7 @@ fn the_title_bar_does_not_take_the_clicks_of_what_is_in_it(cx: &mut TestAppConte
 
     assert!(samrr.is_reached_through("title-bar"));
 
-    for button in [
-        "back",
-        "switch-game",
-        "reload-game",
-        "show-in-steam",
-        "reset",
-        "settings",
-    ] {
+    for button in BAR {
         assert!(!samrr.is_reached_through(button), "{button}");
     }
 }
@@ -787,14 +784,7 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
     samrr.resize(width, 540.);
 
     let mut taken = 0.;
-    for button in [
-        "back",
-        "switch-game",
-        "reload-game",
-        "show-in-steam",
-        "reset",
-        "settings",
-    ] {
+    for button in BAR {
         let (left, right) = samrr.sides(button);
 
         assert!(left >= taken, "{button} starts at {left}, before {taken}");
@@ -879,24 +869,26 @@ fn seldom() -> FakeApp {
         })
 }
 
-/// Tell the client of a Steam to misbehave from here on, for whoever asks it next.
-fn misbehave(root: &Path, option: &str) {
+/// Change what the client of a Steam is told, for whoever asks it next.
+fn tell_client(root: &Path, change: impl FnOnce(&str) -> String) {
     let state = root.join("state.txt");
     let said = fs::read_to_string(&state).unwrap();
 
-    fs::write(state, format!("option\t{option}\n{said}")).unwrap();
+    fs::write(state, change(&said)).unwrap();
+}
+
+/// Tell the client of a Steam to misbehave from here on.
+fn misbehave(root: &Path, option: &str) {
+    tell_client(root, |said| format!("option\t{option}\n{said}"));
 }
 
 /// Tell the client of a Steam to behave again.
 fn behave(root: &Path) {
-    let state = root.join("state.txt");
-    let said = fs::read_to_string(&state).unwrap();
-    let kept: Vec<_> = said
-        .lines()
-        .filter(|line| !line.starts_with("option\t"))
-        .collect();
-
-    fs::write(state, kept.join("\n") + "\n").unwrap();
+    tell_client(root, |said| {
+        said.split_inclusive('\n')
+            .filter(|line| !line.starts_with("option\t"))
+            .collect()
+    });
 }
 
 #[gpui_kit::test]

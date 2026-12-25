@@ -179,15 +179,17 @@ impl GameView {
     /// The achievements as a table, and what is done with those that are selected.
     pub(super) fn render_achievements(
         &self,
-        wide: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let wide = is_wide(window);
+
         v_flex()
             .size_full()
             .child(self.render_achievements_bar(wide, cx))
             .child(self.render_columns(wide, cx))
             .child(div().flex_1().min_h_0().child(if self.is_loading() {
-                render_bones(wide, cx).into_any_element()
+                render_bones(window, cx).into_any_element()
             } else {
                 List::new(&self.achievements).p_0().into_any_element()
             }))
@@ -499,8 +501,10 @@ fn menu_row(name: &'static str) -> PopupMenuItem {
 }
 
 /// The achievements that are still to come.
-fn render_bones(wide: bool, cx: &gpui_kit::App) -> impl IntoElement {
-    bones("game-loading", cx, move |empty, row| {
+fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
+    let wide = is_wide(window);
+
+    bones("game-loading", window, cx, move |empty, row| {
         empty
             .gap_3()
             .child(bone(px(16.), px(16.)))

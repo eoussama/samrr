@@ -1,6 +1,7 @@
 //! Starting Samrr.
 
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,7 +51,7 @@ impl Default for Setup {
 
 /// Open the window, and return once it is closed, with whether it was ever open.
 pub fn run() -> ExitCode {
-    if !has_screen() && env::var_os(NO_SCREEN_ENV).is_none() {
+    if !has_screen(|name| env::var_os(name)) && env::var_os(NO_SCREEN_ENV).is_none() {
         eprintln!("there is no screen to open the window on");
 
         return ExitCode::FAILURE;
@@ -74,10 +75,10 @@ pub fn run() -> ExitCode {
     ExitCode::from(u8::from(failed.load(Ordering::Relaxed)))
 }
 
-/// Whether there is anything to show a window on. Where there is not, one could be opened all
-/// the same, for nobody to see.
-fn has_screen() -> bool {
-    let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+/// Whether there is anything to show a window on, as `variable` says what the environment holds.
+/// Where there is not, one could be opened all the same, for nobody to see.
+fn has_screen(variable: impl Fn(&str) -> Option<OsString>) -> bool {
+    let is_set = |name| variable(name).is_some_and(|value| !value.is_empty());
 
     !cfg!(target_os = "linux") || is_set("DISPLAY") || is_set("WAYLAND_DISPLAY")
 }
@@ -111,10 +112,8 @@ pub fn setup(setup: Setup, cx: &mut App) {
     .detach();
 }
 
-/// Open the window.
-pub fn open_main_window(
-    cx: &mut App,
-) -> Task<gpui_kit::Result<(AnyWindowHandle, Entity<MainView>)>> {
+/// How the window is opened: in the middle of the screen, with a bar of its own.
+fn window_options(cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(1180.), px(760.)), cx);
     let icon = image::load_from_memory(include_bytes!("../../../assets/icons/256x256.png"));
 
@@ -135,7 +134,14 @@ pub fn open_main_window(
         ..bar
     });
 
-    gpui_kit::open_window(options, cx, |window, cx| {
+    options
+}
+
+/// Open the window.
+pub fn open_main_window(
+    cx: &mut App,
+) -> Task<gpui_kit::Result<(AnyWindowHandle, Entity<MainView>)>> {
+    gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         window.set_window_title("Samrr");
         apply_appearance(window, cx);
 
@@ -148,6 +154,38 @@ mod tests {
     use gpui_kit::TestAppContext;
 
     use super::*;
+
+    #[test]
+    fn there_is_a_screen_where_the_system_names_one() {
+        let has = |set: &[(&str, &str)]| {
+            has_screen(|name| {
+                let (_, value) = set.iter().find(|(set, _)| *set == name)?;
+
+                Some(OsString::from(value))
+            })
+        };
+
+        assert!(has(&[("DISPLAY", ":0")]));
+        assert!(has(&[("WAYLAND_DISPLAY", "wayland-0")]));
+
+        // The others always have one.
+        let without = !cfg!(target_os = "linux");
+        assert_eq!(has(&[]), without);
+        assert_eq!(has(&[("DISPLAY", "")]), without);
+    }
+
+    #[gpui_kit::test]
+    fn the_window_opens_large_enough_and_with_its_icon(cx: &mut TestAppContext) {
+        let options = cx.update(|cx| window_options(cx));
+
+        let Some(WindowBounds::Windowed(bounds)) = options.window_bounds else {
+            panic!("a window, not {:?}", options.window_bounds);
+        };
+        assert_eq!(bounds.size, size(px(1180.), px(760.)));
+        assert_eq!(options.window_min_size, Some(size(px(900.), px(540.))));
+        assert_eq!(options.app_id.as_deref(), Some(APP_ID));
+        assert_eq!(options.icon.unwrap().dimensions(), (256, 256));
+    }
 
     #[gpui_kit::test]
     fn a_window_that_does_not_open_is_a_failure(cx: &mut TestAppContext) {

@@ -51,7 +51,15 @@ fn mark_of(system: System) -> &'static [u8] {
 mod tests {
     use samrr_library::{App, AppKind, Artwork, Difference, System};
 
-    use super::difference_text;
+    use super::{difference_text, mark_of};
+
+    #[test]
+    fn every_system_has_a_mark_of_its_own() {
+        let marks = [System::Windows, System::Mac, System::Linux].map(mark_of);
+
+        assert!(marks.iter().all(|mark| mark.starts_with(b"<svg")));
+        assert!(marks[0] != marks[1] && marks[1] != marks[2] && marks[0] != marks[2]);
+    }
 
     #[test]
     fn says_what_a_mark_means() {
