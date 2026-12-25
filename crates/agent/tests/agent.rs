@@ -350,9 +350,20 @@ fn an_agent_that_nobody_listens_to_says_that_it_failed() {
     let (mut child, mut input, output) = by_hand(&FakeSteam::new(&apps()));
 
     drop(output);
-    input.write_all(b"@samrr \"list_apps\"\n").unwrap();
 
-    assert!(!child.wait().unwrap().success());
+    // Another test that starts a program holds on to what is closed here for a moment, so the
+    // first answer may still arrive somewhere.
+    let ended = loop {
+        if let Some(ended) = child.try_wait().unwrap() {
+            break ended;
+        }
+
+        // Once the agent is gone, there is nobody to ask.
+        let _ = input.write_all(b"@samrr \"list_apps\"\n");
+        thread::sleep(Duration::from_millis(10));
+    };
+
+    assert!(!ended.success());
 }
 
 /// A program that answers what `said` says, line by line, whatever it is asked.
