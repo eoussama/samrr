@@ -10,10 +10,7 @@ use crate::error::StorageError;
 pub(crate) fn prepare(folder: &Path) -> Result<(), StorageError> {
     fs::create_dir_all(folder)
         .and_then(|()| probe(folder))
-        .map_err(|error| StorageError::NotWritable {
-            folder: folder.to_owned(),
-            reason: error.to_string(),
-        })
+        .map_err(|error| StorageError::not_writable(folder, &error))
 }
 
 /// Whether something can be written in a folder that is there. Only writing something tells for

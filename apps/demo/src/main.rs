@@ -14,7 +14,7 @@ use std::{env, fs, io};
 use samrr_fake_steam::{FakeApp, FakeSteam};
 use samrr_library::achievement_icon_url;
 use samrr_pictures::PictureStore;
-use samrr_storage::DATA_FOLDER;
+use samrr_storage::{Homes, Storage};
 
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
@@ -63,7 +63,11 @@ fn prepare(folder: &Path, program: &Path) -> io::Result<(PathBuf, FakeSteam)> {
         .filter(|option| !option.is_empty())
         .collect();
     let steam = FakeSteam::install_in(&folder.join("steam"), &everything, &options)?;
-    let pictures = PictureStore::new(home.join(DATA_FOLDER).join("pictures"));
+    let storage = Storage::open(Homes {
+        program: Some(home),
+        ..Homes::default()
+    });
+    let pictures = PictureStore::new(storage.pictures());
 
     for game in &games {
         draw(game, &steam, &pictures)?;

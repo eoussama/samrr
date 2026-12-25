@@ -1,6 +1,7 @@
 //! Why a place cannot be used.
 
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
@@ -34,4 +35,14 @@ pub enum StorageError {
         /// What the system says about it.
         reason: String,
     },
+}
+
+impl StorageError {
+    /// The error for a folder the system lets nothing be written in.
+    pub(crate) fn not_writable(folder: &Path, error: &io::Error) -> Self {
+        Self::NotWritable {
+            folder: folder.to_owned(),
+            reason: error.to_string(),
+        }
+    }
 }

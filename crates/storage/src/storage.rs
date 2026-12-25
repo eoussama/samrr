@@ -35,6 +35,16 @@ struct Folders {
     cache: PathBuf,
 }
 
+impl Folders {
+    /// Everything in one folder.
+    fn both_in(folder: PathBuf) -> Self {
+        Self {
+            settings: folder.clone(),
+            cache: folder,
+        }
+    }
+}
+
 impl Storage {
     /// Find the place the player chose, and make it ready.
     ///
@@ -49,12 +59,7 @@ impl Storage {
             Err(problem) => {
                 let folders = usable(&homes, &Place::Profile).unwrap_or_else(|_| {
                     // Even without a profile there is a folder for what does not have to last.
-                    let folder = env::temp_dir().join("samrr");
-
-                    Folders {
-                        settings: folder.clone(),
-                        cache: folder,
-                    }
+                    Folders::both_in(env::temp_dir().join("samrr"))
                 });
 
                 (folders, Some(problem))
@@ -120,12 +125,8 @@ impl Storage {
 
         // Everything the next start needs is there before anything here is given up.
         if moves && self.settings().exists() {
-            fs::copy(self.settings(), next.settings()).map_err(|error| {
-                StorageError::NotWritable {
-                    folder: next.folders.settings.clone(),
-                    reason: error.to_string(),
-                }
-            })?;
+            fs::copy(self.settings(), next.settings())
+                .map_err(|error| StorageError::not_writable(next.folder(), &error))?;
         }
 
         write_note(&self.homes, &next.place).map_err(|error| StorageError::NotNoted {
@@ -152,16 +153,9 @@ impl Storage {
 fn usable(homes: &Homes, place: &Place) -> Result<Folders, StorageError> {
     let folders = match place {
         Place::Program => {
-            let folder = homes
-                .program
-                .as_ref()
-                .ok_or(StorageError::Unknown)?
-                .join(DATA_FOLDER);
+            let program = homes.program.as_ref().ok_or(StorageError::Unknown)?;
 
-            Folders {
-                settings: folder.clone(),
-                cache: folder,
-            }
+            Folders::both_in(program.join(DATA_FOLDER))
         }
         Place::Profile => Folders {
             settings: homes.config.clone().ok_or(StorageError::Unknown)?,
@@ -175,12 +169,7 @@ fn usable(homes: &Homes, place: &Place) -> Result<Folders, StorageError> {
                 });
             }
 
-            let folder = data_folder_in(folder);
-
-            Folders {
-                settings: folder.clone(),
-                cache: folder,
-            }
+            Folders::both_in(data_folder_in(folder))
         }
     };
 
