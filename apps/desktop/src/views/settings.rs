@@ -488,18 +488,24 @@ fn render_about(cx: &App) -> impl IntoElement {
                                 ),
                         ),
                 )
-                .child(button(
-                    "tip",
-                    "Leave a tip",
-                    IconName::Coffee,
-                    "https://to.ouss.es/tip",
-                ))
-                .child(button(
-                    "sponsor",
-                    "Sponsor on GitHub",
-                    IconName::Heart,
-                    "https://github.com/sponsors/eoussama",
-                )),
+                .child(
+                    v_flex()
+                        .flex_none()
+                        .items_end()
+                        .gap_2()
+                        .child(button(
+                            "tip",
+                            "Leave a tip",
+                            IconName::Coffee,
+                            "https://to.ouss.es/tip",
+                        ))
+                        .child(button(
+                            "sponsor",
+                            "Sponsor on GitHub",
+                            IconName::Heart,
+                            "https://github.com/sponsors/eoussama",
+                        )),
+                ),
         ),
     )
 }
