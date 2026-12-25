@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{KEEP, Samrr, TIDE, UNLISTED, apps};
+use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer};
 use gpui_kit::TestAppContext;
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
@@ -72,7 +72,7 @@ fn opens_an_app_by_its_number_when_the_list_does_not_have_it(cx: &mut TestAppCon
     )
     .unwrap();
 
-    let mut samrr = Samrr::open_on(cx, steam, tempfile::tempdir().unwrap());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
 
     samrr.press("ctrl-l");
     samrr.write("40");
@@ -270,7 +270,7 @@ fn a_reset_asks_first(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn what_steam_refuses_is_said_and_kept(cx: &mut TestAppContext) {
     let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
-    let mut samrr = Samrr::open_on(cx, steam, tempfile::tempdir().unwrap());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
 
     samrr.click(("achievement", 0_usize));
@@ -288,7 +288,7 @@ fn what_steam_refuses_is_said_and_kept(cx: &mut TestAppContext) {
 fn waits_for_steam_to_be_started(cx: &mut TestAppContext) {
     let steam = FakeSteam::with_options(&apps(), &["no-user"]);
     let root = steam.install().root().to_path_buf();
-    let mut samrr = Samrr::open_on(cx, steam, tempfile::tempdir().unwrap());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
 
     assert!(samrr.is_there("try-again"));
 
@@ -311,20 +311,18 @@ fn remembers_which_kinds_are_shown(cx: &mut TestAppContext) {
         ["Lantern Keep", "Lantern Keep Demo", "Tidebreaker"]
     );
 
-    let kept = std::fs::read_to_string(samrr.settings.path().join("settings.json")).unwrap();
+    let kept = samrr.read("app/samrr-data/settings.json");
     assert!(kept.contains("demo"), "{kept}");
 }
 
 #[gpui_kit::test]
 fn starts_with_the_settings_there_are(cx: &mut TestAppContext) {
-    let settings = tempfile::tempdir().unwrap();
-    std::fs::write(
-        settings.path().join("settings.json"),
-        r#"{ "kinds": ["demo"] }"#,
-    )
-    .unwrap();
+    let computer = computer();
+    let folder = computer.path().join("app/samrr-data");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("settings.json"), r#"{ "kinds": ["demo"] }"#).unwrap();
 
-    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), settings);
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
 
     assert_eq!(samrr.shown(), ["Lantern Keep Demo"]);
 }
@@ -334,11 +332,96 @@ fn draws_only_the_rows_in_sight_of_a_library_of_thousands(cx: &mut TestAppContex
     let many: Vec<_> = (1..=2_000)
         .map(|id| FakeApp::game(id, &format!("Game {id:04}")))
         .collect();
-    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&many), tempfile::tempdir().unwrap());
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&many), computer());
 
     assert_eq!(samrr.shown().len(), 2_000);
     assert!(samrr.is_there(("app", 1_u32)));
     assert!(!samrr.is_there(("app", 1_900_u32)));
+}
+
+#[gpui_kit::test]
+fn keeps_everything_beside_itself_until_told_otherwise(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("kinds");
+    samrr.click_label("Demos");
+
+    assert!(samrr.exists("app/samrr-data/settings.json"));
+    assert!(!samrr.exists("home"));
+
+    samrr.click("settings");
+    samrr.click("place-profile");
+    samrr.wait_until_moved();
+
+    assert!(samrr.read("home/config/settings.json").contains("demo"));
+    assert!(!samrr.exists("app/samrr-data"));
+
+    samrr.click("place-program");
+    samrr.wait_until_moved();
+
+    assert!(samrr.read("app/samrr-data/settings.json").contains("demo"));
+    assert!(!samrr.exists("app/samrr-location.json"));
+    assert!(!samrr.exists("home/config"));
+}
+
+#[gpui_kit::test]
+fn keeps_everything_in_a_folder_that_is_chosen(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    let chosen = samrr.computer.path().join("stuff");
+    std::fs::create_dir(&chosen).unwrap();
+
+    samrr.press("ctrl-,");
+    samrr.click("place-folder");
+    samrr.answer_folder(None);
+    assert!(samrr.exists("app/samrr-data"));
+
+    samrr.click("place-folder");
+    samrr.answer_folder(Some(chosen));
+    samrr.wait_until_moved();
+
+    assert!(!samrr.exists("app/samrr-data"));
+    assert!(samrr.exists("stuff/samrr-data/settings.json"));
+
+    // What is changed from here on goes there too.
+    samrr.click_label("Dark");
+    assert!(
+        samrr
+            .read("stuff/samrr-data/settings.json")
+            .contains("dark")
+    );
+}
+
+#[gpui_kit::test]
+fn a_folder_that_cannot_be_used_leaves_everything_where_it_is(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    let gone = samrr.computer.path().join("gone");
+
+    samrr.click("settings");
+    samrr.click("place-folder");
+    samrr.answer_folder(Some(gone));
+    samrr.wait_until_moved();
+
+    assert!(samrr.is_there("files-problem"));
+    samrr.click_label("Dark");
+    assert!(samrr.read("app/samrr-data/settings.json").contains("dark"));
+}
+
+#[gpui_kit::test]
+fn does_without_a_folder_whose_disk_is_not_there(cx: &mut TestAppContext) {
+    let computer = computer();
+    std::fs::write(
+        computer.path().join("app/samrr-location.json"),
+        r#"{ "folder": "/no/disk" }"#,
+    )
+    .unwrap();
+
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
+
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+    // What says so slides in over the title bar, and settles below it.
+    samrr.let_time_pass();
+    samrr.click("settings");
+    assert!(samrr.is_there("files-problem"));
+    assert!(samrr.read("app/samrr-location.json").contains("/no/disk"));
 }
 
 /// How many changes of a game are not stored.

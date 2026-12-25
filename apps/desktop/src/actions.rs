@@ -13,6 +13,8 @@ actions!(
         SearchLibrary,
         /// Go to the field that searches the achievements.
         SearchAchievements,
+        /// Open the settings.
+        OpenSettings,
         /// Close Samrr.
         Quit,
     ]
@@ -37,6 +39,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("f5", ReloadGame, None),
         KeyBinding::new(with_command!("l"), SearchLibrary, None),
         KeyBinding::new(with_command!("f"), SearchAchievements, None),
+        KeyBinding::new(with_command!(","), OpenSettings, None),
         KeyBinding::new(with_command!("q"), Quit, None),
     ]);
 }

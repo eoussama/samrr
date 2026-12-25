@@ -45,6 +45,8 @@ impl Default for Settings {
 /// The settings, and the file they are kept in.
 struct SettingsFile {
     settings: Settings,
+
+    /// Where it is, or `None` while it is being moved.
     path: Option<PathBuf>,
 }
 
@@ -52,14 +54,28 @@ impl Global for SettingsFile {}
 
 impl Settings {
     /// Remember what the file at `path` says, or start anew when it says nothing.
-    pub(crate) fn load(path: Option<PathBuf>, cx: &mut App) {
-        let settings = path
-            .as_ref()
-            .and_then(|path| fs::read(path).ok())
+    pub(crate) fn load(path: PathBuf, cx: &mut App) {
+        let settings = fs::read(&path)
+            .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
 
-        cx.set_global(SettingsFile { settings, path });
+        cx.set_global(SettingsFile {
+            settings,
+            path: Some(path),
+        });
+    }
+
+    /// Write nothing until there is a file to write to again.
+    pub(crate) fn hold(cx: &mut App) {
+        cx.global_mut::<SettingsFile>().path = None;
+    }
+
+    /// Keep the settings in the file at `path` from here on, with what changed meanwhile.
+    pub(crate) fn keep_in(path: PathBuf, cx: &mut App) {
+        cx.global_mut::<SettingsFile>().path = Some(path);
+
+        Self::update(cx, |_| ());
     }
 
     /// The settings as they are.

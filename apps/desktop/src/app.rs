@@ -1,7 +1,5 @@
 //! Starting Samrr.
 
-use std::env;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::component::TitleBar;
@@ -11,42 +9,43 @@ use gpui_kit::{
     size,
 };
 
+use samrr_storage::Homes;
+
 use crate::actions::bind_keys;
-use crate::services::{Connector, Icons, Pictures, Settings, apply_appearance, load_theme};
+use crate::services::{Connector, Files, Icons, apply_appearance, load_theme};
 use crate::views::MainView;
 
 /// The name the system knows the window by, which ties it to its icon and its launcher.
 const APP_ID: &str = "es.ouss.samrr";
 
 /// What Samrr is started with.
-#[derive(Default)]
 pub struct Setup {
     /// How agents are started.
     pub connector: Connector,
 
-    /// The file the settings are kept in, or `None` to forget them.
-    pub settings: Option<PathBuf>,
+    /// The folders the places Samrr can keep its files in are found from.
+    pub homes: Homes,
 
-    /// The folder pictures are downloaded into, or `None` to show only those Steam keeps on
-    /// this computer.
-    pub pictures: Option<PathBuf>,
+    /// Whether pictures are downloaded, rather than only those shown that Steam keeps on this
+    /// computer.
+    pub downloads: bool,
+}
+
+impl Default for Setup {
+    /// What it is started with by a player.
+    fn default() -> Self {
+        Self {
+            connector: Connector::default(),
+            homes: Homes::of_this_program(),
+            downloads: true,
+        }
+    }
 }
 
 /// Open the window, and return once it is closed.
 pub fn run() {
     gpui_kit::application().with_assets(Icons).run(|cx| {
-        setup(
-            Setup {
-                settings: dirs::config_dir().map(|folder| folder.join("samrr/settings.json")),
-                pictures: Some(
-                    dirs::cache_dir()
-                        .unwrap_or_else(env::temp_dir)
-                        .join("samrr/pictures"),
-                ),
-                ..Setup::default()
-            },
-            cx,
-        );
+        setup(Setup::default(), cx);
 
         open_main_window(cx).detach_and_log_err(cx);
         cx.activate(true);
@@ -59,8 +58,7 @@ pub fn setup(setup: Setup, cx: &mut App) {
     load_theme(cx);
     bind_keys(cx);
 
-    Settings::load(setup.settings, cx);
-    Pictures::init(setup.pictures, cx);
+    Files::init(setup.homes, setup.downloads, cx);
     cx.set_global(setup.connector);
 
     // Samrr is its window. On a Mac an app would otherwise stay open without one.

@@ -14,11 +14,20 @@ const WORKERS: usize = 6;
 /// The pictures of Steam. A view that shows them observes this, and is drawn again as they
 /// come.
 pub(crate) struct Pictures {
-    /// Where they are kept and how they get there, or `None` to download nothing.
-    source: Option<(PictureStore, PictureQueue)>,
+    /// Whether pictures are downloaded at all.
+    downloads: bool,
+
+    /// Where they are kept and how they get there, or `None` while none is downloaded.
+    source: Option<Source>,
 
     /// Where each picture that was asked for is, or `None` while it is not there.
     known: HashMap<String, Option<Arc<Path>>>,
+}
+
+/// Where pictures are kept, and how they get there.
+struct Source {
+    store: PictureStore,
+    queue: PictureQueue,
 
     /// Takes in the pictures that were downloaded.
     _arrivals: Task<()>,
@@ -30,9 +39,17 @@ struct GlobalPictures(Entity<Pictures>);
 impl Global for GlobalPictures {}
 
 impl Pictures {
-    /// Keep the pictures in `folder`, or download none without one.
-    pub(crate) fn init(folder: Option<PathBuf>, cx: &mut App) {
-        let pictures = cx.new(|cx| Self::new(folder, cx));
+    /// Keep the pictures in `folder`, or show only those Steam keeps when `downloads` says so.
+    pub(crate) fn init(folder: PathBuf, downloads: bool, cx: &mut App) {
+        let pictures = cx.new(|cx| {
+            let mut this = Self {
+                downloads,
+                source: None,
+                known: HashMap::new(),
+            };
+            this.open(folder, cx);
+            this
+        });
 
         cx.set_global(GlobalPictures(pictures));
     }
@@ -42,46 +59,17 @@ impl Pictures {
         cx.global::<GlobalPictures>().0.clone()
     }
 
-    /// Keep the pictures in `folder`, and take in those that are downloaded.
-    fn new(folder: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
-        let (sender, receiver) = async_channel::unbounded::<(String, PathBuf)>();
+    /// Keep the pictures in `folder` from here on, where those there are have been moved.
+    pub(crate) fn open(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        self.known.clear();
+        self.source = self.downloads.then(|| Source::new(folder, cx));
+        cx.notify();
+    }
 
-        let source = folder.map(|folder| {
-            let store = PictureStore::new(folder);
-            let queue = PictureQueue::new(&store, WORKERS, move |url, picture| {
-                // One that fails is left out: whatever stands in for it is there already.
-                if let Ok(path) = picture {
-                    let _ = sender.try_send((url.to_owned(), path));
-                }
-            });
-
-            (store, queue)
-        });
-
-        let arrivals = cx.spawn(async move |this, cx| {
-            while let Ok(first) = receiver.recv().await {
-                let arrived = this.update(cx, |this, cx| {
-                    // Those that came meanwhile are drawn with it, at the cost of one.
-                    for (url, path) in std::iter::once(first)
-                        .chain(std::iter::from_fn(|| receiver.try_recv().ok()))
-                    {
-                        this.known.insert(url, Some(path.into()));
-                    }
-
-                    cx.notify();
-                });
-
-                if arrived.is_err() {
-                    break;
-                }
-            }
-        });
-
-        Self {
-            source,
-            known: HashMap::new(),
-            _arrivals: arrivals,
-        }
+    /// Download nothing until a folder is opened again, and give the queue to wait for: until
+    /// it is closed, it may still write a picture.
+    pub(crate) fn pause(&mut self) -> Option<PictureQueue> {
+        self.source.take().map(|source| source.queue)
     }
 
     /// Where the picture at `url` is, or `None` while it is not there. One that is asked for
@@ -91,7 +79,7 @@ impl Pictures {
             return known.clone();
         }
 
-        let (store, queue) = self.source.as_ref()?;
+        let Source { store, queue, .. } = self.source.as_ref()?;
         let kept = store.cached(url).map(Arc::<Path>::from);
 
         if kept.is_none() {
@@ -107,6 +95,46 @@ impl Pictures {
         match artwork {
             Artwork::File(path) => Some(path.as_path().into()),
             Artwork::Url(url) => self.at(url),
+        }
+    }
+}
+
+impl Source {
+    /// Keep pictures in `folder`, and take in those that are downloaded.
+    fn new(folder: PathBuf, cx: &mut Context<Pictures>) -> Self {
+        let (sender, receiver) = async_channel::unbounded::<(String, PathBuf)>();
+        let store = PictureStore::new(folder);
+
+        let queue = PictureQueue::new(&store, WORKERS, move |url, picture| {
+            // One that fails is left out: whatever stands in for it is there already.
+            if let Ok(path) = picture {
+                let _ = sender.try_send((url.to_owned(), path));
+            }
+        });
+
+        let arrivals = cx.spawn(async move |this, cx| {
+            while let Ok(first) = receiver.recv().await {
+                let arrived = this.update(cx, |this, cx| {
+                    // Those that came meanwhile are drawn with it, at the cost of one.
+                    let others = std::iter::from_fn(|| receiver.try_recv().ok());
+
+                    for (url, path) in std::iter::once(first).chain(others) {
+                        this.known.insert(url, Some(path.into()));
+                    }
+
+                    cx.notify();
+                });
+
+                if arrived.is_err() {
+                    break;
+                }
+            }
+        });
+
+        Self {
+            store,
+            queue,
+            _arrivals: arrivals,
         }
     }
 }

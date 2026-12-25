@@ -21,6 +21,7 @@ samrr-locate = { path = "crates/locate" }
 samrr-pictures = { path = "crates/pictures" }
 samrr-schema = { path = "crates/schema" }
 samrr-steam = { path = "crates/steam" }
+samrr-storage = { path = "crates/storage" }
 
 async-channel = "2"
 blocking = "1"

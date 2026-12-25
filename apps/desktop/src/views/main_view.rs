@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _, h_flex, v_flex,
 };
@@ -12,12 +12,16 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Action, Context, Entity, Image, ImageFormat, Subscription, Window, div, img, px};
 use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_library::App;
+use samrr_storage::StorageError;
 
 use super::game::GameView;
 use super::library::{LibraryEvent, LibraryView};
-use crate::actions::{Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges};
+use super::settings::open_settings;
+use crate::actions::{
+    OpenSettings, Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges,
+};
 use crate::helpers::{count, error_title, notice};
-use crate::services::{Appearance, DecodedPictures, Settings, apply_appearance};
+use crate::services::{DecodedPictures, Files, apply_appearance};
 
 /// How many pictures are kept ready to be drawn: several screens of them.
 const DECODED_PICTURES: usize = 256;
@@ -52,6 +56,7 @@ impl MainView {
         });
 
         listen_to_keys(window, cx);
+        warn_of_missing_folder(window, cx);
 
         Self {
             library,
@@ -203,13 +208,6 @@ impl MainView {
 
     /// The bar the window is moved by.
     fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let appearance = Settings::get(cx).appearance;
-        let icon = match appearance {
-            Appearance::System => IconName::Monitor,
-            Appearance::Light => IconName::Sun,
-            Appearance::Dark => IconName::Moon,
-        };
-
         TitleBar::new()
             // Where the window draws its own buttons, this one closes it without asking.
             .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
@@ -221,30 +219,13 @@ impl MainView {
             )
             .child(
                 h_flex().pr_2().child(
-                    Button::new("appearance")
+                    Button::new("settings")
                         .ghost()
                         .small()
-                        .icon(icon)
-                        .tooltip("Light or dark")
-                        .accessibility_label("Light or dark")
-                        .dropdown_menu(move |menu, _, _| {
-                            [
-                                (Appearance::System, "Same as the system"),
-                                (Appearance::Light, "Light"),
-                                (Appearance::Dark, "Dark"),
-                            ]
-                            .into_iter()
-                            .fold(menu, |menu, (choice, name)| {
-                                menu.item(
-                                    PopupMenuItem::new(name)
-                                        .checked(choice == appearance)
-                                        .on_click(move |_, window, cx| {
-                                            Settings::update(cx, |it| it.appearance = choice);
-                                            apply_appearance(window, cx);
-                                        }),
-                                )
-                            })
-                        }),
+                        .icon(IconName::Settings)
+                        .tooltip("Settings")
+                        .accessibility_label("Settings")
+                        .on_click(|_, window, cx| open_settings(window, cx)),
                 ),
             )
     }
@@ -341,6 +322,9 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
         this.library
             .update(cx, |library, cx| library.focus_search(window, cx));
     });
+    on_key(window, cx, |_, _: &OpenSettings, window, cx| {
+        open_settings(window, cx);
+    });
     on_key(window, cx, |this, _: &Quit, window, cx| {
         this.close(window, cx);
     });
@@ -382,5 +366,26 @@ fn on_key<A: Action>(
                 });
             });
         });
+    });
+}
+
+/// Say when the folder the player chose is not there, as when its disk is not plugged in. What
+/// is changed meanwhile is not in it when it is back.
+fn warn_of_missing_folder(window: &Window, cx: &mut Context<MainView>) {
+    let files = Files::global(cx);
+    let problem = files.read(cx).storage().problem();
+
+    let Some(StorageError::Missing { folder }) = problem else {
+        return;
+    };
+
+    let text = format!(
+        "{} is not there. Your user profile is used for now.",
+        folder.display()
+    );
+
+    // The window can show something once it is there, which it is not quite.
+    cx.defer_in(window, move |_, window, cx| {
+        window.push_notification(Notification::warning(text), cx);
     });
 }

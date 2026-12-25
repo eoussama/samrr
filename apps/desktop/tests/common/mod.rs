@@ -12,8 +12,9 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ElementId, Entity, Task, TestAppContext, Window,
 };
 use samrr_agent::Agent;
-use samrr_desktop::{Connector, GameView, MainView, Setup, open_main_window, setup};
+use samrr_desktop::{Connector, Files, GameView, MainView, Setup, open_main_window, setup};
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
+use samrr_storage::Homes;
 use tempfile::TempDir;
 
 /// How long something that happens is waited for.
@@ -49,11 +50,28 @@ pub fn apps() -> Vec<FakeApp> {
     ]
 }
 
+/// A computer with nothing on it but the folder of the program.
+pub fn computer() -> TempDir {
+    let computer = tempfile::tempdir().unwrap();
+    std::fs::create_dir(computer.path().join("app")).unwrap();
+
+    computer
+}
+
+/// The folders of the program and of the user on a computer.
+pub fn homes(computer: &TempDir) -> Homes {
+    Homes {
+        program: Some(computer.path().join("app")),
+        config: Some(computer.path().join("home/config")),
+        cache: Some(computer.path().join("home/cache")),
+    }
+}
+
 /// The window, and the Steam it was opened on.
 pub struct Samrr<'a> {
     pub cx: &'a mut TestAppContext,
     pub main: Entity<MainView>,
-    pub settings: TempDir,
+    pub computer: TempDir,
     window: AnyWindowHandle,
 
     /// Keeps the folder of the Steam for as long as the window is open.
@@ -63,12 +81,11 @@ pub struct Samrr<'a> {
 impl<'a> Samrr<'a> {
     /// Open the window on a Steam with the apps of the tests, and wait for the library.
     pub fn open(cx: &'a mut TestAppContext) -> Self {
-        Self::open_on(cx, FakeSteam::new(&apps()), tempfile::tempdir().unwrap())
+        Self::open_on(cx, FakeSteam::new(&apps()), computer())
     }
 
-    /// Open the window on `steam`, with the settings in a folder, and wait until Steam
-    /// answered.
-    pub fn open_on(cx: &'a mut TestAppContext, steam: FakeSteam, settings: TempDir) -> Self {
+    /// Open the window on `steam`, as a program of `computer`, and wait until Steam answered.
+    pub fn open_on(cx: &'a mut TestAppContext, steam: FakeSteam, computer: TempDir) -> Self {
         // Agents are programs of their own, which the clock of the test knows nothing about.
         cx.executor().allow_parking();
 
@@ -84,9 +101,9 @@ impl<'a> Samrr<'a> {
             setup(
                 Setup {
                     connector,
-                    settings: Some(settings.path().join("settings.json")),
+                    homes: homes(&computer),
                     // No test reaches for the servers of Steam.
-                    pictures: None,
+                    downloads: false,
                 },
                 cx,
             );
@@ -98,7 +115,7 @@ impl<'a> Samrr<'a> {
         let mut samrr = Self {
             cx,
             main,
-            settings,
+            computer,
             window,
             _steam: steam,
         };
@@ -204,6 +221,37 @@ impl<'a> Samrr<'a> {
     pub fn game<T>(&mut self, look: impl FnOnce(&GameView) -> T) -> T {
         self.main
             .read_with(self.cx, |main, cx| look(main.game().unwrap().read(cx)))
+    }
+
+    /// Let a second pass, in which whatever moves on the screen comes to rest.
+    pub fn let_time_pass(&mut self) {
+        self.act(|_, _| ());
+        self.cx.executor().advance_clock(Duration::from_secs(1));
+        self.act(|_, _| ());
+    }
+
+    /// Answer the question for a folder that the system asks, with one or with never mind.
+    pub fn answer_folder(&mut self, folder: Option<std::path::PathBuf>) {
+        assert!(self.cx.did_prompt_for_paths());
+
+        self.cx
+            .simulate_path_prompt_response(|_| folder.map(|folder| vec![folder]));
+        self.cx.run_until_parked();
+    }
+
+    /// Wait until everything Samrr saves is where it is to be.
+    pub fn wait_until_moved(&mut self) {
+        self.wait_until(|_, cx| !Files::global(cx).read(cx).is_moving());
+    }
+
+    /// What a file of the computer says.
+    pub fn read(&self, path: &str) -> String {
+        std::fs::read_to_string(self.computer.path().join(path)).unwrap()
+    }
+
+    /// Whether there is something at a path of the computer.
+    pub fn exists(&self, path: &str) -> bool {
+        self.computer.path().join(path).exists()
     }
 
     /// The names of the apps that are shown.
