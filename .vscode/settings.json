@@ -1,8 +1,0 @@
-{
-  "[rust]": {
-    "editor.tabSize": 4
-  },
-  "rust-analyzer.linkedProjects": [
-    "E:/projects/eoussama/samrr/src/core/Cargo.toml" 
-  ]
-}
