@@ -1,0 +1,199 @@
+//! What each command prints and changes, with the fake Steam.
+
+use std::process::{Command, Output, Stdio};
+
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID};
+
+/// The apps of the tests.
+fn apps() -> [FakeApp; 3] {
+    [
+        FakeApp::game(10, "Lantern Keep")
+            .with_achievement(FakeAchievement::new("LAMP", "First light", "Light a lamp"))
+            .with_achievement(FakeAchievement::new("SECRET", "Secret", "Find it").hidden())
+            .with_achievement(FakeAchievement::new("GUARDED", "Guarded", "").protected())
+            .with_stat(
+                FakeStat::new("Lamps", "Lamps lit", FakeStatValue::Integer(3)).between(0, 100),
+            )
+            .with_stat(FakeStat::new("Depth", "Depth", FakeStatValue::Float(-1.5))),
+        FakeApp::game(20, "Tidebreaker"),
+        FakeApp::game(30, "Lantern Keep Demo").of_kind("Demo"),
+    ]
+}
+
+/// Run a command on `steam`.
+fn run(steam: &FakeSteam, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_samrr-cli"))
+        .args(arguments)
+        .envs(steam.environment())
+        .output()
+        .unwrap()
+}
+
+/// What a command that succeeds prints.
+fn succeed(steam: &FakeSteam, arguments: &[&str]) -> String {
+    let output = run(steam, arguments);
+    let printed = String::from_utf8(output.stdout).unwrap();
+
+    assert!(
+        output.status.success(),
+        "{arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+
+    printed
+}
+
+/// What a command that fails says about it.
+fn fail(steam: &FakeSteam, arguments: &[&str]) -> String {
+    let output = run(steam, arguments);
+
+    assert!(!output.status.success(), "{arguments:?} succeeded");
+
+    String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn lists_games() {
+    let steam = FakeSteam::new(&apps());
+
+    assert_eq!(
+        succeed(&steam, &["games"]),
+        "        10  Lantern Keep\n        20  Tidebreaker\n"
+    );
+    assert_eq!(
+        succeed(&steam, &["games", "--search", "tide"]),
+        "        20  Tidebreaker\n"
+    );
+    assert!(succeed(&steam, &["games", "--all"]).contains("Lantern Keep Demo"));
+}
+
+#[test]
+fn prints_json_that_reads_back() {
+    let steam = FakeSteam::new(&apps());
+
+    let games: serde_json::Value =
+        serde_json::from_str(&succeed(&steam, &["games", "--json"])).unwrap();
+    let game: serde_json::Value =
+        serde_json::from_str(&succeed(&steam, &["show", "10", "--json"])).unwrap();
+
+    assert_eq!(games[1]["name"], "Tidebreaker");
+    assert_eq!(game["achievements"][0]["id"], "LAMP");
+}
+
+#[test]
+fn shows_a_game_without_giving_a_secret_away() {
+    let shown = succeed(&FakeSteam::new(&apps()), &["show", "10"]);
+
+    assert_eq!(
+        shown,
+        "Achievements: 0 of 3 unlocked\n\
+         \x20 [ ] LAMP  First light: Light a lamp\n\
+         \x20 [ ] SECRET  Secret (hidden)\n\
+         \x20 [ ] GUARDED  Guarded (protected)\n\
+         \n\
+         Statistics:\n\
+         \x20 Lamps = 3  Lamps lit (at least 0, at most 100)\n\
+         \x20 Depth = -1.5  Depth\n",
+    );
+}
+
+#[test]
+fn unlocks_and_locks_achievements() {
+    let steam = FakeSteam::new(&apps());
+
+    let unlocked = succeed(&steam, &["unlock", "10", "LAMP", "SECRET"]);
+    assert!(unlocked.contains("2 of 3 unlocked"));
+    assert!(unlocked.contains("Stored 2 changes."));
+
+    assert!(succeed(&steam, &["show", "10"]).contains("[x] LAMP"));
+    assert!(succeed(&steam, &["lock", "10", "LAMP"]).contains("Stored 1 change."));
+    assert!(succeed(&steam, &["lock", "10", "LAMP"]).contains("nothing to change"));
+}
+
+#[test]
+fn unlocks_everything_but_what_is_protected() {
+    let steam = FakeSteam::new(&apps());
+
+    let output = run(&steam, &["unlock", "10", "--all"]);
+
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("2 of 3 unlocked"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Left out 1"));
+}
+
+#[test]
+fn refuses_achievements_it_cannot_change() {
+    let steam = FakeSteam::new(&apps());
+
+    assert!(
+        fail(&steam, &["unlock", "10", "GUARDED"])
+            .contains("GUARDED: this achievement is protected")
+    );
+    assert!(fail(&steam, &["unlock", "10", "NONE"]).contains("no achievement NONE"));
+    assert!(fail(&steam, &["unlock", "10"]).contains("required"));
+}
+
+#[test]
+fn sets_a_statistic_within_its_limits() {
+    let steam = FakeSteam::new(&apps());
+
+    assert!(succeed(&steam, &["set-stat", "10", "Lamps", "7"]).contains("Lamps = 7"));
+    assert!(succeed(&steam, &["set-stat", "10", "Depth", "-2.5"]).contains("Depth = -2.5"));
+    assert!(
+        fail(&steam, &["set-stat", "10", "Lamps", "101"]).contains("Lamps cannot be more than 100")
+    );
+    assert!(fail(&steam, &["set-stat", "10", "None", "1"]).contains("no statistic None"));
+}
+
+#[test]
+fn resets_only_when_it_is_sure() {
+    let steam = FakeSteam::new(&apps());
+    succeed(&steam, &["unlock", "10", "LAMP"]);
+
+    assert!(fail(&steam, &["reset", "10"]).contains("--yes"));
+    assert!(succeed(&steam, &["show", "10"]).contains("Lamps = 3"));
+
+    let reset = succeed(&steam, &["reset", "10", "--yes"]);
+    assert!(reset.contains("Lamps = 0"));
+    assert!(reset.contains("[x] LAMP"));
+
+    assert!(succeed(&steam, &["reset", "10", "--achievements", "--yes"]).contains("[ ] LAMP"));
+}
+
+#[test]
+fn the_doctor_finds_steam_and_keeps_the_account_to_itself() {
+    let steam = FakeSteam::new(&apps());
+
+    let printed = succeed(&steam, &["doctor"]);
+
+    assert!(printed.contains("Everything Samrr needs is there."));
+    assert!(printed.contains("Apps         3"));
+    assert!(!printed.contains(&STEAM_ID.to_string()));
+}
+
+#[test]
+fn the_doctor_says_what_is_wrong() {
+    let steam = FakeSteam::with_options(&apps(), &["no-user"]);
+
+    let said = fail(&steam, &["doctor"]);
+
+    assert!(said.contains("Steam is not running"));
+    assert!(said.contains("Start Steam, sign in"));
+}
+
+#[test]
+fn being_read_only_in_part_is_no_failure() {
+    let steam = FakeSteam::new(&apps());
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_samrr-cli"))
+        .args(["games", "--all"])
+        .envs(steam.environment())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    // Whoever reads what it prints is gone before it prints anything.
+    drop(child.stdout.take());
+
+    assert!(child.wait().unwrap().success());
+}

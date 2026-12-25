@@ -1,0 +1,94 @@
+//! What can be asked for.
+
+use clap::{Args, Parser, Subcommand};
+
+/// Manage the achievements and statistics of the games on a Steam account.
+///
+/// Steam has to be running, with the account signed in.
+#[derive(Debug, Parser)]
+#[command(name = "samrr-cli", version, about)]
+pub(crate) struct Arguments {
+    /// What to do.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// What to do.
+#[derive(Debug, Subcommand)]
+pub(crate) enum Command {
+    /// Print what Samrr finds of Steam, and what it does not
+    Doctor,
+
+    /// List the games the account owns
+    Games {
+        /// Only those with this in their name, or with this number
+        #[arg(short, long, default_value = "")]
+        search: String,
+
+        /// Demos, mods and software too
+        #[arg(short, long)]
+        all: bool,
+
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Print the achievements and statistics of a game
+    Show {
+        /// The number Steam knows the game by
+        app_id: u32,
+
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Unlock achievements of a game
+    Unlock(Which),
+
+    /// Lock achievements of a game
+    Lock(Which),
+
+    /// Set a statistic of a game
+    SetStat {
+        /// The number Steam knows the game by
+        app_id: u32,
+
+        /// The id of the statistic, as `show` prints it
+        id: String,
+
+        /// What to set it to
+        #[arg(allow_hyphen_values = true)]
+        value: String,
+    },
+
+    /// Set every statistic of a game back to where it started
+    Reset {
+        /// The number Steam knows the game by
+        app_id: u32,
+
+        /// Lock every achievement too
+        #[arg(long)]
+        achievements: bool,
+
+        /// Do it, which cannot be undone
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+/// Which achievements of a game.
+#[derive(Debug, Args)]
+pub(crate) struct Which {
+    /// The number Steam knows the game by
+    pub app_id: u32,
+
+    /// The ids of the achievements, as `show` prints them
+    #[arg(required_unless_present = "all")]
+    pub ids: Vec<String>,
+
+    /// Every achievement but the protected ones
+    #[arg(long, conflicts_with = "ids")]
+    pub all: bool,
+}
