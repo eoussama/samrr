@@ -23,7 +23,7 @@
 Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager) does, rewritten from the ground up in Rust. It lists the games on your account, shows where you stand with each, and unlocks, locks and edits what you tell it to.
 
 - **Native and light.** It is drawn on the GPU with [GPUI](https://gpui.rs), with no browser inside.
-- **Windows and Linux.** macOS is prepared for, and not tested yet.
+- **Windows and Linux.** There is one for macOS too, which is an experiment: nobody has tried it with a real Steam yet.
 - **Nothing is stored until you say so.** Changes are marked, counted and kept aside, and go to Steam together or not at all.
 - **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
 - **Portable.** Its settings and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
@@ -42,12 +42,26 @@ Get the package for your system from the [latest release](https://github.com/eou
 | ------- | ---------------------- | ------------------------------------------------------------------------------------------- |
 | Windows | `samrr-*-windows.zip`  | Unpack it anywhere and start `samrr.exe`                                                    |
 | Linux   | `samrr-*-linux.tar.gz` | Unpack it anywhere and start `samrr`. `./install.sh` adds it to your menu, if you want that |
+| macOS   | `samrr-*-macos.tar.gz` | Unpack it anywhere and open `Samrr.app`, as told [below](#on-a-mac)                         |
 
 Nothing has to be installed. What Samrr saves goes in `samrr-data` beside it, and the settings offer two other places: your user profile, or a folder you choose. Samrr moves everything there, and leaves a small `samrr-location.json` beside itself to find it again. In a folder it cannot write to, such as `Program Files`, it uses your user profile.
 
 To update, put the files of the new version over the old ones. `samrr-data` is not among them, so everything stays.
 
-It needs a 64-bit system: Windows 10 or later, or a Linux with a Vulkan driver, which any that runs Steam games has.
+It needs a 64-bit system: Windows 10 or later, macOS 12 or later, or a Linux with a Vulkan driver, which any that runs Steam games has.
+
+### On a Mac
+
+`aarch64` is for a Mac with a chip from Apple, and `x86_64` for one with a chip from Intel. Samrr loads a part of Steam, and both have to be made for the same chip. If Samrr says it cannot load it on a Mac with a chip from Apple, take the one for Intel.
+
+Samrr is not signed with an account at Apple, so macOS does not open it at first. Either of these lets it, once:
+
+- Open `Samrr.app`, and once it is refused, choose **Open Anyway** in **System Settings > Privacy & Security**. Then move `Samrr.app` to another folder in Finder: until then macOS runs it from a temporary place, and what it saves goes in your user profile.
+- Or run this where you unpacked it, which covers `samrr-cli` too:
+
+  ```bash
+  xattr -dr com.apple.quarantine samrr-*-macos
+  ```
 
 ## Command line
 
