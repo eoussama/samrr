@@ -1,14 +1,51 @@
 //! The rows of the library.
 
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
-use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt, h_flex};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, SharedString, WeakEntity, Window, div, px};
+use gpui_kit::{
+    Context, Div, Entity, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
+};
 use samrr_library::App;
 
 use super::view::LibraryView;
-use crate::helpers::picture_frame;
+use crate::helpers::{bone, kind_icon, picture_frame, text_bone};
 use crate::services::Pictures;
+
+/// How large the picture on a row is.
+const PICTURE: (Pixels, Pixels) = (px(56.), px(26.));
+
+/// How high a row is.
+const ROW: Pixels = px(38.);
+
+/// The rows of a library that is still to come, as many as the menu has room for.
+pub(super) fn render_row_bones() -> impl IntoElement {
+    v_flex()
+        .id("library-loading")
+        .test_support()
+        .size_full()
+        .overflow_hidden()
+        .children((0..14).map(|row| {
+            h_flex()
+                .flex_none()
+                .h(ROW)
+                .pl_2()
+                .gap_3()
+                .child(bone(PICTURE.0, PICTURE.1))
+                .child(div().flex_1().child(text_bone(row, px(12.))))
+        }))
+}
+
+/// What tells an app from another of the same name, for the end of the line its name is on.
+pub(super) fn twin_mark(told_apart_by: Option<String>, cx: &gpui_kit::App) -> Option<Div> {
+    told_apart_by.map(|mark| {
+        div()
+            .flex_none()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(mark)
+    })
+}
 
 /// The apps that are shown, a row for each.
 pub(super) struct LibraryDelegate {
@@ -83,7 +120,13 @@ impl ListDelegate for LibraryDelegate {
 
         let row = h_flex()
             .gap_3()
-            .child(picture_frame(artwork, px(56.), px(26.), cx))
+            .child(picture_frame(
+                artwork,
+                PICTURE.0,
+                PICTURE.1,
+                kind_icon(app.kind),
+                cx,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -92,11 +135,12 @@ impl ListDelegate for LibraryDelegate {
                     .truncate()
                     .when(is_open, StyledExt::font_semibold)
                     .child(SharedString::from(app.name)),
-            );
+            )
+            .children(twin_mark(app.told_apart_by, cx));
 
         Some(
             ListItem::new(("app", app.id))
-                .h(px(38.))
+                .h(ROW)
                 .pl_2()
                 // The scrollbar is drawn over the end of the row.
                 .pr_3()

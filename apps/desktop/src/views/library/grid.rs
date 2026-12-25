@@ -4,14 +4,16 @@ use std::ops::Range;
 
 use gpui_kit::accesskit::Role;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
 };
 
+use super::delegate::twin_mark;
 use super::view::{LibraryEvent, LibraryView};
-use crate::helpers::picture_frame;
+use crate::helpers::{bone, kind_icon, picture_frame, text_bone};
 use crate::services::Pictures;
 
 /// How much room there is on both sides of the page.
@@ -54,6 +56,37 @@ impl Grid {
             height: px((width * HEIGHT_FOR_WIDTH).round()),
         }
     }
+}
+
+/// A library that is still to come, laid out as it will be, over a window of a height.
+pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement {
+    let row = grid.height + px(2. * AROUND + NAME);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rows = (window / row).ceil() as usize;
+
+    v_flex()
+        .id("library-loading")
+        .test_support()
+        .size_full()
+        .overflow_hidden()
+        .pt(px(AROUND))
+        .children((0..rows).map(|row| {
+            h_flex()
+                .flex_none()
+                .px(SIDE - px(AROUND))
+                .children((0..grid.columns).map(|column| {
+                    v_flex()
+                        .flex_none()
+                        .p(px(AROUND))
+                        .child(bone(grid.width, grid.height))
+                        .child(
+                            h_flex()
+                                .h(px(NAME))
+                                .w(grid.width)
+                                .child(text_bone(row * grid.columns + column, px(12.))),
+                        )
+                }))
+        }))
 }
 
 impl LibraryView {
@@ -125,17 +158,31 @@ impl LibraryView {
             .cursor_pointer()
             .when(marked, |game| game.bg(under))
             .when(!marked, |game| game.hover(|game| game.bg(over)))
-            .child(picture_frame(artwork, grid.width, grid.height, cx))
+            .child(picture_frame(
+                artwork,
+                grid.width,
+                grid.height,
+                kind_icon(app.kind),
+                cx,
+            ))
             .child(
-                h_flex().h(px(NAME)).w(grid.width).child(
-                    div()
-                        .min_w_0()
-                        .text_sm()
-                        .font_medium()
-                        .truncate()
-                        .child(name),
-                ),
+                h_flex()
+                    .h(px(NAME))
+                    .w(grid.width)
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_sm()
+                            .font_medium()
+                            .truncate()
+                            .child(name.clone()),
+                    )
+                    .children(twin_mark(app.told_apart_by.clone(), cx)),
             )
+            // The name does not always fit.
+            .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(LibraryEvent::Open(app.clone()))));
 
         Some(game.into_any_element())

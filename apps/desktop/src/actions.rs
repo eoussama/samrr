@@ -7,8 +7,9 @@ actions!(
     [
         /// Store what was changed in the game that is open.
         StoreChanges,
-        /// Ask Steam again where the player stands with the game that is open.
-        ReloadGame,
+        /// Ask Steam again where the player stands with the game that is open, or for the library
+        /// while none is.
+        Reload,
         /// Look for a game to open, or stop looking.
         SearchLibrary,
         /// Go back from the game that is open to the library.
@@ -40,14 +41,12 @@ const GO_BACK: &str = if cfg!(target_os = "macos") {
     "alt-left"
 };
 
-/// Give each action its keys.
+/// Give each action its key. There is one for each, which the button that does the same names.
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(with_command!("s"), StoreChanges, None),
-        KeyBinding::new(with_command!("r"), ReloadGame, None),
-        KeyBinding::new("f5", ReloadGame, None),
+        KeyBinding::new(with_command!("r"), Reload, None),
         KeyBinding::new(with_command!("k"), SearchLibrary, None),
-        KeyBinding::new(with_command!("l"), SearchLibrary, None),
         KeyBinding::new(GO_BACK, GoBack, None),
         KeyBinding::new(with_command!("f"), SearchAchievements, None),
         KeyBinding::new(with_command!(","), OpenSettings, None),

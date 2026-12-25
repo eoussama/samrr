@@ -17,7 +17,9 @@ use samrr_agent::{AgentError, AppListing};
 use samrr_library::{App, AppFilter, AppKind, filter_apps};
 
 use super::delegate::LibraryDelegate;
-use super::grid::{Grid, SIDE};
+use super::delegate::render_row_bones;
+use super::grid::{Grid, SIDE, render_grid_bones};
+use crate::actions::Reload;
 use crate::helpers::{Clickable as _, count, notice};
 use crate::services::{Connector, Pictures, Settings, ask};
 
@@ -189,6 +191,7 @@ impl LibraryView {
     pub(crate) fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let connection = Connector::global(cx).connect(None);
 
+        Pictures::global(cx).update(cx, |pictures, _| pictures.retry());
         self.progress = Progress::Loading;
         cx.emit(LibraryEvent::ConnectionChanged);
         cx.notify();
@@ -490,7 +493,7 @@ impl LibraryView {
         Button::new("reload-library")
             .ghost()
             .icon(IconName::RefreshCw)
-            .tooltip("Read the library again")
+            .tooltip_with_action("Read the library again", &Reload, None)
             .accessibility_label("Read the library again")
             .loading(self.is_loading())
             .clickable(!self.is_loading())
@@ -577,8 +580,14 @@ impl LibraryView {
 
     /// The games, or what stands in for them.
     fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let is_coming = self.is_loading() && self.shown_count(cx) == 0;
+
         if self.layout == Layout::Menu {
-            return List::new(&self.list).into_any_element();
+            return if is_coming {
+                render_row_bones().into_any_element()
+            } else {
+                List::new(&self.list).into_any_element()
+            };
         }
 
         let grid = Grid::new(window.viewport_size().width);
@@ -586,9 +595,8 @@ impl LibraryView {
 
         if self.shown_count(cx) > 0 {
             self.render_grid(grid, cx).into_any_element()
-        } else if self.is_loading() {
-            // The line at the bottom says what is waited for.
-            div().into_any_element()
+        } else if is_coming {
+            render_grid_bones(grid, window.viewport_size().height).into_any_element()
         } else {
             self.render_nothing_found(cx)
         }

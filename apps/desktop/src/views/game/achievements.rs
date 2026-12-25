@@ -10,13 +10,16 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, Context, Div, Pixels, SharedString, WeakEntity, Window, div, px};
+use gpui_kit::{
+    Anchor, Context, Div, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
+    relative,
+};
 use samrr_core::{Achievement, AchievementFilter, AchievementOrder, AchievementStatus};
 use samrr_library::achievement_icon_url;
 
 use super::view::{GameView, WIDE};
-use crate::helpers::{Clickable as _, date, notice, picture_frame};
-use crate::services::Pictures;
+use crate::helpers::{Clickable as _, bone, date, notice, picture_frame, text_bone};
+use crate::services::{Picture, Pictures};
 
 /// The ways to choose which achievements are shown, in the order they are offered.
 const STATUSES: [(AchievementStatus, &str); 4] = [
@@ -60,6 +63,9 @@ impl Column {
 
 /// How high a row is.
 const ROW: Pixels = px(56.);
+
+/// How wide and high the icon of an achievement is.
+const PICTURE: Pixels = px(36.);
 
 /// The achievements that are shown, a row for each.
 pub(super) struct AchievementsDelegate {
@@ -187,12 +193,11 @@ impl GameView {
             .size_full()
             .child(self.render_achievements_bar(wide, cx))
             .child(self.render_columns(wide, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(List::new(&self.achievements).p_0()),
-            )
+            .child(div().flex_1().min_h_0().child(if self.is_loading() {
+                render_bones(wide, cx).into_any_element()
+            } else {
+                List::new(&self.achievements).p_0().into_any_element()
+            }))
     }
 
     /// Unlocking and locking those that are selected, and choosing which are shown.
@@ -323,7 +328,7 @@ impl GameView {
         } else {
             &achievement.icon_locked
         };
-        let icon = icon.as_ref().and_then(|file| {
+        let icon = icon.as_ref().map_or(Picture::Missing, |file| {
             let url = achievement_icon_url(self.app.id, file);
 
             Pictures::global(cx).update(cx, |pictures, _| pictures.at(&url))
@@ -337,7 +342,7 @@ impl GameView {
             // On the row and not on what holds it, which has a color for the one clicked last.
             .when(selected, |row| row.bg(cx.theme().accent))
             .child(tick(selected, achievement.protected, cx))
-            .child(picture_frame(icon, px(36.), px(36.), cx))
+            .child(picture_frame(icon, PICTURE, PICTURE, IconName::Trophy, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -515,6 +520,44 @@ fn menu_row(name: &'static str) -> PopupMenuItem {
         )
     })
     .accessibility_label(name)
+}
+
+/// The rows of achievements that are still to come, more than a window has room for.
+fn render_bones(wide: bool, cx: &gpui_kit::App) -> impl IntoElement {
+    let line = cx.theme().border;
+
+    v_flex()
+        .id("game-loading")
+        .test_support()
+        .size_full()
+        .overflow_hidden()
+        .children((0..40).map(|row| {
+            h_flex()
+                .flex_none()
+                .w_full()
+                .h(ROW)
+                .px_5()
+                .gap_3()
+                .border_b_1()
+                .border_color(line)
+                .child(bone(px(16.), px(16.)))
+                .child(bone(PICTURE, PICTURE))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
+                        .child(text_bone(row + 3, px(10.))),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .w(NOW.width(wide))
+                        .child(text_bone(row + 1, px(10.))),
+                )
+                .child(div().flex_none().w(AFTER.width(wide)))
+        }))
 }
 
 /// The box of a row, ticked while it is selected.

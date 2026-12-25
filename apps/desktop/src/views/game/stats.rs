@@ -10,12 +10,16 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, Entity, Pixels, SharedString, Subscription, Window, div, px, uniform_list,
+    Context, Div, Entity, Pixels, SharedString, Subscription, Window, div, px, relative,
+    uniform_list,
 };
 use samrr_core::{Stat, StatError, StatRules};
 
 use super::view::GameView;
-use crate::helpers::{Clickable as _, notice};
+use crate::helpers::{Clickable as _, bone, notice, text_bone};
+
+/// How high a row is.
+const ROW: Pixels = px(56.);
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -44,7 +48,7 @@ impl GameView {
             .as_ref()
             .map_or(0, |editor| editor.game().stats.len());
 
-        if stats == 0 {
+        if stats == 0 && !self.is_loading() {
             return notice(
                 IconName::ChartNoAxesColumn,
                 "No statistics",
@@ -86,11 +90,14 @@ impl GameView {
                     .flex_1()
                     .min_h_0()
                     .relative()
-                    .child(
+                    .child(if self.is_loading() {
+                        render_bones(cx).into_any_element()
+                    } else {
                         uniform_list("stats", stats, cx.processor(Self::render_stat_rows))
                             .size_full()
-                            .track_scroll(&self.stats_scroll),
-                    )
+                            .track_scroll(&self.stats_scroll)
+                            .into_any_element()
+                    })
                     .vertical_scrollbar(&self.stats_scroll),
             )
     }
@@ -143,7 +150,7 @@ impl GameView {
         let row = h_flex()
             .id(("stat", place))
             .w_full()
-            .h(px(56.))
+            .h(ROW)
             .px_5()
             .gap_4()
             .border_b_1()
@@ -246,6 +253,42 @@ impl GameView {
         self.stored = None;
         cx.notify();
     }
+}
+
+/// The rows of statistics that are still to come, more than a window has room for.
+fn render_bones(cx: &gpui_kit::App) -> impl IntoElement {
+    let line = cx.theme().border;
+
+    v_flex()
+        .size_full()
+        .overflow_hidden()
+        .children((0..40).map(|row| {
+            h_flex()
+                .flex_none()
+                .w_full()
+                .h(ROW)
+                .px_5()
+                .gap_4()
+                .border_b_1()
+                .border_color(line)
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
+                        .child(div().w(relative(0.5)).child(text_bone(row + 3, px(10.)))),
+                )
+                .child(
+                    h_flex()
+                        .flex_none()
+                        .w(NOW)
+                        .justify_end()
+                        .child(bone(px(36.), px(12.))),
+                )
+                .child(bone(NEW, px(32.)))
+                .child(div().flex_none().w(UNDO))
+        }))
 }
 
 /// What a statistic may be set to, in words.

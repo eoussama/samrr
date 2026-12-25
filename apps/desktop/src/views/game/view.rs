@@ -6,8 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, IndexPath, h_flex, v_flex};
+use gpui_kit::component::{IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, Pixels, SharedString, Subscription,
@@ -473,21 +472,9 @@ impl GameView {
         self.refresh(cx);
     }
 
-    /// What is shown until Steam gave the game, or in place of it when Steam did not.
-    fn render_without_game(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(error) = self.error.as_ref().filter(|_| self.task.is_none()) else {
-            return v_flex()
-                .id("game-loading")
-                .size_full()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(Spinner::new())
-                .child("Asking Steam…")
-                .into_any_element();
-        };
+    /// What is shown in place of a game that Steam did not give.
+    fn render_failure(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let error = self.error.as_ref().filter(|_| self.task.is_none())?;
 
         let (icon, explanation) = match error.kind {
             AgentErrorKind::NothingToManage => (
@@ -501,7 +488,7 @@ impl GameView {
             _ => (IconName::TriangleAlert, error.message.clone()),
         };
 
-        notice(icon, error_title(error.kind), explanation, cx)
+        let failure = notice(icon, error_title(error.kind), explanation, cx)
             .id("game-failure")
             .when(error.kind != AgentErrorKind::NothingToManage, |this| {
                 this.child(
@@ -514,17 +501,18 @@ impl GameView {
                         })),
                 )
             })
-            .into_any_element()
+            .into_any_element();
+
+        Some(failure)
     }
 }
 
 impl Render for GameView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.editor.is_none() {
-            return div()
-                .id("game")
-                .size_full()
-                .child(self.render_without_game(cx));
+        if self.editor.is_none()
+            && let Some(failure) = self.render_failure(cx)
+        {
+            return div().id("game").size_full().child(failure);
         }
 
         let wide = window.viewport_size().width >= WIDE;

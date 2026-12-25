@@ -1,18 +1,20 @@
 //! Pieces of the window that more than one view has.
 
-use std::path::Path;
-use std::sync::Arc;
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::dialog::{DialogAction, DialogClose, DialogFooter};
+use gpui_kit::component::dialog::{Cancel, DialogAction, DialogClose, DialogFooter};
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Img, Pixels, SharedString, Window, div, img, px};
+use gpui_kit::{App, Div, Img, Length, Pixels, SharedString, Window, div, img, px, relative};
+use samrr_library::AppKind;
 
-use crate::services::{DecodedPictures, PictureSource};
+use crate::services::{DecodedPictures, Picture, PictureSource};
+
+/// Where the keys of a dialog work.
+pub(crate) const DIALOG: &str = "Dialog";
 
 /// What says with a hand that it can be clicked.
 pub(crate) trait Clickable: Styled + Disableable + FluentBuilder {
@@ -25,21 +27,70 @@ pub(crate) trait Clickable: Styled + Disableable + FluentBuilder {
 
 impl<T: Styled + Disableable + FluentBuilder> Clickable for T {}
 
-/// A picture that fills a frame of a size, or the empty frame while it is not there.
+/// A picture that fills a frame of a size. While it comes the frame pulses, and when there is
+/// none an icon stands in for it.
 pub(crate) fn picture_frame(
-    picture: Option<Arc<Path>>,
+    picture: Picture,
     width: Pixels,
     height: Pixels,
+    instead: IconName,
     cx: &App,
 ) -> Div {
-    div()
+    let color = cx.theme().muted_foreground.opacity(0.45);
+    let stand_in = move || {
+        h_flex()
+            .size_full()
+            .justify_center()
+            .child(
+                Icon::new(instead)
+                    .size((height * 0.34).max(px(12.)))
+                    .text_color(color),
+            )
+            .into_any_element()
+    };
+    let frame = div()
         .flex_none()
         .w(width)
         .h(height)
         .rounded(px(4.))
         .overflow_hidden()
-        .bg(cx.theme().muted)
-        .children(picture.map(|file| picture_of(PictureSource::File(file), width, height)))
+        .bg(cx.theme().muted);
+
+    match picture {
+        Picture::Ready(file) => frame.child(
+            picture_of(PictureSource::File(file), width, height)
+                .with_loading(move || bone(width, height).into_any_element())
+                .with_fallback(stand_in),
+        ),
+        Picture::Coming => frame.child(bone(width, height)),
+        Picture::Missing => frame.child(stand_in()),
+    }
+}
+
+/// What stands in for the picture of an app that has none.
+pub(crate) fn kind_icon(kind: AppKind) -> IconName {
+    match kind {
+        AppKind::Game | AppKind::Demo => IconName::Gamepad2,
+        AppKind::Mod => IconName::Puzzle,
+        AppKind::Software => IconName::AppWindow,
+    }
+}
+
+/// Something of a size that is still to come, which pulses.
+pub(crate) fn bone(width: impl Into<Length>, height: Pixels) -> Skeleton {
+    Skeleton::new()
+        .flex_none()
+        .w(width.into())
+        .h(height)
+        .rounded(px(4.))
+}
+
+/// A line of text that is still to come, in a row. Each row has one of another length, as the
+/// texts will.
+pub(crate) fn text_bone(row: usize, height: Pixels) -> Skeleton {
+    const LENGTHS: [f32; 7] = [0.52, 0.7, 0.44, 0.62, 0.8, 0.5, 0.66];
+
+    bone(relative(LENGTHS[row % LENGTHS.len()]), height)
 }
 
 /// The logo of Samrr.
@@ -50,18 +101,17 @@ pub(crate) fn logo(size: Pixels) -> impl IntoElement {
 /// A picture that was made for the size it is drawn in.
 fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     img(move |window: &mut Window, cx: &mut App| {
-        DecodedPictures::global(cx)
-            .update(cx, |pictures, cx| {
-                pictures.at(&source, (width, height), window, cx)
-            })
-            .map(Ok)
+        DecodedPictures::global(cx).update(cx, |pictures, cx| {
+            pictures.at(&source, (width, height), window, cx)
+        })
     })
     .w(width)
     .h(height)
     .rounded(px(4.))
 }
 
-/// The two answers to a question: to leave everything as it is, and to go on.
+/// The two answers to a question: to leave everything as it is, which is also what the keys do,
+/// and to go on.
 pub(crate) fn answers(
     never_mind: impl Into<SharedString>,
     go_on: impl Into<SharedString>,
@@ -70,11 +120,12 @@ pub(crate) fn answers(
     let never_mind = never_mind.into();
 
     DialogFooter::new()
-        .child(
-            div().child(
-                DialogClose::new().trigger(|button| button.label(never_mind).cursor_pointer()),
-            ),
-        )
+        .child(div().child(DialogClose::new().trigger(|button| {
+            button
+                .label(never_mind)
+                .tooltip_with_action("Leave everything as it is", &Cancel, Some(DIALOG))
+                .cursor_pointer()
+        })))
         .child(
             div().child(
                 DialogAction::new().child(

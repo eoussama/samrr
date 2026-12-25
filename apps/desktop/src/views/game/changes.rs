@@ -14,6 +14,7 @@ use gpui_kit::{
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
+use crate::actions::StoreChanges;
 use crate::helpers::{Clickable as _, count, date};
 
 /// How wide the pane is.
@@ -249,6 +250,7 @@ impl GameView {
             .child(
                 Button::new("store")
                     .primary()
+                    .tooltip_with_action("Store in Steam what is listed here", &StoreChanges, None)
                     .label(if changed == 0 {
                         "Store".to_owned()
                     } else {

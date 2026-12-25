@@ -11,6 +11,19 @@ use samrr_pictures::{PictureQueue, PictureStore};
 /// How many pictures are downloaded at the same time.
 const WORKERS: usize = 6;
 
+/// How far a picture is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Picture {
+    /// It is in this file.
+    Ready(Arc<Path>),
+
+    /// It is being downloaded.
+    Coming,
+
+    /// There is none.
+    Missing,
+}
+
 /// The pictures of Steam. A view that shows them observes this, and is drawn again as they
 /// come.
 pub(crate) struct Pictures {
@@ -20,8 +33,8 @@ pub(crate) struct Pictures {
     /// Where they are kept and how they get there, or `None` while none is downloaded.
     source: Option<Source>,
 
-    /// Where each picture that was asked for is, or `None` while it is not there.
-    known: HashMap<String, Option<Arc<Path>>>,
+    /// How far each picture is that was asked for.
+    known: HashMap<String, Picture>,
 }
 
 /// Where pictures are kept, and how they get there.
@@ -72,28 +85,42 @@ impl Pictures {
         self.source.take().map(|source| source.queue)
     }
 
-    /// Where the picture at `url` is, or `None` while it is not there. One that is asked for
-    /// for the first time is downloaded.
-    pub(crate) fn at(&mut self, url: &str) -> Option<Arc<Path>> {
+    /// Ask again for the pictures that did not come, the next time they are to be shown.
+    pub(crate) fn retry(&mut self) {
+        self.known.retain(|_, picture| *picture != Picture::Missing);
+    }
+
+    /// How far the picture at `url` is. One that is asked for for the first time is downloaded.
+    pub(crate) fn at(&mut self, url: &str) -> Picture {
         if let Some(known) = self.known.get(url) {
             return known.clone();
         }
 
-        let Source { store, queue, .. } = self.source.as_ref()?;
-        let kept = store.cached(url).map(Arc::<Path>::from);
+        let Some(Source { store, queue, .. }) = &self.source else {
+            // Nothing is downloaded while everything moves to another folder.
+            return if self.downloads {
+                Picture::Coming
+            } else {
+                Picture::Missing
+            };
+        };
 
-        if kept.is_none() {
-            queue.request(url);
-        }
+        let picture = store.cached(url).map_or_else(
+            || {
+                queue.request(url);
+                Picture::Coming
+            },
+            |path| Picture::Ready(path.into()),
+        );
 
-        self.known.insert(url.to_owned(), kept.clone());
-        kept
+        self.known.insert(url.to_owned(), picture.clone());
+        picture
     }
 
-    /// Where the artwork of an app is, or `None` while it is not there.
-    pub(crate) fn artwork(&mut self, artwork: &Artwork) -> Option<Arc<Path>> {
+    /// How far the artwork of an app is.
+    pub(crate) fn artwork(&mut self, artwork: &Artwork) -> Picture {
         match artwork {
-            Artwork::File(path) => Some(path.as_path().into()),
+            Artwork::File(path) => Picture::Ready(path.as_path().into()),
             Artwork::Url(url) => self.at(url),
         }
     }
@@ -102,14 +129,14 @@ impl Pictures {
 impl Source {
     /// Keep pictures in `folder`, and take in those that are downloaded.
     fn new(folder: PathBuf, cx: &mut Context<Pictures>) -> Self {
-        let (sender, receiver) = async_channel::unbounded::<(String, PathBuf)>();
+        let (sender, receiver) = async_channel::unbounded::<(String, Picture)>();
         let store = PictureStore::new(folder);
 
         let queue = PictureQueue::new(&store, WORKERS, move |url, picture| {
-            // One that fails is left out: whatever stands in for it is there already.
-            if let Ok(path) = picture {
-                let _ = sender.try_send((url.to_owned(), path));
-            }
+            // Many apps have no picture at all, such as the servers that come with a game.
+            let picture = picture.map_or(Picture::Missing, |path| Picture::Ready(path.into()));
+
+            let _ = sender.try_send((url.to_owned(), picture));
         });
 
         let arrivals = cx.spawn(async move |this, cx| {
@@ -118,8 +145,8 @@ impl Source {
                     // Those that came meanwhile are drawn with it, at the cost of one.
                     let others = std::iter::from_fn(|| receiver.try_recv().ok());
 
-                    for (url, path) in std::iter::once(first).chain(others) {
-                        this.known.insert(url, Some(path.into()));
+                    for (url, picture) in std::iter::once(first).chain(others) {
+                        this.known.insert(url, picture);
                     }
 
                     cx.notify();

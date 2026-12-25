@@ -20,9 +20,11 @@ use super::game::{GameView, WIDE};
 use super::library::{LibraryEvent, LibraryView};
 use super::settings::open_settings;
 use crate::actions::{
-    GoBack, OpenSettings, Quit, ReloadGame, SearchAchievements, SearchLibrary, StoreChanges,
+    GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
-use crate::helpers::{Clickable as _, answers, error_title, logo, notice, picture_frame};
+use crate::helpers::{
+    Clickable as _, answers, bone, error_title, kind_icon, logo, notice, picture_frame,
+};
 use crate::services::{Files, Pictures, apply_appearance};
 
 /// How high the bar at the top of the window is.
@@ -280,7 +282,7 @@ impl MainView {
                         .ghost()
                         .small()
                         .icon(IconName::Settings)
-                        .tooltip("Settings")
+                        .tooltip_with_action("Settings", &OpenSettings, None)
                         .accessibility_label("Settings")
                         .cursor_pointer()
                         // Windows drags the window by whatever the pointer reaches the bar
@@ -298,9 +300,9 @@ impl MainView {
         wide: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let (app, progress) = {
+        let (app, progress, is_loading) = {
             let game = game.read(cx);
-            (game.app().clone(), game.progress_text())
+            (game.app().clone(), game.progress_text(), game.is_loading())
         };
         let artwork = Pictures::global(cx).update(cx, |it, _| it.artwork(&app.artwork));
         let library = self.library.clone();
@@ -314,7 +316,13 @@ impl MainView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(picture_frame(artwork, px(43.), px(20.), cx))
+                    .child(picture_frame(
+                        artwork,
+                        px(43.),
+                        px(20.),
+                        kind_icon(app.kind),
+                        cx,
+                    ))
                     .child(
                         div()
                             .id("game-name")
@@ -363,8 +371,8 @@ impl MainView {
                         }),
                 ),
             )
-            .children(progress.map(|progress| {
-                div()
+            .child(match progress {
+                Some(progress) => div()
                     .id("unlocked-count")
                     .test_support()
                     .min_w_0()
@@ -372,7 +380,10 @@ impl MainView {
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
                     .child(progress)
-            }))
+                    .into_any_element(),
+                None if is_loading => bone(px(110.), px(12.)).into_any_element(),
+                None => div().into_any_element(),
+            })
     }
 
     /// What the window shows when there is no library to show.
@@ -457,8 +468,13 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
     on_key(window, cx, |this, _: &StoreChanges, window, cx| {
         this.with_game(cx, |game, cx| game.store(window, cx));
     });
-    on_key(window, cx, |this, _: &ReloadGame, window, cx| {
-        this.with_game(cx, |game, cx| game.ask_to_reload(window, cx));
+    on_key(window, cx, |this, _: &Reload, window, cx| {
+        if this.game.is_some() {
+            this.with_game(cx, |game, cx| game.ask_to_reload(window, cx));
+        } else {
+            this.library
+                .update(cx, |library, cx| library.load(window, cx));
+        }
     });
     on_key(window, cx, |this, _: &SearchAchievements, window, cx| {
         this.with_game(cx, |game, cx| game.focus_search(window, cx));

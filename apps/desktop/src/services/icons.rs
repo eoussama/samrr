@@ -8,9 +8,15 @@ use gpui_kit::{AssetSource, Result, SharedString};
 icon_assets!(
     OwnIcons,
     [
+        AppWindow,
         ArrowLeft,
         ChartNoAxesColumn,
         Check,
+        Coffee,
+        Folder,
+        Gamepad2,
+        Heart,
+        Puzzle,
         RefreshCw,
         Search,
         SearchX,

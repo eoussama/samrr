@@ -2,32 +2,44 @@
 
 use std::path::Path;
 
+use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogClose;
+use gpui_kit::component::dialog::{Cancel, DialogClose};
 use gpui_kit::component::link::Link;
-use gpui_kit::component::radio::Radio;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, WindowExt as _, h_flex,
+    try_parse_color, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, PathPromptOptions, SharedString, Subscription,
-    TestSupportExt as _, Window, div, px,
+    App, Context, Div, Entity, Hsla, PathPromptOptions, Pixels, SharedString, Stateful,
+    Subscription, TestSupportExt as _, Window, div, px, rgb,
 };
 use samrr_storage::Place;
 
-use crate::helpers::Clickable as _;
+use crate::helpers::{Clickable as _, DIALOG, logo};
 use crate::services::{Appearance, Files, Settings, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
-const APPEARANCES: [(Appearance, &str); 3] = [
-    (Appearance::System, "Same as the system"),
-    (Appearance::Light, "Light"),
-    (Appearance::Dark, "Dark"),
+const APPEARANCES: [(Appearance, &str, &str); 3] = [
+    (Appearance::System, "appearance-system", "System"),
+    (Appearance::Light, "appearance-light", "Light"),
+    (Appearance::Dark, "appearance-dark", "Dark"),
 ];
+
+/// How wide the settings are.
+const WIDTH: Pixels = px(600.);
+
+/// How much room there is around what is on a card.
+const CARD_PADDING: Pixels = px(8.);
+
+/// How large the window is that is drawn on a card. Three of them fill the settings.
+const PREVIEW: (Pixels, Pixels) = (px(160.), px(84.));
+
+/// The color of the logo.
+const BRAND: u32 = 0x00e4_3716;
 
 /// What the player can decide about Samrr itself.
 pub(crate) struct SettingsView {
@@ -46,12 +58,13 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, _, _| {
         let title = h_flex()
             .justify_between()
-            .child("Settings")
+            .child(div().text_lg().child("Settings"))
             .child(div().child(DialogClose::new().trigger(|button| {
                 button
                     .ghost()
                     .small()
                     .icon(IconName::X)
+                    .tooltip_with_action("Close", &Cancel, Some(DIALOG))
                     .accessibility_label("Close")
                     .cursor_pointer()
             })));
@@ -59,7 +72,8 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
         dialog
             .title(title)
             .close_button(false)
-            .w(px(540.))
+            .w(WIDTH)
+            .p(px(20.))
             .child(view.clone())
     });
 }
@@ -116,142 +130,188 @@ impl SettingsView {
         .detach();
     }
 
-    /// Whether the window is light or dark.
+    /// Whether the window is light or dark: a card for each, with the window drawn on it.
     fn render_appearance(cx: &mut Context<Self>) -> impl IntoElement {
         let appearance = Settings::get(cx).appearance;
+        let theme = cx.theme();
+        let (light, dark) = (Look::of(&theme.light_theme), Look::of(&theme.dark_theme));
 
-        section("Appearance", "", cx).child(
-            h_flex().child(
-                TabBar::new("appearance")
-                    .segmented()
-                    .small()
-                    .selected_index(
-                        APPEARANCES
-                            .iter()
-                            .position(|(it, _)| *it == appearance)
-                            .unwrap_or_default(),
-                    )
-                    .children(APPEARANCES.map(|(_, name)| Tab::new().cursor_pointer().label(name)))
-                    .on_click(cx.listener(|_, index: &usize, window, cx| {
-                        Settings::update(cx, |it| it.appearance = APPEARANCES[*index].0);
-                        apply_appearance(window, cx);
-                        cx.notify();
-                    })),
-            ),
-        )
+        let cards = APPEARANCES.map(|(it, id, name)| {
+            let chosen = it == appearance;
+            let window = div()
+                .w(PREVIEW.0)
+                .h(PREVIEW.1)
+                .rounded(px(5.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(cx.theme().border);
+
+            choice(id, name, chosen, true, cx)
+                .flex_1()
+                .min_w_0()
+                .p(CARD_PADDING)
+                .rounded(px(8.))
+                .border_1()
+                .border_color(if chosen {
+                    cx.theme().primary
+                } else {
+                    cx.theme().border
+                })
+                .when(chosen, |card| card.bg(cx.theme().list_active))
+                .child(match it {
+                    Appearance::Light => window.child(light.draw()),
+                    Appearance::Dark => window.child(dark.draw()),
+                    // Half of each, as it can be either.
+                    Appearance::System => window.relative().child(light.draw()).child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .right_0()
+                            .w(PREVIEW.0 / 2.)
+                            .overflow_hidden()
+                            .child(div().ml(-PREVIEW.0 / 2.).child(dark.draw())),
+                    ),
+                })
+                .child(
+                    h_flex()
+                        .pt_2()
+                        .gap_2()
+                        .text_sm()
+                        .child(dot(chosen, cx))
+                        .child(name),
+                )
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    Settings::update(cx, |settings| settings.appearance = it);
+                    apply_appearance(window, cx);
+                    cx.notify();
+                }))
+                .test_support()
+        });
+
+        section("Appearance", "", cx).child(h_flex().gap_3().children(cards))
     }
 
     /// Where everything is kept, and where else it can be.
     fn render_places(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let files = self.files.read(cx);
         let place = files.storage().place().clone();
-        let moving = files.is_moving();
+        let can = !files.is_moving();
+        let in_folder = matches!(place, Place::Folder(_));
 
         section(
             "Files",
             "Where Samrr keeps its settings and the pictures it downloads.",
             cx,
         )
-        .child(Self::render_place(
-            "place-program",
-            "Beside Samrr",
-            "Take its folder along, and everything comes with it.".into(),
-            place == Place::Program,
-            moving,
-            |this, _, cx| this.move_to(Place::Program, cx),
-            cx,
-        ))
-        .child(Self::render_place(
-            "place-profile",
-            "In your user profile",
-            "Where the system expects programs to keep their files.".into(),
-            place == Place::Profile,
-            moving,
-            |this, _, cx| this.move_to(Place::Profile, cx),
-            cx,
-        ))
         .child(
-            h_flex()
-                .items_start()
-                .gap_3()
-                .child(Self::render_place(
-                    "place-folder",
-                    "In a folder you choose",
-                    match &place {
-                        Place::Folder(folder) => path_text(folder),
-                        _ => "Samrr makes a folder of its own in it.".into(),
-                    },
-                    matches!(place, Place::Folder(_)),
-                    moving,
-                    Self::choose_folder,
-                    cx,
-                ))
-                .when(matches!(place, Place::Folder(_)), |row| {
-                    row.child(
-                        Button::new("change-folder")
-                            .small()
-                            .flex_none()
-                            .label("Change…")
-                            .clickable(!moving)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.choose_folder(window, cx);
-                            })),
+            group(cx)
+                .child(
+                    Self::render_place(
+                        "place-program",
+                        "Beside Samrr",
+                        "Take its folder along, and everything comes with it.",
+                        place == Place::Program,
+                        can,
+                        |this, _, cx| this.move_to(Place::Program, cx),
+                        cx,
                     )
-                }),
+                    .test_support(),
+                )
+                .child(
+                    Self::render_place(
+                        "place-profile",
+                        "In your user profile",
+                        "Where the system expects programs to keep their files.",
+                        place == Place::Profile,
+                        can,
+                        |this, _, cx| this.move_to(Place::Profile, cx),
+                        cx,
+                    )
+                    .test_support(),
+                )
+                .child(
+                    Self::render_place(
+                        "place-folder",
+                        "In a folder you choose",
+                        "Samrr makes a folder of its own in it.",
+                        in_folder,
+                        can,
+                        Self::choose_folder,
+                        cx,
+                    )
+                    .when(in_folder, |row| {
+                        row.child(
+                            Button::new("change-folder")
+                                .small()
+                                .outline()
+                                .flex_none()
+                                .label("Change…")
+                                .clickable(can)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    // The row is not to take this for a click on itself.
+                                    cx.stop_propagation();
+                                    this.choose_folder(window, cx);
+                                })),
+                        )
+                    })
+                    .test_support(),
+                )
+                .child(self.render_state(cx)),
         )
-        .child(self.render_state(cx))
     }
 
     /// One of the places, which is moved to when it is clicked.
     fn render_place(
         id: &'static str,
         name: &'static str,
-        explanation: SharedString,
+        explanation: &'static str,
         chosen: bool,
-        moving: bool,
+        can: bool,
         choose: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
-    ) -> Div {
-        v_flex()
-            .flex_1()
-            .min_w_0()
+    ) -> Stateful<Div> {
+        let theme = cx.theme();
+        let over = theme.list_hover;
+
+        choice(id, name, chosen, can, cx)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_2p5()
+            .border_b_1()
+            .border_color(theme.border)
+            .when(chosen, |row| row.bg(theme.list_active))
+            .when(can && !chosen, |row| row.hover(|row| row.bg(over)))
+            .child(dot(chosen, cx))
             .child(
-                Radio::new(id)
-                    .label(name)
-                    .checked(chosen)
-                    .disabled(moving)
-                    .when(!moving, Styled::cursor_pointer)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if !chosen {
-                            choose(this, window, cx);
-                        }
-                    })),
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_sm().font_medium().child(name))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(explanation),
+                    ),
             )
-            .child(
-                div()
-                    .pl(px(24.))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(explanation),
-            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if can && !chosen {
+                    choose(this, window, cx);
+                }
+            }))
     }
 
-    /// Where everything is now, or what stands in the way of where it should be.
-    fn render_state(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// Where everything is now, and what stands in the way of where it should be.
+    fn render_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let files = self.files.read(cx);
-
-        if files.is_moving() {
-            return h_flex()
-                .gap_2()
-                .text_sm()
-                .text_color(theme.muted_foreground)
-                .child(Spinner::new().small())
-                .child("Moving everything…")
-                .into_any_element();
-        }
-
         let storage = files.storage();
+        let is_moving = files.is_moving();
+
         let wrong: Option<SharedString> = self
             .no_picker
             .clone()
@@ -260,11 +320,14 @@ impl SettingsView {
                 let problem = storage.problem()?;
 
                 Some(format!("Your user profile is used for now, because {problem}.").into())
-            });
+            })
+            .filter(|_| !is_moving);
 
         v_flex()
             .gap_1()
-            .text_sm()
+            .px_4()
+            .py_2p5()
+            .text_xs()
             .children(wrong.map(|wrong| {
                 div()
                     .id("files-problem")
@@ -273,11 +336,20 @@ impl SettingsView {
                     .child(wrong)
             }))
             .child(
-                div()
+                h_flex()
+                    .gap_2()
                     .text_color(theme.muted_foreground)
-                    .child(format!("Now in {}", storage.folder().display())),
+                    .child(if is_moving {
+                        Spinner::new().xsmall().into_any_element()
+                    } else {
+                        Icon::new(IconName::Folder).xsmall().into_any_element()
+                    })
+                    .child(div().flex_1().min_w_0().child(if is_moving {
+                        "Moving everything…".into()
+                    } else {
+                        path_text(storage.folder())
+                    })),
             )
-            .into_any_element()
     }
 }
 
@@ -285,49 +357,207 @@ impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("settings-view")
+            .pt_2()
             .gap_6()
-            .pb_2()
             .child(Self::render_appearance(cx))
             .child(self.render_places(cx))
             .child(render_about(cx))
     }
 }
 
-/// Which Samrr this is, who made it, and how to thank them.
-fn render_about(cx: &App) -> impl IntoElement {
-    section("About", "", cx).child(
+/// The colors a window is drawn with on a card.
+struct Look {
+    bar: Hsla,
+    page: Hsla,
+    line: Hsla,
+    text: Hsla,
+    button: Hsla,
+}
+
+impl Look {
+    /// The colors of a theme. One that it leaves to the components is seen through.
+    fn of(theme: &ThemeConfig) -> Self {
+        let colors = &theme.colors;
+        let color = |name: &Option<SharedString>| {
+            name.as_ref()
+                .and_then(|name| try_parse_color(name).ok())
+                .unwrap_or_default()
+        };
+
+        Self {
+            bar: color(&colors.title_bar),
+            page: color(&colors.background),
+            line: color(&colors.border),
+            text: color(&colors.muted_foreground).opacity(0.55),
+            button: color(&colors.primary),
+        }
+    }
+
+    /// The window as it is with a game open: a bar, a table, and what is to change beside it.
+    fn draw(&self) -> Div {
+        let bar = |width: f32, height: f32| div().w(px(width)).h(px(height)).rounded(px(1.5));
+
         v_flex()
-            .gap_2()
-            .text_sm()
+            .w(PREVIEW.0)
+            .h(PREVIEW.1)
+            .bg(self.page)
             .child(
                 h_flex()
-                    .gap_1()
-                    .child(div().id("version").test_support().child(concat!(
-                        "Samrr ",
-                        env!("CARGO_PKG_VERSION"),
-                        ", made by"
-                    )))
-                    .child(link("author", "Oussama Essamadi", "https://ouss.es")),
+                    .flex_none()
+                    .h(px(14.))
+                    .px(px(6.))
+                    .gap(px(4.))
+                    .bg(self.bar)
+                    .border_b_1()
+                    .border_color(self.line)
+                    .child(div().size(px(6.)).rounded_full().bg(rgb(BRAND)))
+                    .child(bar(34., 3.).bg(self.text)),
             )
             .child(
                 h_flex()
-                    .gap_4()
-                    .child(link("tip", "Leave a tip", "https://to.ouss.es/tip"))
-                    .child(link(
-                        "sponsor",
-                        "Sponsor on GitHub",
-                        "https://github.com/sponsors/eoussama",
-                    )),
-            ),
+                    .flex_1()
+                    .items_start()
+                    .child(v_flex().flex_1().p(px(6.)).gap(px(6.)).children(
+                        [56., 42., 62., 48.].map(|width| {
+                            h_flex()
+                                .gap(px(5.))
+                                .child(bar(7., 7.).bg(self.line))
+                                .child(bar(width, 3.).bg(self.text))
+                        }),
+                    ))
+                    .child(
+                        v_flex()
+                            .flex_none()
+                            .w(px(44.))
+                            .h_full()
+                            .p(px(6.))
+                            .justify_between()
+                            .bg(self.bar)
+                            .border_l_1()
+                            .border_color(self.line)
+                            .child(bar(24., 3.).bg(self.text))
+                            .child(bar(31., 8.).bg(self.button)),
+                    ),
+            )
+    }
+}
+
+/// Which Samrr this is, who made it, and how to thank them.
+fn render_about(cx: &App) -> impl IntoElement {
+    let button = |id, name, icon, address: &'static str| {
+        Button::new(id)
+            .small()
+            .outline()
+            .icon(icon)
+            .label(name)
+            .cursor_pointer()
+            .on_click(move |_, _, cx| cx.open_url(address))
+    };
+
+    section("About", "", cx).child(
+        group(cx).child(
+            h_flex()
+                .gap_3()
+                .px_4()
+                .py_3()
+                .child(logo(px(34.)))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .id("version")
+                                .test_support()
+                                .text_sm()
+                                .font_medium()
+                                .child(concat!("Samrr ", env!("CARGO_PKG_VERSION"))),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Made by")
+                                .child(
+                                    div().id("author").test_support().child(
+                                        Link::new("author-link")
+                                            .href("https://ouss.es")
+                                            .child("Oussama Essamadi"),
+                                    ),
+                                ),
+                        ),
+                )
+                .child(button(
+                    "tip",
+                    "Leave a tip",
+                    IconName::Coffee,
+                    "https://to.ouss.es/tip",
+                ))
+                .child(button(
+                    "sponsor",
+                    "Sponsor on GitHub",
+                    IconName::Heart,
+                    "https://github.com/sponsors/eoussama",
+                )),
+        ),
     )
 }
 
-/// A text that opens an address in the browser.
-fn link(id: &'static str, text: &'static str, address: &'static str) -> impl IntoElement {
+/// Something that is chosen among others by clicking anywhere on it, or from the keyboard.
+fn choice(
+    id: &'static str,
+    name: &'static str,
+    chosen: bool,
+    can: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let ring = cx.theme().ring;
+
     div()
         .id(id)
-        .test_support()
-        .child(Link::new(text).href(address).child(text))
+        .role(Role::RadioButton)
+        .aria_label(name)
+        .aria_toggled(if chosen {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .focusable()
+        .tab_stop(true)
+        .focus_visible(|it| it.border_color(ring))
+        .when(can, Styled::cursor_pointer)
+        .when(!can, |it| it.opacity(0.6))
+}
+
+/// The dot that says which of them is chosen.
+fn dot(chosen: bool, cx: &App) -> Div {
+    let theme = cx.theme();
+
+    h_flex()
+        .flex_none()
+        .size(px(16.))
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(if chosen { theme.primary } else { theme.input })
+        .when(chosen, |dot| {
+            dot.bg(theme.primary).child(
+                div()
+                    .size(px(6.))
+                    .rounded_full()
+                    .bg(theme.primary_foreground),
+            )
+        })
+}
+
+/// Rows that belong together, in a frame.
+fn group(cx: &App) -> Div {
+    v_flex()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(cx.theme().border)
+        .overflow_hidden()
 }
 
 /// A part of the settings, under its name.

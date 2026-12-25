@@ -7,6 +7,7 @@ use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 
 use super::view::{GameView, Task};
+use crate::actions::Reload;
 use crate::helpers::Clickable as _;
 
 impl GameView {
@@ -17,6 +18,11 @@ impl GameView {
         let all = game.achievements.len();
 
         (all > 0).then(|| format!("{} of {all} unlocked", game.unlocked_count()))
+    }
+
+    /// Whether Steam is still asked for the game, and there is nothing of it to show yet.
+    pub(crate) fn is_loading(&self) -> bool {
+        self.editor.is_none() && self.task.is_some()
     }
 
     /// Reloading, showing the game in Steam, and resetting it.
@@ -36,7 +42,7 @@ impl GameView {
                     .small()
                     .icon(IconName::RefreshCw)
                     .label("Reload")
-                    .tooltip("Ask Steam again where you stand")
+                    .tooltip_with_action("Ask Steam again where you stand", &Reload, None)
                     .loading(self.task == Some(Task::Load))
                     .clickable(idle)
                     .occlude()

@@ -4,6 +4,7 @@ mod common;
 
 use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer};
 use gpui_kit::TestAppContext;
+use gpui_kit::component::ActiveTheme as _;
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam};
@@ -14,7 +15,7 @@ fn shows_the_games_and_searches_them(cx: &mut TestAppContext) {
 
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     samrr.write("tide");
     assert_eq!(samrr.shown(), ["Tidebreaker"]);
 
@@ -26,7 +27,7 @@ fn shows_the_games_and_searches_them(cx: &mut TestAppContext) {
 fn finds_nothing_without_a_fuss(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     samrr.write("nothing like it");
     samrr.press("enter");
 
@@ -75,7 +76,7 @@ fn opens_an_app_by_its_number_when_the_list_does_not_have_it(cx: &mut TestAppCon
 
     let mut samrr = Samrr::open_on(cx, steam, computer());
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     samrr.write("40");
     assert_eq!(samrr.shown().len(), 0);
 
@@ -141,6 +142,23 @@ fn losing_a_date_is_asked_about_and_nothing_else_is(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn no_key_loses_a_date(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.lock(&[1]);
+
+    for key in ["enter", "escape"] {
+        samrr.press("ctrl-s");
+        samrr.press(key);
+        samrr.let_time_pass();
+
+        assert!(!samrr.is_there("ok"), "{key}");
+        assert!(samrr.is_unlocked_in_steam(1), "{key}");
+        assert_eq!(samrr.game(unstored), 1, "{key}");
+    }
+}
+
+#[gpui_kit::test]
 fn what_was_stored_can_be_undone(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
@@ -199,7 +217,7 @@ fn a_click_with_shift_selects_up_to_it(cx: &mut TestAppContext) {
 fn the_keyboard_is_enough(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     samrr.write("keep");
     samrr.press("enter");
     samrr.wait_for_game(KEEP);
@@ -349,15 +367,15 @@ fn games_are_chosen_with_the_arrow_keys(cx: &mut TestAppContext) {
     samrr.wait_for_game(TIDE);
 
     // In the menu they are under each other.
-    samrr.press(SEARCH);
+    samrr.press("ctrl-k");
     samrr.press("down");
     samrr.press("enter");
     samrr.wait_for_game(KEEP);
 
     // The same keys put the menu away.
-    samrr.press(SEARCH);
+    samrr.press("ctrl-k");
     assert!(samrr.is_there("search-library"));
-    samrr.press(SEARCH);
+    samrr.press("ctrl-k");
     assert!(!samrr.is_there("search-library"));
 }
 
@@ -367,7 +385,7 @@ fn the_keys_work_after_the_library_was_put_away(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     assert!(samrr.is_there("search-library"));
     samrr.press("escape");
     assert!(!samrr.is_there("search-library"));
@@ -382,7 +400,7 @@ fn another_game_is_found_from_the_keyboard(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
 
-    samrr.press("ctrl-l");
+    samrr.press("ctrl-k");
     samrr.write("tide");
     samrr.press("enter");
     samrr.wait_for_game(TIDE);
@@ -661,6 +679,35 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn shows_where_everything_will_be_while_steam_is_asked(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    assert!(!samrr.is_there("library-loading"));
+
+    samrr.click(("app", KEEP));
+    assert!(samrr.is_there("game-loading"));
+
+    // What does not depend on the game is there already, and works.
+    samrr.click_label("Statistics");
+    samrr.click_label("Achievements");
+    assert!(samrr.is_there("changes"));
+
+    samrr.wait_for_game(KEEP);
+    assert!(!samrr.is_there("game-loading"));
+}
+
+#[gpui_kit::test]
+fn the_window_is_as_light_or_dark_as_the_card_that_is_chosen(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("settings");
+
+    for (card, dark) in [("appearance-dark", true), ("appearance-light", false)] {
+        samrr.click(card);
+
+        assert_eq!(samrr.act(|_, cx| cx.theme().is_dark()), dark, "{card}");
+    }
+}
+
+#[gpui_kit::test]
 fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.click("settings");
@@ -677,13 +724,6 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
 }
 
 /// How many changes of a game are not stored.
-/// The keys that look for a game.
-const SEARCH: &str = if cfg!(target_os = "macos") {
-    "cmd-k"
-} else {
-    "ctrl-k"
-};
-
 fn unstored(game: &samrr_desktop::GameView) -> usize {
     game.change_count()
 }

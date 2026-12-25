@@ -6,7 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EntityId, Global, Pixels, RenderImage, Task, Window,
+    App, AppContext as _, Context, Entity, EntityId, Global, ImageCacheError, Pixels, RenderImage,
+    Task, Window,
 };
 use image::imageops::FilterType;
 use image::{DynamicImage, Frame};
@@ -48,10 +49,13 @@ pub(crate) struct DecodedPictures {
     clock: u64,
 }
 
+/// A picture that is ready, or why there is none.
+type Made = Result<Arc<RenderImage>, ImageCacheError>;
+
 /// A picture, and when it was last drawn.
 struct Decoded {
-    /// The picture, or `None` while it is not ready, and for good when it cannot be read.
-    image: Option<Arc<RenderImage>>,
+    /// The picture, or why it cannot be read, or `None` while it is not ready.
+    image: Option<Made>,
 
     /// The views to draw again once it is ready.
     waiting: HashSet<EntityId>,
@@ -91,7 +95,7 @@ impl DecodedPictures {
         (width, height): (Pixels, Pixels),
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Arc<RenderImage>> {
+    ) -> Option<Made> {
         let key = SizedPicture {
             source: source.clone(),
             width: on_screen(width, window),
@@ -129,7 +133,7 @@ impl DecodedPictures {
                 let Some(picture) = this.pictures.get_mut(&key) else {
                     return;
                 };
-                picture.image = image.map(Arc::new);
+                picture.image = Some(image.map(Arc::new));
 
                 for view in picture.waiting.drain() {
                     App::notify(cx, view);
@@ -154,7 +158,7 @@ impl DecodedPictures {
             .map(|(key, _)| key.clone());
 
         if let Some(picture) = oldest.and_then(|key| self.pictures.remove(&key))
-            && let Some(image) = picture.image
+            && let Some(Ok(image)) = picture.image
         {
             cx.drop_image(image, Some(window));
         }
@@ -167,15 +171,17 @@ fn on_screen(length: Pixels, window: &Window) -> u32 {
     (f32::from(length) * window.scale_factor()).round().max(1.) as u32
 }
 
-/// Read a picture and bring it to its size, or `None` when it cannot be read.
-fn decode(wanted: &SizedPicture) -> Option<RenderImage> {
+/// Read a picture and bring it to its size.
+fn decode(wanted: &SizedPicture) -> Result<RenderImage, ImageCacheError> {
     let picture = match &wanted.source {
-        PictureSource::File(path) => image::load_from_memory(&fs::read(path).ok()?),
+        PictureSource::File(path) => image::load_from_memory(
+            &fs::read(path).map_err(|error| ImageCacheError::Io(Arc::new(error)))?,
+        ),
         PictureSource::Logo => image::load_from_memory(LOGO),
     }
-    .ok()?;
+    .map_err(|error| ImageCacheError::Image(Arc::new(error)))?;
 
-    Some(RenderImage::new(vec![Frame::new(resize(
+    Ok(RenderImage::new(vec![Frame::new(resize(
         &picture,
         wanted.width,
         wanted.height,
