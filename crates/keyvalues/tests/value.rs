@@ -100,3 +100,9 @@ fn a_section_is_built_and_walked_in_order() {
     assert_eq!(section.section("first"), None);
     assert_eq!(section.into_iter().count(), 2);
 }
+
+#[test]
+fn a_section_knows_whether_there_is_anything_in_it() {
+    assert!(Section::new().is_empty());
+    assert!(!Section::new().with("a", 1).is_empty());
+}

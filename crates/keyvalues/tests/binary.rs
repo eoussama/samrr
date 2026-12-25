@@ -200,6 +200,10 @@ fn refuses_sections_nested_too_deep() {
         read_binary(&bytes),
         Err(ParseError::TooDeep { limit: MAX_DEPTH })
     );
+
+    // As deep as it may be is not too deep.
+    let deepest = (0..MAX_DEPTH).fold(Section::new(), |inner, _| Section::new().with("a", inner));
+    assert_eq!(read_binary(&write_binary(&deepest)), Ok(deepest));
 }
 
 #[test]

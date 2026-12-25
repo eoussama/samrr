@@ -183,4 +183,8 @@ fn refuses_sections_nested_too_deep() {
         read_text(&text),
         Err(ParseError::TooDeep { limit: MAX_DEPTH })
     );
+
+    // As deep as it may be is not too deep.
+    let deepest = "a {".repeat(MAX_DEPTH) + &"}".repeat(MAX_DEPTH);
+    assert!(read_text(&deepest).is_ok());
 }

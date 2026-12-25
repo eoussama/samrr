@@ -216,3 +216,23 @@ fn what_was_stored_can_be_undone_where_the_game_allows_the_way_back() {
         },
     );
 }
+
+#[test]
+fn counts_what_is_unlocked_and_what_changes() {
+    let mut editor = editor();
+    assert!(editor.changes().is_empty());
+    assert_eq!(editor.changes().len(), 0);
+
+    editor.set_unlocked(0, true).unwrap();
+    editor.set_unlocked(1, false).unwrap();
+    editor.set_stat(0, "4").unwrap();
+
+    assert!(!editor.changes().is_empty());
+    assert_eq!(editor.changes().len(), 3);
+
+    // What Steam has is counted without the changes.
+    let mut game = editor.game().clone();
+    assert_eq!(game.unlocked_count(), 1);
+    game.achievements[0].unlocked = true;
+    assert_eq!(game.unlocked_count(), 2);
+}

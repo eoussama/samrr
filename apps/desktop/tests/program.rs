@@ -74,12 +74,19 @@ fn finds_its_place_and_its_library_when_it_is_started() {
     }
 }
 
-/// How many programs a program has started that still run, from whichever of its threads.
+/// How many programs a program has started that still run.
 fn agents_of(program: &Child) -> usize {
-    fs::read_dir(format!("/proc/{}/task", program.id()))
-        .into_iter()
-        .flatten()
-        .filter_map(|thread| fs::read_to_string(thread.ok()?.path().join("children")).ok())
-        .map(|children| children.split_whitespace().count())
-        .sum()
+    let parent = program.id().to_string();
+
+    // After its name in brackets, a program has its state and then the number of its parent.
+    fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| fs::read_to_string(entry.ok()?.path().join("stat")).ok())
+        .filter(|stat| {
+            stat.rsplit(')')
+                .next()
+                .and_then(|rest| rest.split_whitespace().nth(1))
+                == Some(parent.as_str())
+        })
+        .count()
 }
