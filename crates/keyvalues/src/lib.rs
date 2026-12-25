@@ -6,8 +6,8 @@
 //! game defines. The text form, known as VDF, holds what it configures, such as the folders
 //! games are installed in.
 //!
-//! [`read_binary`] turns the binary form into a [`Section`], and [`write_binary`] turns a
-//! [`Section`] back into it.
+//! [`read_binary`] and [`read_text`] turn either form into a [`Section`], and [`write_binary`]
+//! turns a [`Section`] back into the binary form.
 
 mod consts;
 mod errors;
@@ -16,5 +16,7 @@ mod types;
 
 pub use consts::MAX_DEPTH;
 pub use errors::ParseError;
-pub use helpers::{BinaryOptions, read_binary, read_binary_prefix, read_binary_with, write_binary};
+pub use helpers::{
+    BinaryOptions, read_binary, read_binary_prefix, read_binary_with, read_text, write_binary,
+};
 pub use types::{Entry, Section, Value};
