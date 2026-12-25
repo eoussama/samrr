@@ -60,3 +60,16 @@ jobs:
 
       - name: Check
         run: cargo xtask check
+
+      # What was built, to be tried on a computer that has Steam, which no runner does.
+      - name: Keep the Programs
+        uses: actions/upload-artifact@v7
+        with:
+          name: samrr-${{ runner.os }}
+          path: |
+            target/release/samrr
+            target/release/samrr-cli
+            target/release/samrr.exe
+            target/release/samrr-cli.exe
+          if-no-files-found: error
+          retention-days: 14
