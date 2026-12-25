@@ -342,7 +342,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
             .update(cx, |library, cx| library.focus_search(window, cx));
     });
     on_key(window, cx, |this, _: &Quit, window, cx| {
-        this.close(window, cx)
+        this.close(window, cx);
     });
     on_key(window, cx, |this, _: &StoreChanges, window, cx| {
         this.with_game(cx, |game, cx| game.store(window, cx));

@@ -80,7 +80,9 @@ impl ListDelegate for LibraryDelegate {
         Some(
             ListItem::new(("app", app.id))
                 .h(px(48.))
-                .px_2()
+                .pl_2()
+                // The scrollbar is drawn over the end of the row.
+                .pr_3()
                 .rounded(px(6.))
                 .when(is_open, |item| item.bg(cx.theme().sidebar_accent))
                 .child(row),

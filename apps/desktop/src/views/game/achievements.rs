@@ -155,7 +155,8 @@ impl GameView {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .px_3()
+                    .pl_3()
+                    .pr_1()
                     .child(List::new(&self.achievements)),
             )
     }
@@ -295,7 +296,9 @@ impl GameView {
         Some(
             ListItem::new(("achievement", place))
                 .h(px(64.))
-                .px_2()
+                .pl_2()
+                // The scrollbar is drawn over the end of the row.
+                .pr_4()
                 .rounded(px(6.))
                 .when(changed, |item| item.bg(cx.theme().list_active))
                 .child(row),

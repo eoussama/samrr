@@ -46,7 +46,8 @@ impl GameView {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .px_3()
+                .pl_3()
+                .pr_1()
                 .child(
                     uniform_list("stats", stats, cx.processor(Self::render_stat_rows))
                         .size_full()
@@ -135,7 +136,9 @@ impl GameView {
             .id(("stat", place))
             .w_full()
             .h(px(56.))
-            .px_2()
+            .pl_2()
+            // The scrollbar is drawn over the end of the row.
+            .pr_4()
             .gap_4()
             .rounded(px(6.))
             .when(changed, |row| row.bg(theme.list_active))

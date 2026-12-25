@@ -445,7 +445,7 @@ impl Render for LibraryView {
             .size_full()
             .bg(cx.theme().sidebar)
             .child(self.render_header(cx))
-            .child(div().flex_1().min_h_0().px_1().child(List::new(&self.list)))
+            .child(div().flex_1().min_h_0().pl_1().child(List::new(&self.list)))
             .child(self.render_footer(cx))
     }
 }
