@@ -15,4 +15,4 @@ pub use helpers::{
     AppInfoFile, Library, achievement_icon_url, artwork_url, describe_app, filter_apps, list_apps,
     local_artwork,
 };
-pub use types::{Account, App, AppFilter, AppKind, AppList, Artwork};
+pub use types::{Account, App, AppFilter, AppKind, AppList, Artwork, Difference, System};

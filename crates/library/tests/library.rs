@@ -9,8 +9,8 @@ use samrr_fake_steam::{
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
-    Account, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, Artwork, Library,
-    achievement_icon_url, describe_app, filter_apps, list_apps, local_artwork,
+    Account, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, Artwork, Difference,
+    Library, System, achievement_icon_url, describe_app, filter_apps, list_apps, local_artwork,
 };
 use tempfile::tempdir;
 
@@ -249,17 +249,17 @@ fn tells_apps_of_the_same_name_apart() {
     let told: Vec<_> = list
         .apps
         .iter()
-        .map(|app| (app.id, app.told_apart_by.as_deref()))
+        .map(|app| (app.id, app.told_apart_by.clone()))
         .collect();
 
     assert_eq!(
         told,
         [
-            (1, Some("Windows")),
-            (2, Some("Mac")),
-            (3, Some("App 3")),
-            (4, Some("App 4")),
-            (5, Some("App 5")),
+            (1, Some(Difference::Systems(vec![System::Windows]))),
+            (2, Some(Difference::Systems(vec![System::Mac]))),
+            (3, Some(Difference::Number)),
+            (4, Some(Difference::Number)),
+            (5, Some(Difference::Number)),
             // Nothing else has this name, so there is nothing to tell.
             (6, None),
         ],

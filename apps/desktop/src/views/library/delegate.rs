@@ -1,15 +1,16 @@
 //! The rows of the library.
 
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, Entity, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
+    Context, Entity, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use samrr_library::App;
 
 use super::view::LibraryView;
-use crate::helpers::{bone, kind_icon, picture_frame, text_bone};
+use crate::helpers::{bone, difference_mark, difference_text, kind_icon, picture_frame, text_bone};
 use crate::services::Pictures;
 
 /// How large the picture on a row is.
@@ -34,17 +35,6 @@ pub(super) fn render_row_bones() -> impl IntoElement {
                 .child(bone(PICTURE.0, PICTURE.1))
                 .child(div().flex_1().child(text_bone(row, px(12.))))
         }))
-}
-
-/// What tells an app from another of the same name, for the end of the line its name is on.
-pub(super) fn twin_mark(told_apart_by: Option<String>, cx: &gpui_kit::App) -> Option<Div> {
-    told_apart_by.map(|mark| {
-        div()
-            .flex_none()
-            .text_xs()
-            .text_color(cx.theme().muted_foreground)
-            .child(mark)
-    })
 }
 
 /// The apps that are shown, a row for each.
@@ -134,9 +124,14 @@ impl ListDelegate for LibraryDelegate {
                     .text_sm()
                     .truncate()
                     .when(is_open, StyledExt::font_semibold)
-                    .child(SharedString::from(app.name)),
+                    .child(SharedString::from(app.name.clone())),
             )
-            .children(twin_mark(app.told_apart_by, cx));
+            .children(difference_mark(&app, cx).map(|mark| {
+                let words = difference_text(&app).unwrap_or_default();
+
+                mark.id("difference")
+                    .tooltip(move |window, cx| Tooltip::new(words.clone()).build(window, cx))
+            }));
 
         Some(
             ListItem::new(("app", app.id))

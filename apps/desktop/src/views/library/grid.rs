@@ -11,9 +11,8 @@ use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
 };
 
-use super::delegate::twin_mark;
 use super::view::{LibraryEvent, LibraryView};
-use crate::helpers::{bone, kind_icon, picture_frame, text_bone};
+use crate::helpers::{bone, difference_mark, difference_text, kind_icon, picture_frame, text_bone};
 use crate::services::Pictures;
 
 /// How much room there is on both sides of the page.
@@ -144,6 +143,7 @@ impl LibraryView {
         };
         let artwork = Pictures::global(cx).update(cx, |pictures, _| pictures.artwork(&app.artwork));
         let name = SharedString::from(app.name.clone());
+        let words = difference_text(&app).map(SharedString::from);
         let theme = cx.theme();
         let (over, under) = (theme.list_hover, theme.accent);
 
@@ -179,10 +179,24 @@ impl LibraryView {
                             .truncate()
                             .child(name.clone()),
                     )
-                    .children(twin_mark(app.told_apart_by.clone(), cx)),
+                    .children(difference_mark(&app, cx)),
             )
-            // The name does not always fit.
-            .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+            // The name does not always fit, and not everyone knows a mark.
+            .tooltip(move |window, cx| {
+                let (name, words) = (name.clone(), words.clone());
+
+                Tooltip::element(move |_, cx| {
+                    v_flex()
+                        .child(name.clone())
+                        .children(words.clone().map(|words| {
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(words)
+                        }))
+                })
+                .build(window, cx)
+            })
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(LibraryEvent::Open(app.clone()))));
 
         Some(game.into_any_element())

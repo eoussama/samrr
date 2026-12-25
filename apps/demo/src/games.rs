@@ -107,7 +107,7 @@ pub(crate) fn all() -> Vec<FakeApp> {
     let mut games = vec![lantern_keep()];
 
     for (number, name) in (1..).zip(OTHERS) {
-        games.push(small_game(FIRST + number * 10, name));
+        games.push(small_game(FIRST + number * 10, name).for_systems("windows,linux"));
     }
 
     games.push(FakeApp::game(FIRST + 1, "Lantern Keep Demo").of_kind("Demo"));

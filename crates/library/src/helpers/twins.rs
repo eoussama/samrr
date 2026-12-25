@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::types::App;
+use crate::types::{App, Difference, System};
 
 /// Say of each app that shares its name with another what tells it from that one: the systems it
 /// is for, or its number when they are for the same.
@@ -22,32 +22,28 @@ pub(crate) fn tell_apart(apps: &mut [App], systems: &HashMap<u32, String>) {
     for places in named.into_values().filter(|places| places.len() > 1) {
         let made_for: Vec<_> = places
             .iter()
-            .map(|place| systems.get(&apps[*place].id).and_then(|it| names_of(it)))
+            .map(|place| {
+                systems
+                    .get(&apps[*place].id)
+                    .map_or_else(Vec::new, |list| read_systems(list))
+            })
             .collect();
 
-        for (place, names) in places.iter().zip(&made_for) {
-            let app = &mut apps[*place];
-            let is_alone = made_for.iter().filter(|it| *it == names).count() == 1;
+        for (place, it) in places.iter().zip(&made_for) {
+            let is_alone = made_for.iter().filter(|other| *other == it).count() == 1;
 
-            app.told_apart_by = names
-                .clone()
-                .filter(|_| is_alone)
-                .or_else(|| Some(format!("App {}", app.id)));
+            apps[*place].told_apart_by = Some(if is_alone && !it.is_empty() {
+                Difference::Systems(it.clone())
+            } else {
+                Difference::Number
+            });
         }
     }
 }
 
-/// The systems of a list, as they are read, or `None` when it has none that is known.
-fn names_of(list: &str) -> Option<String> {
-    let names: Vec<_> = list
-        .split(',')
-        .filter_map(|system| match system.trim() {
-            "windows" => Some("Windows"),
-            "macos" => Some("Mac"),
-            "linux" => Some("Linux"),
-            _ => None,
-        })
-        .collect();
-
-    (!names.is_empty()).then(|| names.join(", "))
+/// The systems of a list with commas between them, but for those that are not known.
+fn read_systems(list: &str) -> Vec<System> {
+    list.split(',')
+        .filter_map(|name| System::from_steam(name.trim()))
+        .collect()
 }

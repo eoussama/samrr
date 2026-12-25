@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::AppKind;
+use super::{AppKind, Difference};
 use crate::errors::AppInfoError;
 
 /// Where the artwork of an app is.
@@ -35,7 +35,7 @@ pub struct App {
 
     /// What tells it from another app of the same name, when the library has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub told_apart_by: Option<String>,
+    pub told_apart_by: Option<Difference>,
 }
 
 /// The apps of the library.

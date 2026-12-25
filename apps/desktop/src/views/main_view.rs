@@ -23,7 +23,8 @@ use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{
-    Clickable as _, answers, bone, error_title, kind_icon, logo, notice, picture_frame,
+    Clickable as _, answers, bone, difference_mark, error_title, kind_icon, logo, notice,
+    picture_frame,
 };
 use crate::services::{Files, Pictures, apply_appearance};
 
@@ -330,8 +331,9 @@ impl MainView {
                             .max_w(px(if wide { 260. } else { 150. }))
                             .truncate()
                             .font_semibold()
-                            .child(SharedString::from(app.name)),
-                    ),
+                            .child(SharedString::from(app.name.clone())),
+                    )
+                    .children(difference_mark(&app, cx)),
             );
 
         h_flex()
