@@ -214,7 +214,10 @@ class User final : public IUser {
 public:
     HSteamUser GetHSteamUser() override { return kUser; }
     bool BLoggedOn() override { return !has("offline"); }
-    SteamId GetSteamID() override { return SteamId{account_}; }
+    SteamId GetSteamID() override {
+        // Whoever signs in next is somebody else.
+        return SteamId{account_ + (has("other-account") ? 2 : 0)};
+    }
 
 private:
     // Kept in the object, so that it matters which one is asked.
@@ -300,7 +303,8 @@ public:
     const char* GetAchievementName(uint32_t) override { return ""; }
 
     SteamAPICall RequestUserStats(SteamId user) override {
-        if (user.all() != kAccount || has("deaf") || read_state().start != g_state.start) {
+        const SteamId account = SteamId{kAccount + (has("other-account") ? 2 : 0)};
+        if (user.all() != account.all() || has("deaf") || read_state().start != g_state.start) {
             return 0;
         }
         if (has("silent")) {
@@ -318,11 +322,11 @@ public:
         // Another game's word comes first, which is not to be taken for this one's, after
         // something else that says nothing.
         g_callbacks.push_back(Callback{kSomethingElse, {}});
-        tell_half(StatsReceived{game_id(app), kFail, SteamId{kAccount}});
-        tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
+        tell_half(StatsReceived{game_id(app), kFail, account});
+        tell(StatsReceived{game_id(app + 1), kFail, account});
         tell(StatsReceived{game_id(app),
                            has("no-connection") ? kNoConnection : owned ? kOk : kFail,
-                           SteamId{kAccount}});
+                           account});
         // The same game is asked about for friends, whose answers are not the player's.
         tell(StatsReceived{game_id(app), kInvalidParam, SteamId{kAccount + 1}});
         return 1;

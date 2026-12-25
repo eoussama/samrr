@@ -594,6 +594,58 @@ fn a_game_goes_on_with_a_steam_that_was_started_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn changes_for_one_account_are_not_stored_for_another(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    let kind = |samrr: &mut Samrr| samrr.game(|game| game.error().map(|error| error.kind));
+
+    // Steam is started again, and somebody else signs in.
+    tell_client(&root, |said| {
+        format!("start\tanother\noption\tother-account\n{said}")
+    });
+    let before = fs::read_to_string(root.join("state.txt")).unwrap();
+    for expected in [AgentErrorKind::NotRunning, AgentErrorKind::OtherAccount] {
+        samrr.press("ctrl-s");
+        samrr.wait_for_game(KEEP);
+        assert_eq!(kind(&mut samrr), Some(expected));
+        assert_eq!(samrr.game(unstored), 1);
+    }
+    assert_eq!(fs::read_to_string(root.join("state.txt")).unwrap(), before);
+
+    // Once it is read where this one stands, it can be changed as well.
+    samrr.press("ctrl-r");
+    samrr.click_label("Discard and reload");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(kind(&mut samrr), None);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
+}
+
+#[gpui_kit::test]
+fn what_was_stored_for_one_account_is_not_undone_for_another(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["leave-after-store"]);
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+
+    behave(&root);
+    misbehave(&root, "other-account");
+    samrr.click("try-game-again");
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.is_unlocked_in_steam(0));
+    assert!(!samrr.is_there("undo-stored"));
+}
+
+#[gpui_kit::test]
 fn what_was_stored_can_be_undone_also_when_it_was_not_read_back(cx: &mut TestAppContext) {
     let steam = FakeSteam::with_options(&apps(), &["leave-after-store"]);
     let root = steam.install().root().to_owned();
@@ -1210,6 +1262,28 @@ fn a_library_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext)
     samrr.press("ctrl-r");
     samrr.wait_until(|main, cx| !main.library().read(cx).shown().is_empty());
     assert!(!samrr.is_there("failure"));
+}
+
+#[gpui_kit::test]
+fn a_library_that_is_not_read_again_stays_and_says_so(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    let read =
+        |main: &samrr_desktop::MainView, cx: &gpui_kit::App| !main.library().read(cx).is_loading();
+    assert!(!samrr.is_there("library-warning"));
+
+    misbehave(&root, "no-pipe");
+    samrr.click("reload-library");
+    samrr.wait_until(read);
+    assert!(samrr.is_there("library-warning"));
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+    assert!(!samrr.is_there("failure"));
+
+    behave(&root);
+    samrr.click("reload-library");
+    samrr.wait_until(read);
+    assert!(!samrr.is_there("library-warning"));
 }
 
 #[gpui_kit::test]

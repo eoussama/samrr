@@ -32,6 +32,7 @@ pub(crate) fn error_title(kind: AgentErrorKind) -> &'static str {
         AgentErrorKind::NothingToManage => "Nothing to manage here",
         AgentErrorKind::Refused => "Steam did not take the changes",
         AgentErrorKind::Unanswered => "Steam did not answer",
+        AgentErrorKind::OtherAccount => "Another account is signed in",
         AgentErrorKind::Unread => "Done, but not read back",
         AgentErrorKind::Other => "Something went wrong",
     }
@@ -68,6 +69,7 @@ mod tests {
             AgentErrorKind::NothingToManage,
             AgentErrorKind::Refused,
             AgentErrorKind::Unanswered,
+            AgentErrorKind::OtherAccount,
             AgentErrorKind::Unread,
             AgentErrorKind::Other,
         ];

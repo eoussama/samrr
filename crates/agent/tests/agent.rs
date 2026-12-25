@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STORE_TIME};
+use samrr_fake_steam::{
+    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
+};
 
 /// The game the tests are about.
 const GAME: u32 = 9_000_010;
@@ -88,6 +90,7 @@ fn says_what_it_talks_to() {
 
     let agent = start(&steam, None).unwrap();
 
+    assert_eq!(agent.account().steam_id, STEAM_ID);
     assert_eq!(agent.account().language, "english");
     assert!(agent.account().online);
 }

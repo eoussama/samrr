@@ -28,6 +28,9 @@ pub enum AgentErrorKind {
     /// Steam did not answer. What was asked for may still happen.
     Unanswered,
 
+    /// Another account is signed in than the one this is about. Nothing was done.
+    OtherAccount,
+
     /// What was asked for is done, but Steam did not say where the player stands since.
     Unread,
 
@@ -48,7 +51,7 @@ impl AgentErrorKind {
             | Self::Unanswered
             | Self::Unread
             | Self::Other => true,
-            Self::NotOwned | Self::NothingToManage | Self::Refused => false,
+            Self::NotOwned | Self::NothingToManage | Self::Refused | Self::OtherAccount => false,
         }
     }
 }
@@ -125,6 +128,14 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn an_agent_is_kept_for_as_long_as_it_can_do_better() {
+        assert!(AgentErrorKind::NotRunning.needs_a_new_agent());
+        assert!(AgentErrorKind::Unread.needs_a_new_agent());
+        assert!(!AgentErrorKind::Refused.needs_a_new_agent());
+        assert!(!AgentErrorKind::OtherAccount.needs_a_new_agent());
+    }
 
     #[test]
     fn an_error_of_steam_is_of_the_kind_that_says_what_to_do_about_it() {

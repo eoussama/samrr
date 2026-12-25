@@ -74,6 +74,9 @@ pub struct GameView {
     /// and after something was stored that could not be read back.
     pub(super) editor: Option<Editor>,
 
+    /// The account the game was read for.
+    account: Option<u64>,
+
     /// What Steam is being asked for, when it is.
     pub(super) task: Option<Task>,
 
@@ -146,6 +149,7 @@ impl GameView {
             app,
             connection,
             editor: None,
+            account: None,
             task: None,
             error: None,
             page: Page::default(),
@@ -231,6 +235,7 @@ impl GameView {
         };
         let done = self.when_done(task, changes.len());
         let connection = self.connection.clone();
+        let account = self.account.filter(|_| task != Task::Load);
 
         // The way back stays until it was gone, also while what was stored is still to be read.
         if task != Task::Undo && self.editor.is_some() {
@@ -242,15 +247,22 @@ impl GameView {
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
-            let game = ask(connection, move |agent: &mut Agent| match task {
-                Task::Load => agent.load(),
-                Task::Store | Task::Undo => agent.store(changes),
-                Task::Reset { achievements_too } => agent.reset(achievements_too),
+            let answer = ask(connection, move |agent: &mut Agent| {
+                // What was decided about one account is not done to another that signed in since.
+                account.map_or(Ok(()), |account| agent.expect_account(account))?;
+
+                let game = match task {
+                    Task::Load => agent.load(),
+                    Task::Store | Task::Undo => agent.store(changes),
+                    Task::Reset { achievements_too } => agent.reset(achievements_too),
+                }?;
+
+                Ok((game, agent.account().steam_id))
             })
             .await;
 
             // When the game was closed meanwhile, there is nobody to tell.
-            let _ = this.update(cx, |this, cx| this.finish(game, done, cx));
+            let _ = this.update(cx, |this, cx| this.finish(answer, done, cx));
         })
         .detach();
     }
@@ -294,15 +306,18 @@ impl GameView {
     /// put right and stored again.
     fn finish(
         &mut self,
-        game: Result<Game, AgentError>,
+        answer: Result<(Game, u64), AgentError>,
         done: Option<Stored>,
         cx: &mut Context<Self>,
     ) {
         self.task = None;
 
-        match game {
-            Ok(game) => {
-                self.stored = done.or(self.stored.take());
+        match answer {
+            Ok((game, account)) => {
+                // What was stored for another account cannot be undone for this one.
+                let before = self.stored.take();
+                self.stored = done.or(before.filter(|_| self.account == Some(account)));
+                self.account = Some(account);
                 self.show(game, cx);
             }
             Err(error) => {

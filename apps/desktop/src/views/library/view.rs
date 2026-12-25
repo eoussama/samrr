@@ -17,7 +17,7 @@ use samrr_library::{App, AppFilter, AppKind, Found, find_apps};
 use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, button, count, notice, search_field};
+use crate::helpers::{Clickable as _, button, count, error_title, notice, search_field};
 use crate::services::{Connector, Pictures, Settings, ask};
 
 /// Tells that an app is to be opened.
@@ -192,6 +192,11 @@ impl LibraryView {
             Progress::Failed(error) => Some(error),
             Progress::Loading | Progress::Ready => None,
         }
+    }
+
+    /// Whether there are apps to show, from this time or an earlier one.
+    pub(crate) fn has_apps(&self) -> bool {
+        !self.apps.is_empty()
     }
 
     /// Why the app that was looked for by its number was not found, when it was not.
@@ -400,6 +405,16 @@ impl LibraryView {
         let app_id = self.found.unknown;
         let unmanageable = self.found.unmanageable;
 
+        if let Some(error) = self.failure().filter(|_| !self.has_apps()) {
+            return notice(
+                IconName::Unplug,
+                error_title(error.kind),
+                error.message.clone(),
+                cx,
+            )
+            .into_any_element();
+        }
+
         let (title, explanation): (&str, SharedString) = match (app_id, &self.not_found) {
             (_, Some(reason)) => ("Not found", reason.clone()),
             (Some(_), None) => (
@@ -546,6 +561,11 @@ impl LibraryView {
         let (shown, all) = (self.found.places.len(), self.apps.len());
         let is_page = self.layout() == Layout::Page;
 
+        let warning = match self.failure() {
+            Some(error) => Some(("Could not be read again", error.message.clone().into())),
+            None => self.warning.clone().map(|it| ("Some may be missing", it)),
+        };
+
         let text = if self.is_loading() {
             "Reading the library…".to_owned()
         } else if shown == all {
@@ -564,7 +584,7 @@ impl LibraryView {
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(div().id("library-count").test_support().child(text))
-            .when_some(self.warning.clone(), |this, warning| {
+            .when_some(warning, |this, (text, warning)| {
                 this.child(
                     h_flex()
                         .id("library-warning")
@@ -572,7 +592,7 @@ impl LibraryView {
                         .gap_1()
                         .text_color(cx.theme().warning)
                         .child(Icon::new(IconName::TriangleAlert).xsmall())
-                        .child("Some may be missing")
+                        .child(text)
                         .tooltip(move |window, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(warning.clone())
                                 .build(window, cx)

@@ -376,9 +376,11 @@ impl MainView {
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let wide = is_wide(window);
-        let failure = self.library.read(cx).failure().cloned();
+        let library = self.library.read(cx);
+        let failure = library.failure().filter(|_| !library.has_apps()).cloned();
 
-        // A game that is open stays, with what was changed in it, whatever happens to the list.
+        // A game that is open stays, with what was changed in it, whatever happens to the list. So
+        // does a list that could not be read again.
         let content = match (&self.game, failure) {
             (Some(game), _) => game.clone().into_any_element(),
             (None, Some(error)) => Self::render_failure(&error, cx).into_any_element(),

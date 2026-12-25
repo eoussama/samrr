@@ -9,6 +9,9 @@ use crate::errors::AgentError;
 /// What an agent talks to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountInfo {
+    /// The account that is signed in.
+    pub steam_id: u64,
+
     /// Whether Steam is connected to its servers, rather than offline.
     pub online: bool,
 

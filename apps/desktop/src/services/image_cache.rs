@@ -7,13 +7,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, Global, ImageCacheError, Pixels, RenderImage, Task,
-    Window,
+    App, AppContext as _, Context, Entity, Global, ImageCacheError, Pixels, RenderImage, Size,
+    Task, Window, px,
 };
 use image::imageops::FilterType;
 use image::{DynamicImage, Frame};
 
-/// How many pictures are kept ready to be drawn: more than the largest screen shows at once.
+/// How many pictures are kept ready to be drawn at least.
 const MOST: usize = 400;
 
 /// How long the window has to be left as it is before pictures are made ready in the size they
@@ -34,7 +34,7 @@ pub(crate) enum PictureSource {
 }
 
 /// How wide and high a picture is, counted in the pixels of the screen.
-type Size = (u32, u32);
+type Pixelated = (u32, u32);
 
 /// The pictures that are ready to be drawn, up to a number of them.
 ///
@@ -58,7 +58,7 @@ type Made = Result<Arc<RenderImage>, ImageCacheError>;
 
 /// A picture, and when it was last drawn.
 struct Decoded {
-    size: Size,
+    size: Pixelated,
 
     /// The picture, or why it cannot be read, or `None` while it is not ready.
     image: Option<Made>,
@@ -131,7 +131,7 @@ impl DecodedPictures {
             .and_then(|picture| picture.image.clone());
 
         if !is_kept && (stand_in.is_none() || self.resizing.is_none()) {
-            if self.pictures.values().map(Vec::len).sum::<usize>() >= MOST {
+            if self.pictures.values().map(Vec::len).sum::<usize>() >= most(window.viewport_size()) {
                 self.make_room(window, cx);
             }
 
@@ -164,7 +164,7 @@ impl DecodedPictures {
     }
 
     /// Make a picture ready, away from the window.
-    fn prepare(&self, source: PictureSource, size: Size, cx: &mut Context<Self>) -> Decoded {
+    fn prepare(&self, source: PictureSource, size: Pixelated, cx: &mut Context<Self>) -> Decoded {
         let task = cx.spawn(async move |this, cx| {
             let from = source.clone();
             let image = cx
@@ -215,6 +215,16 @@ impl DecodedPictures {
     }
 }
 
+/// How many pictures are kept for a window of a size: twice as many as fit in it, as one that is
+/// in sight never makes room for another that is too.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn most(window: Size<Pixels>) -> usize {
+    // The page of the library has the most, and none of its games takes less room than this.
+    let fit = (window.width / px(190.)).ceil() * (window.height / px(120.)).ceil();
+
+    MOST.max(2 * fit as usize)
+}
+
 /// How many pixels of the screen a length takes, and at least one.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn on_screen(length: Pixels, scale: f32) -> u32 {
@@ -222,7 +232,10 @@ fn on_screen(length: Pixels, scale: f32) -> u32 {
 }
 
 /// Read a picture and bring it to its size.
-fn decode(source: &PictureSource, (width, height): Size) -> Result<RenderImage, ImageCacheError> {
+fn decode(
+    source: &PictureSource,
+    (width, height): Pixelated,
+) -> Result<RenderImage, ImageCacheError> {
     let picture = match source {
         PictureSource::File(path) => image::load_from_memory(
             &fs::read(path).map_err(|error| ImageCacheError::Io(Arc::new(error)))?,
@@ -274,7 +287,7 @@ fn resize(picture: &DynamicImage, width: u32, height: u32) -> image::RgbaImage {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{Empty, TestAppContext, px};
+    use gpui_kit::{Empty, TestAppContext};
     use image::{Rgba, RgbaImage};
     use tempfile::tempdir;
 
@@ -435,6 +448,18 @@ mod tests {
 
             assert!(!pictures.contains_key(&nowhere(0)));
         });
+    }
+
+    #[test]
+    fn keeps_more_than_the_largest_window_shows() {
+        let most = |width, height| most(Size::new(px(width), px(height)));
+
+        assert_eq!(most(1180., 760.), MOST);
+        assert_eq!(most(1920., 1080.), MOST);
+
+        // As many as are on the page there, with a row that is half out of sight on both ends.
+        assert!(most(5120., 2880.) > 24 * 23);
+        assert!(most(7680., 4320.) > 36 * 33);
     }
 
     #[test]

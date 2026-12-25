@@ -107,6 +107,7 @@ fn answer(
 /// What the agent talks to.
 fn account(session: &Session) -> AccountInfo {
     AccountInfo {
+        steam_id: session.steam_id().0,
         online: session.is_online(),
         language: session.language(),
     }

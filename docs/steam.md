@@ -8,6 +8,8 @@ The client binds a program to one app for as long as the program runs, by the en
 
 So Samrr starts itself again, as an agent, for each game that is opened, and once without an app to list the library. The window asks an agent over its standard input and output, a line of JSON for each question and each answer.
 
+Steam tells a program it starts itself which app it is by `SteamGameId` and `SteamOverlayGameId` too, and whatever that program starts inherits them. An agent is started without them, as Samrr can be in the library of Steam.
+
 - Closing a game ends its agent, and Steam stops showing it as played.
 - The client library runs its own code and threads in whatever loads it. If that fails, it takes an agent with it and not the window.
 - The library prints to the standard output now and then. Lines of the conversation start with `@samrr `, and any other is passed over.

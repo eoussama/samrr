@@ -7,7 +7,7 @@ use samrr_core::{Changes, Game};
 use samrr_library::App;
 use samrr_steam::{APP_ID_ENV, GAME_ID_ENVS};
 
-use crate::errors::AgentError;
+use crate::errors::{AgentError, AgentErrorKind};
 use crate::helpers::{agent_command, decode, encode};
 use crate::types::{AccountInfo, AppListing, Request, Response};
 
@@ -109,6 +109,24 @@ impl Agent {
             Ok(Response::App(app)) => Ok(app),
             other => Err(unexpected(other)),
         }
+    }
+
+    /// Make sure that an account is still the one that is signed in, before something is done that
+    /// was decided about that one.
+    ///
+    /// # Errors
+    ///
+    /// An [`AgentError`] when another one is.
+    pub fn expect_account(&self, steam_id: u64) -> Result<(), AgentError> {
+        if self.account.steam_id == steam_id {
+            return Ok(());
+        }
+
+        Err(AgentError::new(
+            AgentErrorKind::OtherAccount,
+            "another account is signed in to Steam now, and this is about the one before; reload to \
+             see where the new one stands",
+        ))
     }
 
     /// Ask where the player stands with the game the agent runs as.
