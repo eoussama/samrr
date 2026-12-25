@@ -1,6 +1,6 @@
 //! What the keyboard can ask for.
 
-use gpui_kit::{App, KeyBinding, actions};
+use gpui_kit::{App, KeyBinding, Menu, MenuItem, actions};
 
 actions!(
     samrr,
@@ -42,4 +42,15 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new(with_command!(","), OpenSettings, None),
         KeyBinding::new(with_command!("q"), Quit, None),
     ]);
+}
+
+/// Fill the bar at the top of the screen, which only a Mac has.
+pub(crate) fn fill_menu_bar(cx: &App) {
+    if cfg!(target_os = "macos") {
+        cx.set_menus([Menu::new("Samrr").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("Quit Samrr", Quit),
+        ])]);
+    }
 }

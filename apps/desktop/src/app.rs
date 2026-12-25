@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use samrr_storage::Homes;
 
-use crate::actions::bind_keys;
+use crate::actions::{bind_keys, fill_menu_bar};
 use crate::services::{Connector, Files, Icons, apply_appearance, load_theme};
 use crate::views::MainView;
 
@@ -65,6 +65,7 @@ pub fn setup(setup: Setup, cx: &mut App) {
     gpui_kit::init(cx);
     load_theme(cx);
     bind_keys(cx);
+    fill_menu_bar(cx);
 
     Files::init(setup.homes, setup.downloads, cx);
     cx.set_global(setup.connector);

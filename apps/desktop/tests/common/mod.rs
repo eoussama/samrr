@@ -149,9 +149,15 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.click(id, cx));
     }
 
-    /// Press a key.
+    /// Press a key. What is pressed with Control is pressed with Command on a Mac.
     pub fn press(&mut self, key: &str) {
-        self.act(|window, cx| window.press(key, cx));
+        let key = if cfg!(target_os = "macos") {
+            key.replace("ctrl-", "cmd-")
+        } else {
+            key.to_owned()
+        };
+
+        self.act(|window, cx| window.press(&key, cx));
     }
 
     /// Write a text where the focus is.
