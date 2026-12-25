@@ -87,6 +87,7 @@ fn knows_the_way_to_the_files_of_steam() {
     let path = |relative: &str| Path::new("steam").join(relative);
 
     assert_eq!(install.app_info(), path("appcache/appinfo.vdf"));
+    assert_eq!(install.app_info_parts(), path("appcache/appinfo"));
     assert_eq!(
         install.schema(480),
         path("appcache/stats/UserGameStatsSchema_480.bin")

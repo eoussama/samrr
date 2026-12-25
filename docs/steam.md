@@ -56,12 +56,15 @@ An interface is a C++ object whose methods are called through a table, by their 
 
 | File                                                | Form               | What for                                                          |
 | --------------------------------------------------- | ------------------ | ----------------------------------------------------------------- |
-| `appcache/appinfo.vdf`                              | Binary KeyValues   | Every app the client has met: its name, its kind and its pictures |
+| `appcache/appinfo/appinfo_<00 to ff>.vdf`           | Binary KeyValues   | Every app the client has met: its name, its kind and its pictures |
+| `appcache/appinfo.vdf`                              | Binary KeyValues   | The same in one file, from clients before November 2026           |
 | `appcache/stats/UserGameStatsSchema_<app>.bin`      | Binary KeyValues   | What a game defines                                               |
-| `appcache/librarycache/`                            | Pictures           | Artwork, before it is downloaded                                  |
+| `appcache/librarycache/`                            | Pictures           | Artwork, before it is downloaded, and which apps have any         |
 | `steamapps/libraryfolders.vdf`                      | Text KeyValues     | What is installed                                                 |
 | `userdata/<account>/config/localconfig.vdf`         | Text KeyValues     | What was played on this computer                                  |
 
-No interface lists what an account owns. Samrr asks about every app in `appinfo.vdf`, and keeps those that are owned. The last two files make up for it when it cannot be read.
+No interface lists what an account owns. Samrr asks about every app the first files describe, and keeps those that are owned. The last three make up for them when they cannot be read, though not for every app, and the library then says that some may be missing.
 
 `appinfo.vdf` starts with a number that says how it is written: `0x07564427` to `0x07564429` are known. The last has a table of keys at its end, whose place follows the header. Each app is then its number, the length of what follows, a header of 40 bytes, a checksum of 20 in all but the first, and its KeyValues.
+
+Each of the many files starts with `0x0756442a`, then has numbers of 32 bits: always 1, which file it is, how many there are, how many apps it has, the length of the index, how many keys there are, the length of the keys, the length of the apps, and two checksums. The index follows, with the number of each app, where it is among the apps, its length, the length of a summary, and the summary. Then come the keys and the apps, each after a checksum of 20 bytes. The client writes these files from the old one and deletes that. [SteamAppInfo](https://github.com/SteamDatabase/SteamAppInfo) describes every version.

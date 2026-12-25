@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::{FakeApp, FakeStatValue};
 use crate::consts::{CLIENT_LIBRARY, STATE_ENV};
-use crate::helpers::{AppInfoVersion, app_info_file, schema_file};
+use crate::helpers::{app_info_parts, schema_file};
 
 /// A Steam folder and the client library that answers for it.
 ///
@@ -57,10 +57,9 @@ impl FakeSteam {
     pub fn install_in(root: &Path, apps: &[FakeApp], options: &[&str]) -> io::Result<Self> {
         let install = SteamInstall::new(root).with_client_library(CLIENT_LIBRARY);
 
-        write(
-            &install.app_info(),
-            app_info_file(AppInfoVersion::V29, apps),
-        )?;
+        for (name, bytes) in app_info_parts(apps) {
+            write(&install.app_info_parts().join(name), bytes)?;
+        }
 
         for app in apps {
             write(&install.schema(app.id), schema_file(app))?;

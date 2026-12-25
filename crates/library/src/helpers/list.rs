@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::PathBuf;
 
 use samrr_keyvalues::{Section, Value};
 use samrr_locate::SteamInstall;
@@ -38,22 +39,25 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
     let mut listed = BTreeSet::new();
     let mut list = AppList::default();
 
-    let bytes = fs::read(library.install.app_info()).map_err(|error| AppInfoError::Unreadable {
-        reason: error.to_string(),
-    });
+    for path in app_info_files(library.install) {
+        let bytes = fs::read(path).map_err(|error| AppInfoError::Unreadable {
+            reason: error.to_string(),
+        });
 
-    match bytes
-        .as_deref()
-        .map_err(Clone::clone)
-        .and_then(AppInfoFile::open)
-    {
-        Ok(file) => {
-            for (app_id, info) in file.read_all(|app_id| library.account.owns(app_id)) {
-                listed.insert(app_id);
-                list.apps.extend(describe(library, app_id, Some(&info)));
+        match bytes
+            .as_deref()
+            .map_err(Clone::clone)
+            .and_then(AppInfoFile::open)
+        {
+            Ok(file) => {
+                for (app_id, info) in file.read_all(|app_id| library.account.owns(app_id)) {
+                    listed.insert(app_id);
+                    list.apps.extend(describe(library, app_id, Some(&info)));
+                }
             }
+            // The other files still say what they know.
+            Err(error) => list.incomplete = Some(error),
         }
-        Err(error) => list.incomplete = Some(error),
     }
 
     for app_id in known_apps(library.install, library.account_id) {
@@ -74,14 +78,37 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
         return None;
     }
 
-    let bytes = fs::read(library.install.app_info()).ok();
-    let info = bytes
-        .as_deref()
-        .and_then(|bytes| AppInfoFile::open(bytes).ok())
-        .and_then(|file| file.read(app_id));
+    let info = app_info_files(library.install)
+        .into_iter()
+        .find_map(|path| {
+            let bytes = fs::read(path).ok()?;
+
+            AppInfoFile::open(&bytes).ok()?.read(app_id)
+        });
 
     // One that was asked for by its number is shown even when its kind never has achievements.
     describe(library, app_id, info.as_ref()).or_else(|| describe(library, app_id, None))
+}
+
+/// Every file in which the client keeps what it knows about its apps.
+///
+/// Those of a folder when it has them, and the one that older clients write otherwise. That one
+/// is also what is said to be missing when there is nothing at all.
+fn app_info_files(install: &SteamInstall) -> Vec<PathBuf> {
+    let mut parts: Vec<_> = fs::read_dir(install.app_info_parts())
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "vdf"))
+        .collect();
+
+    if parts.is_empty() {
+        return vec![install.app_info()];
+    }
+
+    // A folder is listed in any order, and the same answer is wanted every time.
+    parts.sort();
+    parts
 }
 
 /// Describe an app from what the client knows about it, or `None` when it is of a kind that

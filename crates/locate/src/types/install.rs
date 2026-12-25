@@ -48,9 +48,18 @@ impl SteamInstall {
     }
 
     /// What the client knows about every app it has met: their names, kinds and artwork.
+    ///
+    /// Since the end of 2026 it is split over the files of [`SteamInstall::app_info_parts`], and
+    /// the client deletes this one once it wrote those.
     #[must_use]
     pub fn app_info(&self) -> PathBuf {
         self.root.join("appcache").join("appinfo.vdf")
+    }
+
+    /// The folder of the files that what the client knows about its apps is split over.
+    #[must_use]
+    pub fn app_info_parts(&self) -> PathBuf {
+        self.root.join("appcache").join("appinfo")
     }
 
     /// What an app defines: its achievements and its statistics.

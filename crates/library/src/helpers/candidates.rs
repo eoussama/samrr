@@ -7,10 +7,11 @@ use std::path::Path;
 use samrr_keyvalues::{Section, Value, read_text};
 use samrr_locate::SteamInstall;
 
-/// The number of every app that is installed, or that the account ever started on this
-/// computer. A file that is missing or damaged adds nothing.
+/// The number of every app that is installed, that the account ever started on this computer,
+/// or that the client keeps a picture of, as it does for its library. A file that is missing or
+/// damaged adds nothing.
 pub(crate) fn known_apps(install: &SteamInstall, account_id: u32) -> BTreeSet<u32> {
-    let mut apps = BTreeSet::new();
+    let mut apps = pictured_apps(&install.library_cache());
 
     if let Some(file) = read_file(&install.library_folders()) {
         let folders = file.section("libraryfolders").into_iter().flatten();
@@ -32,6 +33,22 @@ pub(crate) fn known_apps(install: &SteamInstall, account_id: u32) -> BTreeSet<u3
     }
 
     apps
+}
+
+/// The number of every app that has a picture in `library_cache`: one that a folder is named
+/// after, or that the name of a file starts with in older clients.
+fn pictured_apps(library_cache: &Path) -> BTreeSet<u32> {
+    fs::read_dir(library_cache)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name();
+            let name = name.to_str()?;
+
+            name.split('_').next()?.parse().ok()
+        })
+        .filter(|app_id| *app_id != 0)
+        .collect()
 }
 
 /// Read a file, or `None` when it is missing or damaged.

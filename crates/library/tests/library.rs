@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use samrr_fake_steam::{
-    ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeSteam, app_info_file,
+    ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeSteam, app_info_file, app_info_parts,
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
@@ -145,6 +145,7 @@ fn says_when_the_list_may_be_incomplete() {
         r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "10" { } } } } } }"#;
 
     write(&steam.install().local_config(ACCOUNT_ID), config);
+    fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
     write(&steam.install().app_info(), [1, 2, 3, 4, 0, 0, 0, 0]);
 
     let list = list_apps(&library(&steam, &account));
@@ -161,6 +162,75 @@ fn says_when_the_list_may_be_incomplete() {
         list_apps(&library(&steam, &account)).incomplete,
         Some(AppInfoError::Unreadable { .. }),
     ));
+}
+
+#[test]
+fn lists_the_same_from_the_one_file_older_clients_write() {
+    let steam = FakeSteam::new(&apps());
+    let account = owner(&[10, 20, 30]);
+    let library = library(&steam, &account);
+    let split = list_apps(&library);
+
+    fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
+    write(
+        &steam.install().app_info(),
+        app_info_file(AppInfoVersion::V29, &apps()),
+    );
+
+    assert_eq!(split.apps.len(), 3);
+    assert_eq!(list_apps(&library), split);
+    assert_eq!(describe_app(&library, 30).unwrap().kind, AppKind::Demo);
+}
+
+#[test]
+fn prefers_the_many_files_over_one_that_was_left_behind() {
+    let steam = FakeSteam::new(&apps());
+    let account = owner(&[10, 20]);
+
+    write(&steam.install().app_info(), [1, 2, 3, 4, 0, 0, 0, 0]);
+
+    let list = list_apps(&library(&steam, &account));
+
+    assert_eq!(list.apps.len(), 2);
+    assert_eq!(list.incomplete, None);
+}
+
+#[test]
+fn a_damaged_file_leaves_the_others_be() {
+    let steam = FakeSteam::new(&apps());
+    let account = owner(&[10, 20, 30]);
+    let (name, _) = app_info_parts(&apps()[..1]).remove(0);
+
+    write(
+        &steam.install().app_info_parts().join(name),
+        [0x2A, 0x44, 0x56, 0x07, 1, 0, 0, 0],
+    );
+
+    let list = list_apps(&library(&steam, &account));
+
+    assert_eq!(list.incomplete, Some(AppInfoError::Damaged));
+    assert_eq!(list.apps.len(), 2);
+}
+
+#[test]
+fn what_has_a_picture_is_found_when_nothing_describes_it() {
+    let steam = FakeSteam::new(&apps());
+    let account = FakeAccount {
+        owned: vec![10, 20],
+        names: vec![(10, "Tidebreaker"), (20, "Lantern Keep")],
+    };
+    let pictures = steam.install().library_cache();
+
+    fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
+    write(&pictures.join("10/0a1b/library_header.jpg"), "");
+    write(&pictures.join("20_header.jpg"), "");
+    write(&pictures.join("60/header.jpg"), "");
+    write(&pictures.join("assets.vdf"), "");
+
+    let list = list_apps(&library(&steam, &account));
+
+    assert_eq!(names(&list), ["Lantern Keep", "Tidebreaker"]);
+    assert!(list.incomplete.is_some());
 }
 
 #[test]
@@ -243,6 +313,47 @@ fn reads_every_version_of_the_file() {
             "{version:?}",
         );
         assert_eq!(file.read(70), None, "{version:?}");
+    }
+}
+
+#[test]
+fn reads_the_files_the_apps_are_split_over() {
+    let parts = app_info_parts(&apps());
+    let mut found: Vec<_> = parts
+        .iter()
+        .flat_map(|(_, bytes)| {
+            let file = AppInfoFile::open(bytes).unwrap();
+
+            file.read_all(|_| true)
+                .map(|(app_id, info)| {
+                    let name = info.at(&["common", "name"]).and_then(Value::as_str);
+
+                    (app_id, name.unwrap().to_owned())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    found.sort();
+
+    let all: Vec<_> = apps()
+        .iter()
+        .map(|app| (app.id, app.name.clone()))
+        .collect();
+    assert_eq!(found, all);
+
+    // Most have no app in them when there are few.
+    let empty: Vec<u8> = [0x0756_442A, 1, 7, 256, 0, 0, 0, 0, 0, 0, 0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    assert_eq!(AppInfoFile::open(&empty).unwrap().app_ids().count(), 0);
+
+    // Wherever one ends too soon, it is refused or gives no app, and never more than that.
+    let (_, whole) = &parts[0];
+    for end in 0..whole.len() - 1 {
+        if let Ok(file) = AppInfoFile::open(&whole[..end]) {
+            assert_eq!(file.app_ids().count(), 0, "cut at {end}");
+        }
     }
 }
 

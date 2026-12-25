@@ -9,6 +9,9 @@ pub(crate) const MAGIC_V28: u32 = 0x0756_4428;
 /// The number it starts with when keys are written once, in a table at the end.
 pub(crate) const MAGIC_V29: u32 = 0x0756_4429;
 
+/// The number each of the files starts with when the apps are split over many of them.
+pub(crate) const MAGIC_V2A: u32 = 0x0756_442A;
+
 /// How long the header of an app is, up to the checksum newer files add to it.
 pub(crate) const HEADER_LENGTH: usize = 40;
 

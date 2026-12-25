@@ -2,10 +2,11 @@
 
 use samrr_keyvalues::{BinaryOptions, Section, read_binary_with};
 
-use crate::consts::{CHECKSUM_LENGTH, HEADER_LENGTH, MAGIC_V27, MAGIC_V28, MAGIC_V29};
+use crate::consts::{CHECKSUM_LENGTH, HEADER_LENGTH, MAGIC_V2A, MAGIC_V27, MAGIC_V28, MAGIC_V29};
 use crate::errors::AppInfoError;
 
-/// The file in which the client keeps what it knows about every app it has met.
+/// The file in which the client keeps what it knows about every app it has met, or one of the
+/// many it splits them over since the end of 2026.
 ///
 /// It describes far more apps than an account owns, at length. So it is opened without being
 /// read: [`AppInfoFile::app_ids`] goes from one app to the next, and [`AppInfoFile::read`]
@@ -39,10 +40,13 @@ impl<'a> AppInfoFile<'a> {
             MAGIC_V29 => {
                 let offset = cursor.u64().and_then(|offset| usize::try_from(offset).ok());
                 let table = offset.and_then(|offset| bytes.get(offset..));
-                let keys = table.and_then(read_keys).ok_or(AppInfoError::Damaged)?;
+                let keys = table
+                    .and_then(read_counted_keys)
+                    .ok_or(AppInfoError::Damaged)?;
 
                 (HEADER_LENGTH + CHECKSUM_LENGTH, Some(keys))
             }
+            MAGIC_V2A => return Self::open_part(cursor).ok_or(AppInfoError::Damaged),
             _ => return Err(AppInfoError::UnknownFormat { magic }),
         };
 
@@ -58,6 +62,53 @@ impl<'a> AppInfoFile<'a> {
         }
 
         Ok(Self { entries, keys })
+    }
+
+    /// Open one of the files the apps are split over, from what follows its first two numbers.
+    ///
+    /// It is made of a header, an index that says where each app is, the table of keys, and the
+    /// apps. An app that lies past the end of a file that was cut short is left out.
+    fn open_part(mut cursor: Cursor<'a>) -> Option<Self> {
+        // Which of the files it is, and how many there are.
+        cursor.take(8)?;
+
+        let apps = cursor.length()?;
+        let index_length = cursor.length()?;
+        let key_count = cursor.length()?;
+        let keys_length = cursor.length()?;
+
+        // How long the apps are together, and two checksums.
+        cursor.take(12)?;
+
+        let mut index = Cursor {
+            bytes: cursor.take(index_length)?,
+            offset: 0,
+        };
+        let keys = read_keys(cursor.take(keys_length)?, key_count)?;
+        let bodies = cursor.bytes.get(cursor.offset..)?;
+        let mut entries = Vec::new();
+
+        for _ in 0..apps {
+            let app_id = index.u32()?;
+            let start = index.length()?;
+            let length = index.length()?;
+
+            // What the client wants at hand without reading the app, which is in the app too.
+            let summary = index.length()?;
+            index.take(summary)?;
+
+            entries.extend(
+                bodies
+                    .get(start..)
+                    .and_then(|rest| rest.get(CHECKSUM_LENGTH..length))
+                    .map(|body| (app_id, body)),
+            );
+        }
+
+        Some(Self {
+            entries,
+            keys: Some(keys),
+        })
     }
 
     /// The number of every app the file describes.
@@ -99,17 +150,21 @@ impl<'a> AppInfoFile<'a> {
     }
 }
 
-/// Read a table of keys: how many there are, then each with the zero byte that ends it.
-fn read_keys(table: &[u8]) -> Option<Vec<String>> {
+/// Read a table of keys that starts with how many there are.
+fn read_counted_keys(table: &[u8]) -> Option<Vec<String>> {
     let mut cursor = Cursor {
         bytes: table,
         offset: 0,
     };
-    let count = usize::try_from(cursor.u32()?).ok()?;
+    let count = cursor.length()?;
 
+    read_keys(table.get(cursor.offset..)?, count)
+}
+
+/// Read `count` keys, each with the zero byte that ends it.
+fn read_keys(table: &[u8], count: usize) -> Option<Vec<String>> {
     // The count is not trusted to reserve room: a damaged one could ask for all there is.
     let keys: Vec<String> = table
-        .get(cursor.offset..)?
         .split_inclusive(|byte| *byte == 0)
         .take(count)
         .filter_map(|key| key.strip_suffix(&[0]))
@@ -138,6 +193,11 @@ impl<'a> Cursor<'a> {
     /// The next 32-bit number.
     fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    /// The next 32-bit number, as the length of something.
+    fn length(&mut self) -> Option<usize> {
+        usize::try_from(self.u32()?).ok()
     }
 
     /// The next 64-bit number.

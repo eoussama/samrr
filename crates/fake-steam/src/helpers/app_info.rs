@@ -85,6 +85,87 @@ pub fn app_info_file(version: AppInfoVersion, apps: &[FakeApp]) -> Vec<u8> {
     bytes
 }
 
+/// The files that describe `apps`, by their names, the way the client has split them since the
+/// end of 2026. It writes 256 of them, and those with no app in it are left out here.
+///
+/// # Panics
+///
+/// When there is more to write than a file can hold, which no test comes near.
+#[must_use]
+pub fn app_info_parts(apps: &[FakeApp]) -> Vec<(String, Vec<u8>)> {
+    (0..=0xFF_u32)
+        .filter_map(|part| {
+            let mut apps = apps.iter().filter(|app| part_of(app.id) == part).peekable();
+            apps.peek()?;
+
+            Some((format!("appinfo_{part:02x}.vdf"), app_info_part(part, apps)))
+        })
+        .collect()
+}
+
+/// One of the files: a header, an index of the apps, the table of keys and the apps.
+fn app_info_part<'a>(part: u32, apps: impl Iterator<Item = &'a FakeApp>) -> Vec<u8> {
+    let (mut index, mut keys, mut bodies) = (Vec::new(), Vec::new(), Vec::new());
+    let mut count = 0_u32;
+
+    for app in apps {
+        let mut body = vec![0; 20];
+        write_indexed(&app_section(app), &mut keys, &mut body);
+
+        // What the client wants at hand is as long as it likes, and longer for some apps.
+        let summary = vec![0xAB; 60 + app.name.len()];
+
+        for number in [app.id, length(&bodies), length(&body), length(&summary)] {
+            index.extend(number.to_le_bytes());
+        }
+
+        index.extend(summary);
+        bodies.extend(body);
+        count += 1;
+    }
+
+    let table: Vec<u8> = keys.iter().flat_map(|key| key.bytes().chain([0])).collect();
+    let header = [
+        0x0756_442A,
+        1,
+        part,
+        256,
+        count,
+        length(&index),
+        u32::try_from(keys.len()).expect("the keys fit"),
+        length(&table),
+        length(&bodies),
+        // Two checksums, which Samrr does not look at.
+        0,
+        0,
+    ];
+
+    header
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .chain(index)
+        .chain(table)
+        .chain(bodies)
+        .collect()
+}
+
+/// How long some bytes are, as a file says it.
+fn length(bytes: &[u8]) -> u32 {
+    u32::try_from(bytes.len()).expect("the file fits")
+}
+
+/// Which of the files an app is in, which the client takes from its number by mixing it.
+fn part_of(app_id: u32) -> u32 {
+    let mut mixed = app_id;
+    mixed ^= mixed >> 16;
+    mixed = mixed.wrapping_mul(0x85EB_CA6B);
+    mixed ^= mixed >> 13;
+    mixed = mixed.wrapping_mul(0xC2B2_AE35);
+    mixed ^= mixed >> 16;
+
+    mixed & 0xFF
+}
+
 /// What the client knows about an app.
 fn app_section(app: &FakeApp) -> Section {
     let id = i32::try_from(app.id).expect("the number of a fake app is small");
