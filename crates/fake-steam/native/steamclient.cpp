@@ -27,6 +27,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -462,6 +463,9 @@ public:
             // The real client prints to whatever loads it, and does not always end the line.
             std::printf("Setting breakpad minidump AppID = %u\nCAppInfoCache", running_app());
             std::fflush(stdout);
+        }
+        while (has("frozen")) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
         }
         if (has("no-pipe") || g_has_pipe) {
             return 0;

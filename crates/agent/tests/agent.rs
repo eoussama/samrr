@@ -679,3 +679,15 @@ fn a_program_starts_itself_also_when_its_file_was_replaced() {
     assert!(ran.status.success());
     assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "english");
 }
+
+#[test]
+fn does_not_wait_for_a_frozen_steam_for_ever() {
+    let steam = FakeSteam::with_options(&apps(), &["frozen"]);
+    let mut command = agent_program();
+    command.envs(steam.environment()).env("SAMRR_PATIENCE", "1");
+
+    let error = Agent::start(command, Some(GAME)).unwrap_err();
+
+    assert_eq!(error.kind, AgentErrorKind::Unanswered);
+    assert!(error.message.contains("may be frozen"), "{error}");
+}

@@ -15,6 +15,16 @@ pub(crate) const STEAM_TIMEOUT: Duration = Duration::from_secs(15);
 /// How often an agent that is asked nothing lets go of what Steam says.
 pub(crate) const IDLE_INTERVAL: Duration = Duration::from_millis(500);
 
+/// How long an agent waits for Steam altogether, whatever it is asked. The client can stop in the
+/// middle of a call, as when it is frozen, and never come back.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(120);
+
+/// Set to another number of seconds for the tests, which have less of it.
+pub(crate) const PATIENCE_ENV: &str = "SAMRR_PATIENCE";
+
+/// How often it is looked whether that is over.
+pub(crate) const WATCH_INTERVAL: Duration = Duration::from_millis(200);
+
 /// How often the schema of a game is looked for, once Steam said that it received it.
 pub(crate) const SCHEMA_INTERVAL: Duration = Duration::from_millis(100);
 

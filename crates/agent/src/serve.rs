@@ -1,18 +1,20 @@
 //! The side that answers.
 
 use std::io::{self, BufRead, Write};
-use std::process::ExitCode;
+use std::process::{self, ExitCode};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::thread;
+use std::time::Duration;
+use std::{env, thread};
 
 use samrr_library::{Library, describe_app, list_apps};
 use samrr_locate::{SteamInstall, find_install};
 use samrr_steam::Session;
 
-use crate::consts::IDLE_INTERVAL;
+use crate::consts::{IDLE_INTERVAL, PATIENCE, PATIENCE_ENV};
 use crate::errors::{AgentError, AgentErrorKind};
 use crate::helpers::{SteamAccount, decode, encode, load, reset, store};
 use crate::types::{AccountInfo, AppListing, Request, Response};
+use crate::watch::Watch;
 
 /// Talk to Steam for whoever started this program, until they are done.
 ///
@@ -20,13 +22,13 @@ use crate::types::{AccountInfo, AppListing, Request, Response};
 /// agent ends when its input does, which is also what happens when the program that started
 /// it is gone.
 pub fn serve() -> ExitCode {
-    let steam = find_install()
-        .map_err(AgentError::from)
-        .and_then(|install| {
-            let session = Session::connect(install.client_library())?;
+    let watch = Watch::new(patience(), give_up);
+    let steam = watch.over(|| {
+        let install = find_install()?;
+        let session = Session::connect(install.client_library())?;
 
-            Ok((install, session))
-        });
+        Ok((install, session))
+    });
 
     let (install, session) = match steam {
         Ok(steam) => steam,
@@ -41,10 +43,32 @@ pub fn serve() -> ExitCode {
     let requests = listen();
     let ready = say(&Response::Ready(account(&session)));
 
-    match ready.and_then(|()| answer_all(&install, &session, &requests)) {
+    match ready.and_then(|()| answer_all(&install, &session, &requests, &watch)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }
+}
+
+/// How long Steam is waited for.
+fn patience() -> Duration {
+    env::var(PATIENCE_ENV)
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .map_or(PATIENCE, Duration::from_secs)
+}
+
+/// Say that Steam does not answer, and end, as nothing else ends what waits for it.
+fn give_up() {
+    // Whoever asked is gone when this fails.
+    let _ = say(&Response::Failed(AgentError::new(
+        AgentErrorKind::Unanswered,
+        format!(
+            "Steam did not answer within {} seconds and may be frozen",
+            patience().as_secs()
+        ),
+    )));
+
+    process::exit(1);
 }
 
 /// Answer each request until there are no more.
@@ -52,11 +76,14 @@ fn answer_all(
     install: &SteamInstall,
     session: &Session,
     requests: &Receiver<Request>,
+    watch: &Watch,
 ) -> io::Result<()> {
     loop {
         match requests.recv_timeout(IDLE_INTERVAL) {
             Ok(request) => {
-                say(&answer(install, session, request).unwrap_or_else(Response::Failed))?;
+                let answer = watch.over(|| answer(install, session, request));
+
+                say(&answer.unwrap_or_else(Response::Failed))?;
             }
             Err(RecvTimeoutError::Timeout) => session.forget_callbacks(),
             Err(RecvTimeoutError::Disconnected) => return Ok(()),

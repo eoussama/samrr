@@ -16,6 +16,7 @@ mod errors;
 mod helpers;
 mod serve;
 mod types;
+mod watch;
 
 pub use agent::Agent;
 pub use errors::{AgentError, AgentErrorKind};
