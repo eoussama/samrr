@@ -49,7 +49,8 @@ pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, Ag
     Ok(game)
 }
 
-/// Store changes to the game, all of them or none, and tell where the player then stands.
+/// Store changes to the game, and tell where the player then stands. When one is refused, none is
+/// stored. What goes against the limits of the game is taken back by Steam and not in there.
 pub(crate) fn store(
     session: &Session,
     install: &SteamInstall,
@@ -58,17 +59,7 @@ pub(crate) fn store(
     running_app(session)?;
     session.receive_stats(STEAM_TIMEOUT)?;
 
-    if let Err(error) = change(session, changes) {
-        // Steam stores what was changed before the one that failed with the next store, or by
-        // itself once the agent ends. Asking for what it has undoes that.
-        return Err(match session.receive_stats(STEAM_TIMEOUT) {
-            Ok(()) => error,
-            Err(_) => AgentError::new(
-                AgentErrorKind::Unanswered,
-                format!("{error}. What was changed before that may still be stored"),
-            ),
-        });
-    }
+    change(session, changes).map_err(|error| take_back(session, error))?;
 
     read_back(session, install)
 }
@@ -82,9 +73,34 @@ pub(crate) fn reset(
 ) -> Result<Game, AgentError> {
     running_app(session)?;
     session.receive_stats(STEAM_TIMEOUT)?;
-    session.reset(achievements_too, STEAM_TIMEOUT)?;
+    all_that_fits(session.reset(achievements_too, STEAM_TIMEOUT))
+        .map_err(|error| take_back(session, error))?;
 
     read_back(session, install)
+}
+
+/// What came of storing, with what goes against the limits of the game left out. Steam takes that
+/// back and stores the rest, which shows in where the player then stands.
+fn all_that_fits(stored: Result<(), SteamError>) -> Result<(), AgentError> {
+    match stored {
+        Err(SteamError::StoreRejected) => Ok(()),
+        stored => Ok(stored?),
+    }
+}
+
+/// Undo what the client changed and did not store, after something failed, and give the error to
+/// tell of.
+///
+/// Steam would store it with whatever is stored next, or by itself once the agent ends. Asking for
+/// what it has undoes that.
+fn take_back(session: &Session, error: AgentError) -> AgentError {
+    match session.receive_stats(STEAM_TIMEOUT) {
+        Ok(()) => error,
+        Err(_) => AgentError::new(
+            AgentErrorKind::Unanswered,
+            format!("{error}. What was changed before that may still be stored"),
+        ),
+    }
 }
 
 /// Tell where the player stands after something that is done, whatever Steam says from here on.
@@ -110,7 +126,7 @@ fn change(session: &Session, changes: &Changes) -> Result<(), AgentError> {
         }
     }
 
-    Ok(session.store(STEAM_TIMEOUT)?)
+    all_that_fits(session.store(STEAM_TIMEOUT))
 }
 
 /// The app the agent runs as. One that was started for the library runs as none.

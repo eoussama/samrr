@@ -332,3 +332,14 @@ fn prints_nothing_a_terminal_would_act_on() {
     let games = succeed(&steam, &["games", "--json"]);
     assert!(games.contains(r"Lantern\u001b[2J Keep"));
 }
+
+#[test]
+fn says_what_steam_took_back() {
+    let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
+
+    let output = run(&steam, &["set-stat", "10", "Lamps", "4"]);
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Stored 0 changes."));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("took back 1 of what was changed"));
+}

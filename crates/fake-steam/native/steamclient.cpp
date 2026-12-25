@@ -96,6 +96,23 @@ bool g_callback_taken = false;
 
 bool has(const char* option) { return g_state.options.count(option) > 0; }
 
+const char* state_path() {
+    const char* path = std::getenv("FAKE_STEAM_STATE");
+    return path == nullptr ? "" : path;
+}
+
+// Whether something was changed and not stored, which a file beside the state tells the tests. A
+// real client stores it once the program that changed it ends.
+void set_pending(bool pending) {
+    const std::string path = std::string(state_path()) + ".pending";
+
+    if (pending) {
+        std::ofstream(path) << "pending";
+    } else {
+        std::remove(path.c_str());
+    }
+}
+
 // Answer nobody who talks to this start of the client any more, as when it is closed.
 void leave() { g_state.start = "gone"; }
 
@@ -104,11 +121,6 @@ uint32_t running_app() {
     const char* game = std::getenv("SteamGameId");
     const char* app = game != nullptr ? game : std::getenv("SteamAppId");
     return app == nullptr ? 0 : static_cast<uint32_t>(std::strtoul(app, nullptr, 10));
-}
-
-const char* state_path() {
-    const char* path = std::getenv("FAKE_STEAM_STATE");
-    return path == nullptr ? "" : path;
 }
 
 State read_state() {
@@ -271,11 +283,15 @@ public:
         const uint32_t app = running_app();
         const bool rejected = has("reject-store");
 
+        // Values that go against the limits are taken back, and everything else is stored.
         if (rejected) {
-            g_current = g_state.stats[app];
-        } else {
+            g_current.integers = g_state.stats[app].integers;
+            g_current.floats = g_state.stats[app].floats;
+        }
+        if (!has("fail-store")) {
             g_state.stats[app] = g_current;
             save_state();
+            set_pending(false);
         }
 
         if (!has("silent")) {
@@ -317,6 +333,7 @@ public:
         if (owned) {
             g_current = g_state.stats[app];
             g_received = true;
+            set_pending(false);
         }
 
         // Another game's word comes first, which is not to be taken for this one's, after
@@ -356,6 +373,7 @@ public:
                 achievement = Achievement{};
             }
         }
+        set_pending(true);
         return StoreStats();
     }
 
@@ -382,6 +400,7 @@ private:
         }
 
         found->second = value;
+        set_pending(true);
         return true;
     }
 
@@ -448,6 +467,8 @@ public:
             return 0;
         }
         g_has_pipe = true;
+        // A trace for the tests that somebody was here, however short.
+        std::ofstream(std::string(state_path()) + ".met") << "met";
         return kPipe;
     }
 

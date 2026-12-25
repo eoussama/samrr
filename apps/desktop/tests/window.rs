@@ -674,7 +674,7 @@ fn what_was_stored_can_be_undone_also_when_it_was_not_read_back(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn what_steam_refuses_is_said_and_kept(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
+    let steam = FakeSteam::with_options(&apps(), &["refuse-store"]);
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
 
@@ -687,6 +687,31 @@ fn what_steam_refuses_is_said_and_kept(cx: &mut TestAppContext) {
         Some(AgentErrorKind::Refused),
     );
     assert_eq!(samrr.game(unstored), 1);
+}
+
+#[gpui_kit::test]
+fn what_steam_takes_back_is_not_said_to_be_stored(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    let before = samrr.game(|game| game.editor().unwrap().game().stats[0].value);
+    samrr.unlock(&[0]);
+    samrr.click_label("Statistics");
+    samrr.write_stat(0, "40");
+    assert_eq!(samrr.game(unstored), 2);
+
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.is_unlocked_in_steam(0));
+    let after = samrr.game(|game| game.editor().unwrap().game().stats[0].value);
+    assert_eq!(after, before);
+    assert_eq!(samrr.game(unstored), 0);
+
+    // The one that was stored can be undone.
+    samrr.click("undo-stored");
+    samrr.wait_for_game(KEEP);
+    assert!(!samrr.is_unlocked_in_steam(0));
 }
 
 #[gpui_kit::test]

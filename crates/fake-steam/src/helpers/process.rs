@@ -53,26 +53,3 @@ pub fn in_own_process(
         String::from_utf8_lossy(&output.stderr),
     );
 }
-
-/// How many programs one has started that still run, or that it has not seen the end of.
-///
-/// # Panics
-///
-/// When the system does not tell of its programs, which Linux always does.
-#[cfg(target_os = "linux")]
-#[must_use]
-pub fn children_of(program: u32) -> usize {
-    let parent = program.to_string();
-
-    // After its name in brackets, a program has its state and then the number of its parent.
-    std::fs::read_dir("/proc")
-        .expect("Linux tells of its programs")
-        .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path().join("stat")).ok())
-        .filter(|stat| {
-            stat.rsplit(')')
-                .next()
-                .and_then(|rest| rest.split_whitespace().nth(1))
-                == Some(parent.as_str())
-        })
-        .count()
-}

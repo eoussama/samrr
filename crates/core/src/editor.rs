@@ -159,6 +159,31 @@ impl Editor {
         self.to_be_locked().count()
     }
 
+    /// Leave out the changes that are not in the game after they were stored, and tell how many
+    /// those are. Steam takes back what goes against the limits it knows, and stores the rest.
+    pub fn leave_out_taken_back(&mut self, after: &Game) -> usize {
+        let before = self.change_count();
+        let Self {
+            game,
+            achievements,
+            stats,
+        } = self;
+
+        // One that is no longer where it was is of a game that changed, and tells nothing.
+        achievements.retain(|place| {
+            let (old, new) = (&game.achievements[*place], after.achievements.get(*place));
+
+            new.is_none_or(|new| new.id != old.id || new.unlocked != old.unlocked)
+        });
+        stats.retain(|place, _| {
+            let (old, new) = (&game.stats[*place], after.stats.get(*place));
+
+            new.is_none_or(|new| new.id != old.id || new.value != old.value)
+        });
+
+        before - self.change_count()
+    }
+
     /// What takes everything back to where Steam has it now, once the changes are stored.
     ///
     /// A statistic is left out when the game does not allow the way back, as when it may only

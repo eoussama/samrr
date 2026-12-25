@@ -52,7 +52,7 @@ An interface is a C++ object whose methods are called through a table, by their 
 1. `RequestUserStats` asks for the achievements and statistics of the player. The callback `UserStatsReceived`, 1101, says when they are there. Until then the client knows none. A result of 2 means that Steam has nothing to give, as the account does not own the game or the game defines nothing. After any other failure it can be asked again.
 2. The client has then written the schema of the game, which holds the names and the limits.
 3. `SetAchievement`, `ClearAchievement` and `SetStat` change them in the client.
-4. `StoreStats` sends them. The callback `UserStatsStored`, 1102, says how it went. A result of 8 means that a value went against its limits, and that the client undid the changes.
+4. `StoreStats` sends them. The callback `UserStatsStored`, 1102, says how it went. A result of 8 means that values went against their limits. The client takes those back and stores the rest, so Samrr reads everything again and compares.
 
 [Valve documents](https://partner.steamgames.com/doc/api/ISteamUserStats#StoreStats) that what was changed and not stored is stored once the program ends, and that storing every few seconds can be held back. When one change of several is refused, the agent therefore asks for everything again, which undoes the others.
 

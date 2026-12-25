@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam, children_of};
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam};
 use tempfile::tempdir;
 
 /// The program in a folder of its own, as it keeps what it saves beside itself.
@@ -61,7 +61,9 @@ fn finds_its_place_and_its_library_when_it_is_started() {
     );
 
     let started = Instant::now();
-    while !folder.path().join("samrr-data").is_dir() || children_of(running.0.id()) == 0 {
+    // The agent of the library may have come and gone before anyone looks for it.
+    let met = steam.install().root().join("state.txt.met");
+    while !folder.path().join("samrr-data").is_dir() || !met.exists() {
         assert!(
             started.elapsed() < Duration::from_secs(20),
             "it did not start"

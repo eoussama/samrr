@@ -214,15 +214,41 @@ fn stores_all_of_the_changes_or_none() {
 }
 
 #[test]
-fn says_when_steam_undoes_the_changes() {
+fn steam_takes_back_what_goes_against_the_limits_and_stores_the_rest() {
     let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
     let mut agent = start(&steam, Some(GAME)).unwrap();
     let before = agent.load().unwrap();
+    let mut changes = change("LOCKED", true);
+    changes.stats.push(StatChange {
+        id: "Lamps".to_owned(),
+        value: StatValue::Integer(4),
+    });
 
-    assert_eq!(
-        agent.store(change("LOCKED", true)).unwrap_err().kind,
-        AgentErrorKind::Refused
-    );
+    let after = agent.store(changes).unwrap();
+
+    assert!(after.achievements[0].unlocked);
+    assert_eq!(after.stats, before.stats);
+}
+
+/// Whether the client of a Steam holds something that was changed and not stored, which it would
+/// store by itself once the agent ends.
+fn is_pending(steam: &FakeSteam) -> bool {
+    steam.install().root().join("state.txt.pending").exists()
+}
+
+#[test]
+fn nothing_that_failed_is_stored_later() {
+    let steam = FakeSteam::with_options(&apps(), &["fail-store"]);
+    let mut agent = start(&steam, Some(GAME)).unwrap();
+    let before = agent.load().unwrap();
+
+    let refused = agent.store(change("LOCKED", true)).unwrap_err();
+    assert_eq!(refused.kind, AgentErrorKind::Refused);
+    assert!(!is_pending(&steam));
+
+    let refused = agent.reset(true).unwrap_err();
+    assert_eq!(refused.kind, AgentErrorKind::Refused);
+    assert!(!is_pending(&steam));
     assert_eq!(agent.load().unwrap(), before);
 }
 
@@ -438,6 +464,24 @@ fn asks_the_client_for_the_names_no_file_has() {
     assert!(listing.warning.is_some());
 }
 
+/// How many programs this one started that it has not seen the end of.
+#[cfg(target_os = "linux")]
+fn children() -> usize {
+    let own = std::process::id().to_string();
+
+    // After its name in brackets, a program has its state and then the number of its parent.
+    fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| fs::read_to_string(entry.ok()?.path().join("stat")).ok())
+        .filter(|stat| {
+            stat.rsplit(')')
+                .next()
+                .and_then(|rest| rest.split_whitespace().nth(1))
+                == Some(own.as_str())
+        })
+        .count()
+}
+
 // Steam takes an agent for a game that runs for as long as it is there.
 #[cfg(target_os = "linux")]
 #[test]
@@ -453,10 +497,10 @@ fn an_agent_is_gone_once_it_is_let_go_of() {
             let mut command = agent_program();
             command.stdin(Stdio::piped());
             let agent = Agent::start(command, None).unwrap();
-            assert_eq!(samrr_fake_steam::children_of(std::process::id()), 1);
+            assert_eq!(children(), 1);
 
             drop(agent);
-            assert_eq!(samrr_fake_steam::children_of(std::process::id()), 0);
+            assert_eq!(children(), 0);
         },
     );
 }

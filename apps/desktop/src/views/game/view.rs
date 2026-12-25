@@ -233,7 +233,6 @@ impl GameView {
             (Task::Undo, _, Some(stored)) => stored.undo.clone(),
             _ => Changes::default(),
         };
-        let done = self.when_done(task, changes.len());
         let connection = self.connection.clone();
         let account = self.account.filter(|_| task != Task::Load);
 
@@ -262,58 +261,59 @@ impl GameView {
             .await;
 
             // When the game was closed meanwhile, there is nobody to tell.
-            let _ = this.update(cx, |this, cx| this.finish(answer, done, cx));
+            let _ = this.update(cx, |this, cx| this.finish(task, answer, cx));
         })
         .detach();
     }
 
-    /// What is said once Steam did what it is asked for.
-    fn when_done(&self, task: Task, changes: usize) -> Option<Stored> {
-        let text = |text: String, undo: Changes| {
-            Some(Stored {
-                text: text.into(),
-                undo,
-            })
-        };
-
-        match task {
-            Task::Load => None,
+    /// What is said once Steam did what it was asked for, but for the changes it took back.
+    fn when_done(&self, task: Task, taken_back: usize) -> Option<Stored> {
+        let (text, undo) = match task {
+            Task::Load => return None,
             Task::Store => {
                 let undo = self.editor.as_ref().map_or_default(Editor::undo);
-                let stays = changes - undo.len();
-                let stored = format!("{} stored in Steam.", count(changes, "change", "changes"));
+                let changes = self.change_count();
 
-                text(
-                    match stays {
-                        0 => stored,
-                        stays => format!("{stored} {stays} cannot be undone."),
-                    },
-                    undo,
+                (stored_text(changes, changes - undo.len(), taken_back), undo)
+            }
+            Task::Undo => {
+                let changes = self.stored.as_ref().map_or(0, |stored| stored.undo.len());
+
+                (
+                    format!("{} undone in Steam.", count(changes, "change", "changes")),
+                    Changes::default(),
                 )
             }
-            Task::Undo => text(
-                format!("{} undone in Steam.", count(changes, "change", "changes")),
-                Changes::default(),
-            ),
-            Task::Reset { .. } => text(
+            Task::Reset { .. } => (
                 format!("{} was reset in Steam.", self.app.name),
                 Changes::default(),
             ),
-        }
+        };
+
+        Some(Stored {
+            text: text.into(),
+            undo,
+        })
     }
 
     /// Take in what Steam answered. What went wrong leaves the changes as they are, to be
     /// put right and stored again.
     fn finish(
         &mut self,
+        task: Task,
         answer: Result<(Game, u64), AgentError>,
-        done: Option<Stored>,
         cx: &mut Context<Self>,
     ) {
         self.task = None;
 
         match answer {
             Ok((game, account)) => {
+                let taken_back = match &mut self.editor {
+                    Some(editor) if task == Task::Store => editor.leave_out_taken_back(&game),
+                    _ => 0,
+                };
+                let done = self.when_done(task, taken_back);
+
                 // What was stored for another account cannot be undone for this one.
                 let before = self.stored.take();
                 self.stored = done.or(before.filter(|_| self.account == Some(account)));
@@ -323,7 +323,7 @@ impl GameView {
             Err(error) => {
                 // It is done, so nothing of it is left to store, and what is shown is of before.
                 if error.kind == AgentErrorKind::Unread {
-                    self.stored = done;
+                    self.stored = self.when_done(task, 0);
                     self.editor = None;
                     self.fields.clear();
                     self.refresh(cx);
@@ -542,5 +542,41 @@ impl Render for GameView {
                 )
                 .child(self.render_changes(cx)),
         )
+    }
+}
+
+/// What came of storing changes, some of which `stay` whatever is done, and some of which Steam took
+/// back again.
+fn stored_text(stored: usize, stay: usize, taken_back: usize) -> String {
+    let parts = [
+        (stored > 0).then(|| format!("{} stored in Steam.", count(stored, "change", "changes"))),
+        (stay > 0).then(|| format!("{stay} cannot be undone.")),
+        (taken_back > 0).then(|| {
+            format!(
+                "Steam took back {}, which the game does not allow.",
+                count(taken_back, "change", "changes"),
+            )
+        }),
+    ];
+
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stored_text;
+
+    #[test]
+    fn says_what_came_of_storing() {
+        assert_eq!(stored_text(1, 0, 0), "1 change stored in Steam.");
+        assert_eq!(
+            stored_text(3, 1, 2),
+            "3 changes stored in Steam. 1 cannot be undone. \
+             Steam took back 2 changes, which the game does not allow.",
+        );
+        assert_eq!(
+            stored_text(0, 0, 1),
+            "Steam took back 1 change, which the game does not allow.",
+        );
     }
 }

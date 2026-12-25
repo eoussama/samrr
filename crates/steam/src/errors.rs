@@ -63,8 +63,9 @@ pub enum SteamError {
     #[error("Steam did not store the changes")]
     StoreRefused,
 
-    /// The client found a value that goes against what the game allows, and undid the changes.
-    #[error("Steam undid the changes, because a value goes against the limits the game sets")]
+    /// The client took back one value or more that goes against what the game allows, and stored the
+    /// rest.
+    #[error("Steam took back what goes against the limits the game sets")]
     StoreRejected,
 
     /// The client tried to store the changes and failed.

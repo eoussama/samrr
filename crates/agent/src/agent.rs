@@ -139,7 +139,9 @@ impl Agent {
         self.game(&Request::Load)
     }
 
-    /// Store changes to the game, all of them or none, and tell where the player then stands.
+    /// Store changes to the game, and tell where the player then stands. When one is refused, none
+    /// is stored. One that goes against the limits of the game is taken back by Steam, and the game
+    /// that is given does not have it.
     ///
     /// # Errors
     ///
