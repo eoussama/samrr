@@ -172,6 +172,14 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.press(&on_this_system(key), cx));
     }
 
+    /// Click what is called `id` and press a key, before anything comes of the click.
+    pub fn click_and_press(&mut self, id: impl Into<ElementId>, key: &str) {
+        self.act(|window, cx| {
+            window.click(id, cx);
+            window.press(&on_this_system(key), cx);
+        });
+    }
+
     /// Hold a key, which presses it over and over before anything comes of it.
     pub fn hold(&mut self, key: &str) {
         self.act(|window, cx| {
@@ -229,16 +237,11 @@ impl<'a> Samrr<'a> {
 
     /// Click what is said by `label`, such as an answer of a dialog or an item of a menu.
     pub fn click_label(&mut self, label: &str) {
-        use gpui_kit::MouseButton;
-        use gpui_kit::test::{TestEventExt as _, TestQueryExt as _};
+        use gpui_kit::test::TestQueryExt as _;
 
-        self.act(|window, cx| {
-            let place = window.find_by_label(label).bounds().center();
+        let place = self.act(|window, _| window.find_by_label(label).bounds().center());
 
-            window.pointer_move(place, None, cx);
-            window.pointer_down(place, MouseButton::Left, cx);
-            window.pointer_up(place, MouseButton::Left, cx);
-        });
+        self.click_at(place.x.into(), place.y.into());
     }
 
     /// Click a place in the window, counted in pixels from its left and its top.

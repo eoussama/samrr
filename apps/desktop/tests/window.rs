@@ -11,7 +11,7 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
-use samrr_desktop::GameView;
+use samrr_desktop::{Files, GameView};
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
 
 /// The key that goes back.
@@ -606,6 +606,29 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
     // Nothing is waited for any more, so the next time it closes.
     samrr.press("ctrl-q");
     assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
+fn the_window_closes_once_its_files_are_moved(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("Demos");
+    let note = samrr.computer.path().join("app/samrr-location.json");
+
+    // The choice cannot be written down, which is there to be read.
+    fs::create_dir(&note).unwrap();
+    samrr.click("settings");
+    samrr.click_and_press("place-profile", "ctrl-q");
+    samrr.wait_until_moved();
+    assert!(samrr.is_open());
+    assert!(samrr.exists("app/samrr-data/settings.json"));
+
+    fs::remove_dir(note).unwrap();
+    samrr.click("settings");
+    samrr.click_and_press("place-profile", "ctrl-q");
+    samrr.wait_until_closed();
+    assert!(!samrr.cx.update(|cx| Files::global(cx).read(cx).is_moving()));
+    assert!(samrr.read("home/config/settings.json").contains("demo"));
+    assert!(!samrr.exists("app/samrr-data"));
 }
 
 #[gpui_kit::test]

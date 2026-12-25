@@ -44,6 +44,17 @@ enum Way {
     Out,
 }
 
+/// What leaving the game waits for. The program goes with its window, and with it whoever is at
+/// that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// Steam, which is being asked to change something.
+    Steam,
+
+    /// The files of Samrr, which are being moved.
+    Files,
+}
+
 /// Everything in the window: the library, and the game that is open.
 pub struct MainView {
     library: Entity<LibraryView>,
@@ -52,8 +63,8 @@ pub struct MainView {
     /// Whether another game is being chosen while one is open.
     switching: bool,
 
-    /// Where to go once Steam answered, when that waits for it.
-    waiting: Option<Way>,
+    /// Where to go once something is over, when that waits for it.
+    waiting: Option<(Way, Hold)>,
 
     /// Tells when something of the game that is open changed, for as long as it is.
     watching: Option<Subscription>,
@@ -68,6 +79,11 @@ impl MainView {
 
         let subscriptions = vec![
             cx.subscribe_in(&library, window, Self::on_open),
+            cx.observe_in(&Files::global(cx), window, |this, files, window, cx| {
+                let went_well = files.read(cx).error().is_none();
+
+                this.go_on(Hold::Files, went_well, window, cx);
+            }),
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
             cx.observe_window_bounds(window, |_, _, cx| {
                 DecodedPictures::global(cx).update(cx, DecodedPictures::wait_for_rest);
@@ -155,7 +171,7 @@ impl MainView {
 
     /// Whether the window may close at once. Otherwise it is asked about, or waited for.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.unstored(cx) == 0 && !self.is_changing(cx) {
+        if self.unstored(cx) == 0 && self.held_by(&Way::Out, cx).is_none() {
             return true;
         }
 
@@ -173,22 +189,31 @@ impl MainView {
         }
     }
 
-    /// Whether Steam is being asked to change the game that is open.
-    fn is_changing(&self, cx: &Context<Self>) -> bool {
-        self.game
-            .as_ref()
-            .is_some_and(|game| game.read(cx).is_changing())
+    /// What going some way has to wait for now, when it does.
+    fn held_by(&self, way: &Way, cx: &Context<Self>) -> Option<Hold> {
+        let game = self.game.as_ref();
+
+        if game.is_some_and(|game| game.read(cx).is_changing()) {
+            Some(Hold::Steam)
+        } else if matches!(way, Way::Out) && Files::global(cx).read(cx).is_moving() {
+            Some(Hold::Files)
+        } else {
+            None
+        }
     }
 
-    /// Leave the game that is open, when one is.
+    /// Leave the game that is open, when one is. When it has changes that were not stored, ask
+    /// first.
     ///
-    /// While Steam is still changing it, that waits for the answer: the program is what talks to
-    /// Steam, and what went wrong is said in the game and nowhere else. When it has changes that
-    /// were not stored, ask first.
+    /// What Samrr is in the middle of is waited for. When it goes wrong, that is said here and
+    /// nowhere else.
     fn go(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_changing(cx) {
-            if self.waiting.replace(way).is_none() {
-                let text = "Samrr goes on once Steam has answered.";
+        if let Some(hold) = self.held_by(&way, cx) {
+            if self.waiting.replace((way, hold)).is_none() {
+                let text = match hold {
+                    Hold::Steam => "Samrr goes on once Steam has answered.",
+                    Hold::Files => "Samrr closes once its files are moved.",
+                };
 
                 window.push_notification(Notification::info(text), cx);
             }
@@ -203,14 +228,16 @@ impl MainView {
         }
     }
 
-    /// Go where it was to be gone once Steam answered, unless something of it went wrong.
-    fn go_on(&mut self, game: &Entity<GameView>, window: &mut Window, cx: &mut Context<Self>) {
-        if game.read(cx).is_changing() {
-            return;
-        }
+    /// Go where it was to be gone after something, once that is over, unless it went wrong.
+    fn go_on(&mut self, after: Hold, went_well: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let is_over = self
+            .waiting
+            .as_ref()
+            .is_some_and(|(way, hold)| *hold == after && self.held_by(way, cx) != Some(after));
 
-        if let Some(way) = self.waiting.take()
-            && game.read(cx).went_well()
+        if is_over
+            && let Some((way, _)) = self.waiting.take()
+            && went_well
         {
             self.go(way, window, cx);
         }
@@ -228,7 +255,9 @@ impl MainView {
         self.game = app.map(|app| cx.new(|cx| GameView::new(app, window, cx)));
         self.watching = self.game.as_ref().map(|game| {
             cx.observe_in(game, window, |this, game, window, cx| {
-                this.go_on(&game, window, cx);
+                let went_well = game.read(cx).went_well();
+
+                this.go_on(Hold::Steam, went_well, window, cx);
             })
         });
         self.library
