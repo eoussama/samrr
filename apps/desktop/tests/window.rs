@@ -572,8 +572,14 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[game]), computer());
     samrr.open_game(KEEP);
 
-    // The smallest the window gets, less the buttons that Windows has on it.
-    samrr.resize(762., 540.);
+    // The smallest the window gets, less the three buttons that Windows has at its right. Those of
+    // a Mac are at the left, where the bar leaves room for them by itself.
+    let width = if cfg!(target_os = "macos") {
+        900.
+    } else {
+        900. - 138.
+    };
+    samrr.resize(width, 540.);
 
     let mut taken = 0.;
     for button in [
@@ -586,7 +592,7 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
         let (left, right) = samrr.sides(button);
 
         assert!(left >= taken, "{button} starts at {left}, before {taken}");
-        assert!(right <= 762., "{button} ends at {right}");
+        assert!(right <= width, "{button} ends at {right}");
         taken = right;
     }
 }
