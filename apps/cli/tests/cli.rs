@@ -114,7 +114,13 @@ fn unlocks_and_locks_achievements() {
     assert!(unlocked.contains("Stored 2 changes."));
 
     assert!(succeed(&steam, &["show", "10"]).contains("[x] LAMP"));
-    assert!(succeed(&steam, &["lock", "10", "LAMP"]).contains("Stored 1 change."));
+
+    // The date goes with it, so that is asked for twice.
+    assert!(
+        fail(&steam, &["lock", "10", "LAMP"]).contains("unlock date of 1 achievement for good")
+    );
+    assert!(succeed(&steam, &["show", "10"]).contains("[x] LAMP"));
+    assert!(succeed(&steam, &["lock", "10", "LAMP", "--yes"]).contains("Stored 1 change."));
     assert!(succeed(&steam, &["lock", "10", "LAMP"]).contains("nothing to change"));
 }
 
@@ -217,7 +223,7 @@ fn locks_every_achievement_there_is() {
 
     succeed(&steam, &["unlock", "10", "--all"]);
 
-    assert!(succeed(&steam, &["lock", "10", "--all"]).contains("0 of 3 unlocked"));
+    assert!(succeed(&steam, &["lock", "10", "--all", "--yes"]).contains("0 of 3 unlocked"));
 }
 
 #[test]

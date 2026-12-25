@@ -8,8 +8,9 @@ use super::{connect, print};
 use crate::arguments::Which;
 use crate::failure::Failure;
 
-/// Unlock or lock achievements of a game.
-pub(crate) fn change(which: &Which, unlocked: bool) -> Result<(), Failure> {
+/// Unlock or lock achievements of a game. Locking one loses the date it was unlocked for good, so
+/// that is done only when told to be `sure`.
+pub(crate) fn change(which: &Which, unlocked: bool, sure: bool) -> Result<(), Failure> {
     let mut agent = connect(Some(which.app_id))?;
     let mut editor = Editor::new(agent.load()?);
 
@@ -31,6 +32,19 @@ pub(crate) fn change(which: &Which, unlocked: bool) -> Result<(), Failure> {
         editor
             .set_unlocked(place, unlocked)
             .map_err(|error| Failure::new(format!("{id}: {error}")))?;
+    }
+
+    let locks = editor.lock_count();
+    if locks > 0 && !sure {
+        let what = if locks == 1 {
+            "achievement"
+        } else {
+            "achievements"
+        };
+
+        return Err(Failure::new(format!(
+            "this loses the unlock date of {locks} {what} for good; add --yes to go through with it",
+        )));
     }
 
     store(&mut agent, &editor)

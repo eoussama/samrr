@@ -72,6 +72,7 @@ samrr-cli doctor                       # what is found of Steam, and what is not
 samrr-cli games --search portal        # the games on the account
 samrr-cli show 480                     # where you stand with a game
 samrr-cli unlock 480 ACH_WIN_ONE_GAME  # one achievement, several, or --all
+samrr-cli lock 480 --all --yes         # the same, which loses the dates they were unlocked
 samrr-cli set-stat 480 NumGames 10     # a statistic, within the limits of the game
 samrr-cli reset 480 --yes              # every statistic, and with --achievements those too
 ```

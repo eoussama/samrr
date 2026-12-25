@@ -48,7 +48,14 @@ pub(crate) enum Command {
     Unlock(Which),
 
     /// Lock achievements of a game
-    Lock(Which),
+    Lock {
+        #[command(flatten)]
+        which: Which,
+
+        /// Do it, which loses the dates they were unlocked
+        #[arg(long)]
+        yes: bool,
+    },
 
     /// Set a statistic of a game
     SetStat {

@@ -34,8 +34,8 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Doctor => commands::doctor(),
         Command::Games { search, all, json } => commands::games(search, all, json),
         Command::Show { app_id, json } => commands::show(app_id, json),
-        Command::Unlock(which) => commands::change(&which, true),
-        Command::Lock(which) => commands::change(&which, false),
+        Command::Unlock(which) => commands::change(&which, true, true),
+        Command::Lock { which, yes } => commands::change(&which, false, yes),
         Command::SetStat { app_id, id, value } => commands::set_stat(app_id, &id, &value),
         Command::Reset {
             app_id,
