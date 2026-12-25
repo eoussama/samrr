@@ -60,7 +60,7 @@ A change to `samrr-steam`, `samrr-locate` or the files Samrr reads also needs a 
    git push origin feat/your-feature-name
    ```
 
-6. Open a pull request against the `develop` branch and fill out the pull request template.
+6. Open a pull request against the `main` branch and fill out the pull request template.
 
 ## Pull Request Guidelines
 
