@@ -16,9 +16,10 @@ pub(crate) fn prepare(folder: &Path) -> Result<(), StorageError> {
         })
 }
 
-/// Whether something can be written in a folder. Only writing something tells for sure.
+/// Whether something can be written in a folder that is there. Only writing something tells for
+/// sure.
 pub(crate) fn is_writable(folder: &Path) -> bool {
-    folder.is_dir() && probe(folder).is_ok()
+    probe(folder).is_ok()
 }
 
 /// Write a file in a folder, and remove it again.

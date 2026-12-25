@@ -393,3 +393,48 @@ fn takes_the_pictures_along_to_another_disk() {
     assert_eq!(read(&moved.settings()), "settings");
     assert!(!beside.pictures().exists());
 }
+
+#[test]
+fn a_folder_that_is_there_is_not_yet_one_that_can_be_written() {
+    let computer = Computer::new();
+    // What is written to try it is in the way of itself, as if nothing could be.
+    fs::create_dir_all(computer.path("app/samrr-data/.samrr-probe")).unwrap();
+
+    let storage = computer.start();
+
+    assert!(matches!(
+        storage.problem(),
+        Some(StorageError::NotWritable { .. })
+    ));
+    assert_eq!(storage.folder(), computer.path("home/config/samrr"));
+}
+
+#[test]
+fn a_picture_that_is_there_already_is_kept() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+    let kept = computer.path("home/cache/samrr/pictures/a.jpg");
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, "there first").unwrap();
+
+    let moved = beside.move_to(Place::Profile).unwrap();
+
+    assert_eq!(read(&kept), "there first");
+    assert_eq!(read(&moved.pictures().join("b.jpg")), "b");
+    assert!(!beside.pictures().exists());
+}
+
+#[test]
+fn says_when_an_earlier_choice_cannot_be_taken_back() {
+    let computer = Computer::new();
+    let moved = computer.start().move_to(Place::Profile).unwrap();
+    let note = computer.path("app").join(NOTE_FILE);
+    fs::remove_file(&note).unwrap();
+    fs::create_dir(&note).unwrap();
+
+    assert!(matches!(
+        moved.move_to(Place::Program),
+        Err(StorageError::NotNoted { .. })
+    ));
+}
