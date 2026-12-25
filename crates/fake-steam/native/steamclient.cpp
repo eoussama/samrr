@@ -556,6 +556,9 @@ EXPORT void* CreateInterface(const char* version, int* result) {
 
 // Like the real client, it gives nothing more until what it gave last is let go of.
 EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamAPICall*) {
+    while (has("frozen-later")) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
     if (pipe != kPipe || g_callbacks.empty() || g_callback_taken) {
         return false;
     }

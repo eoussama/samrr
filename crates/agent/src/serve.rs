@@ -26,11 +26,12 @@ pub fn serve() -> ExitCode {
     let steam = watch.over(|| {
         let install = find_install()?;
         let session = Session::connect(install.client_library())?;
+        let account = account(&session);
 
-        Ok((install, session))
+        Ok((install, session, account))
     });
 
-    let (install, session) = match steam {
+    let (install, session, account) = match steam {
         Ok(steam) => steam,
         Err(error) => {
             // Whoever started it is gone when this fails, and there is nobody else to tell.
@@ -41,7 +42,7 @@ pub fn serve() -> ExitCode {
     };
 
     let requests = listen();
-    let ready = say(&Response::Ready(account(&session)));
+    let ready = say(&Response::Ready(account));
 
     match ready.and_then(|()| answer_all(&install, &session, &requests, &watch)) {
         Ok(()) => ExitCode::SUCCESS,
@@ -85,7 +86,7 @@ fn answer_all(
 
                 say(&answer.unwrap_or_else(Response::Failed))?;
             }
-            Err(RecvTimeoutError::Timeout) => session.forget_callbacks(),
+            Err(RecvTimeoutError::Timeout) => watch.over(|| session.forget_callbacks()),
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
     }

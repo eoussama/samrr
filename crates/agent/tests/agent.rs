@@ -682,12 +682,22 @@ fn a_program_starts_itself_also_when_its_file_was_replaced() {
 
 #[test]
 fn does_not_wait_for_a_frozen_steam_for_ever() {
-    let steam = FakeSteam::with_options(&apps(), &["frozen"]);
-    let mut command = agent_program();
-    command.envs(steam.environment()).env("SAMRR_PATIENCE", "1");
+    let [frozen, later] =
+        ["frozen", "frozen-later"].map(|option| FakeSteam::with_options(&apps(), &[option]));
+    let start = |steam: &FakeSteam| {
+        let mut command = agent_program();
+        command.envs(steam.environment()).env("SAMRR_PATIENCE", "1");
 
-    let error = Agent::start(command, Some(GAME)).unwrap_err();
+        Agent::start(command, Some(GAME))
+    };
 
+    let error = start(&frozen).unwrap_err();
     assert_eq!(error.kind, AgentErrorKind::Unanswered);
     assert!(error.message.contains("may be frozen"), "{error}");
+
+    // It can freeze while nobody asks for anything, too, which the next question finds out.
+    let mut agent = start(&later).unwrap();
+    thread::sleep(Duration::from_millis(800));
+    let error = agent.load().unwrap_err();
+    assert!(error.kind.needs_a_new_agent(), "{error}");
 }

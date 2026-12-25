@@ -13,7 +13,7 @@ Steam tells a program it starts itself which app it is by `SteamGameId` and `Ste
 - Closing a game ends its agent, and Steam stops showing it as played.
 - The client library runs its own code and threads in whatever loads it. If that fails, it takes an agent with it and not the window.
 - The library prints to the standard output now and then. Lines of the conversation start with `@samrr `, and any other is passed over.
-- An agent ends when its input does, so that none is left behind.
+- An agent ends when its input does, so that none is left behind. It also ends when a call into the client library does not come back within two minutes, as when Steam is frozen.
 
 ## The client library
 
