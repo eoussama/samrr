@@ -138,6 +138,25 @@ fn keeps_nothing_but_whole_pictures() {
 }
 
 #[test]
+fn takes_no_picture_that_is_far_too_large() {
+    let folder = tempdir().unwrap();
+    let body = |megabytes: usize| -> &'static [u8] {
+        let mut bytes = PICTURE.to_vec();
+        bytes.resize(megabytes << 20, 0);
+
+        bytes.leak()
+    };
+    let server = Server::start(&[("/large.png", body(7)), ("/huge.png", body(9))]);
+    let store = PictureStore::new(folder.path());
+
+    assert!(store.fetch(&server.url("/large.png")).is_ok());
+    assert!(matches!(
+        store.fetch(&server.url("/huge.png")),
+        Err(PictureError::Download(_))
+    ));
+}
+
+#[test]
 fn says_when_a_picture_cannot_be_saved() {
     let folder = tempdir().unwrap();
     let occupied = folder.path().join("file");
