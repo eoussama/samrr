@@ -55,11 +55,7 @@ pub fn app_info_file(version: AppInfoVersion, apps: &[FakeApp]) -> Vec<u8> {
         }
 
         bytes.extend(app.id.to_le_bytes());
-        bytes.extend(
-            u32::try_from(body.len())
-                .expect("an app fits")
-                .to_le_bytes(),
-        );
+        bytes.extend(length(&body).to_le_bytes());
         bytes.extend(body);
     }
 
@@ -70,16 +66,8 @@ pub fn app_info_file(version: AppInfoVersion, apps: &[FakeApp]) -> Vec<u8> {
             .expect("the file fits")
             .to_le_bytes();
         bytes[table_offset..table_offset + 8].copy_from_slice(&table);
-        bytes.extend(
-            u32::try_from(keys.len())
-                .expect("the keys fit")
-                .to_le_bytes(),
-        );
-
-        for key in keys {
-            bytes.extend(key.as_bytes());
-            bytes.push(0);
-        }
+        bytes.extend(length(&keys).to_le_bytes());
+        bytes.extend(table_of(&keys));
     }
 
     bytes
@@ -124,7 +112,7 @@ fn app_info_part<'a>(part: u32, apps: impl Iterator<Item = &'a FakeApp>) -> Vec<
         count += 1;
     }
 
-    let table: Vec<u8> = keys.iter().flat_map(|key| key.bytes().chain([0])).collect();
+    let table = table_of(&keys);
     let header = [
         0x0756_442A,
         1,
@@ -132,7 +120,7 @@ fn app_info_part<'a>(part: u32, apps: impl Iterator<Item = &'a FakeApp>) -> Vec<
         256,
         count,
         length(&index),
-        u32::try_from(keys.len()).expect("the keys fit"),
+        length(&keys),
         length(&table),
         length(&bodies),
         // Two checksums, which Samrr does not look at.
@@ -149,9 +137,14 @@ fn app_info_part<'a>(part: u32, apps: impl Iterator<Item = &'a FakeApp>) -> Vec<
         .collect()
 }
 
-/// How long some bytes are, as a file says it.
-fn length(bytes: &[u8]) -> u32 {
-    u32::try_from(bytes.len()).expect("the file fits")
+/// How many there are of something, as a file says it.
+fn length<T>(things: &[T]) -> u32 {
+    u32::try_from(things.len()).expect("the file fits")
+}
+
+/// The table of keys, each with the zero byte that ends it.
+fn table_of(keys: &[String]) -> Vec<u8> {
+    keys.iter().flat_map(|key| key.bytes().chain([0])).collect()
 }
 
 /// Which of the files an app is in, which the client takes from its number by mixing it.

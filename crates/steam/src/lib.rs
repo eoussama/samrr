@@ -17,7 +17,7 @@ mod helpers;
 mod session;
 mod types;
 
-pub use consts::{APP_ID_ENV, DEFAULT_LANGUAGE};
+pub use consts::APP_ID_ENV;
 pub use errors::SteamError;
 pub use session::Session;
 pub use types::{AchievementState, SteamId};

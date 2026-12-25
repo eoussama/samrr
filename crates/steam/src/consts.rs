@@ -9,7 +9,7 @@ use std::time::Duration;
 pub const APP_ID_ENV: &str = "SteamAppId";
 
 /// The language texts are in when the client does not say which one the player uses.
-pub const DEFAULT_LANGUAGE: &str = "english";
+pub(crate) const DEFAULT_LANGUAGE: &str = "english";
 
 /// The version of the interface everything else is reached through.
 pub(crate) const CLIENT_VERSION: &CStr = c"SteamClient018";

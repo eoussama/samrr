@@ -1,7 +1,7 @@
 //! What the fake client is known by.
 
 /// The client library, compiled for this platform.
-pub const CLIENT_LIBRARY: &str = env!("FAKE_STEAM_CLIENT");
+pub(crate) const CLIENT_LIBRARY: &str = env!("FAKE_STEAM_CLIENT");
 
 /// The environment variable that names the file the client library knows everything from.
 pub const STATE_ENV: &str = "FAKE_STEAM_STATE";

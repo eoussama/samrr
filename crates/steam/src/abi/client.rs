@@ -5,7 +5,8 @@ use std::ffi::{c_char, c_void};
 use super::{This, Unused};
 
 /// Gives the interface of a version for a connected user.
-type GetInterface = unsafe extern "C" fn(This, user: i32, pipe: i32, *const c_char) -> *mut c_void;
+pub(crate) type GetInterface =
+    unsafe extern "C" fn(This, user: i32, pipe: i32, *const c_char) -> *mut c_void;
 
 /// The methods of `ISteamClient`, version 018.
 #[repr(C)]

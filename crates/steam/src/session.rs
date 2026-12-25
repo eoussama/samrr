@@ -7,8 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::abi::{
-    AppDataTable, AppsTable, ClientTable, Interface, StatsReceived, StatsStored, UserStatsTable,
-    UserTable, UtilsTable,
+    AppDataTable, AppsTable, ClientTable, GetInterface, GetStat, Interface, SetStat, StatsReceived,
+    StatsStored, UserStatsTable, UserTable, UtilsTable,
 };
 use crate::consts::{
     APP_DATA_LENGTH, APP_DATA_VERSION, APP_ID_ENV, APP_ID_MASK, APPS_VERSION, DEFAULT_LANGUAGE,
@@ -212,31 +212,23 @@ impl Session {
     /// What a statistic that is a whole number is at, or `None` when Steam knows none by `id`.
     #[must_use]
     pub fn integer(&self, id: &str) -> Option<i32> {
-        let id = CString::new(id).ok()?;
-        let mut value = 0;
-
-        // SAFETY: the name ends with a zero byte, and the place is there to be written to.
-        let known = unsafe {
-            (self.user_stats.table().get_integer)(
-                self.user_stats.this(),
-                id.as_ptr(),
-                &raw mut value,
-            )
-        };
-
-        known.then_some(value)
+        self.stat(self.user_stats.table().get_integer, id)
     }
 
     /// What a statistic with a fraction is at, or `None` when Steam knows none by `id`.
     #[must_use]
     pub fn float(&self, id: &str) -> Option<f32> {
-        let id = CString::new(id).ok()?;
-        let mut value = 0.0;
+        self.stat(self.user_stats.table().get_float, id)
+    }
 
-        // SAFETY: the name ends with a zero byte, and the place is there to be written to.
-        let known = unsafe {
-            (self.user_stats.table().get_float)(self.user_stats.this(), id.as_ptr(), &raw mut value)
-        };
+    /// What `read` says a statistic is at.
+    fn stat<T: Default>(&self, read: GetStat<T>, id: &str) -> Option<T> {
+        let id = CString::new(id).ok()?;
+        let mut value = T::default();
+
+        // SAFETY: the method is one of the object, the name ends with a zero byte, and the place
+        // is there to be written to.
+        let known = unsafe { read(self.user_stats.this(), id.as_ptr(), &raw mut value) };
 
         known.then_some(value)
     }
@@ -247,10 +239,7 @@ impl Session {
     ///
     /// A [`SteamError`] when Steam does not know the statistic or does not let it change.
     pub fn set_integer(&self, id: &str, value: i32) -> Result<(), SteamError> {
-        // SAFETY: the name ends with a zero byte.
-        attempt(id, |id| unsafe {
-            (self.user_stats.table().set_integer)(self.user_stats.this(), id.as_ptr(), value)
-        })
+        self.set_stat(self.user_stats.table().set_integer, id, value)
     }
 
     /// Set a statistic with a fraction. It takes hold once [`Session::store`] stores it.
@@ -259,9 +248,14 @@ impl Session {
     ///
     /// A [`SteamError`] when Steam does not know the statistic or does not let it change.
     pub fn set_float(&self, id: &str, value: f32) -> Result<(), SteamError> {
-        // SAFETY: the name ends with a zero byte.
+        self.set_stat(self.user_stats.table().set_float, id, value)
+    }
+
+    /// Set a statistic with `write`.
+    fn set_stat<T>(&self, write: SetStat<T>, id: &str, value: T) -> Result<(), SteamError> {
+        // SAFETY: the method is one of the object, and the name ends with a zero byte.
         attempt(id, |id| unsafe {
-            (self.user_stats.table().set_float)(self.user_stats.this(), id.as_ptr(), value)
+            write(self.user_stats.this(), id.as_ptr(), value)
         })
     }
 
@@ -444,16 +438,7 @@ impl Connection {
     }
 
     /// The interface `get` gives for `version`.
-    fn interface<T>(
-        &self,
-        get: unsafe extern "C" fn(
-            crate::abi::This,
-            i32,
-            i32,
-            *const std::ffi::c_char,
-        ) -> *mut std::ffi::c_void,
-        version: &CStr,
-    ) -> Result<Interface<T>, SteamError> {
+    fn interface<T>(&self, get: GetInterface, version: &CStr) -> Result<Interface<T>, SteamError> {
         // SAFETY: the version is a text that ends with a zero byte. Each caller asks for the
         // version its table is written for.
         unsafe {

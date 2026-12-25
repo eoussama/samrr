@@ -39,7 +39,7 @@ pub fn serve() -> ExitCode {
     };
 
     let requests = listen();
-    let ready = say(&Response::Ready(account(&install, &session)));
+    let ready = say(&Response::Ready(account(&session)));
 
     match ready.and_then(|()| answer_all(&install, &session, &requests)) {
         Ok(()) => ExitCode::SUCCESS,
@@ -104,14 +104,11 @@ fn answer(
     }
 }
 
-/// Whom and what the agent talks to.
-fn account(install: &SteamInstall, session: &Session) -> AccountInfo {
+/// What the agent talks to.
+fn account(session: &Session) -> AccountInfo {
     AccountInfo {
-        steam_id: session.steam_id().0,
         online: session.is_online(),
         language: session.language(),
-        steam_root: install.root().to_path_buf(),
-        client_library: install.client_library().to_path_buf(),
     }
 }
 

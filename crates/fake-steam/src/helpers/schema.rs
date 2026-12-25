@@ -77,7 +77,11 @@ fn stat_node(stat: &FakeStat) -> Section {
         .with("permission", stat.permission.to_string())
         .with("default", "0");
 
-    for (key, limit) in [("min", stat.min), ("max", stat.max)] {
+    for (key, limit) in [
+        ("min", stat.min),
+        ("max", stat.max),
+        ("maxchange", stat.max_change),
+    ] {
         if let Some(limit) = limit {
             node.push(key, limit.to_string());
         }

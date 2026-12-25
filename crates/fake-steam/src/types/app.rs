@@ -170,6 +170,9 @@ pub struct FakeStat {
     /// The highest value allowed.
     pub max: Option<i32>,
 
+    /// How far one change may take it.
+    pub max_change: Option<i32>,
+
     /// Whether its value may only grow.
     pub increment_only: bool,
 
@@ -187,6 +190,7 @@ impl FakeStat {
             value,
             min: None,
             max: None,
+            max_change: None,
             increment_only: false,
             permission: 0,
         }
@@ -198,6 +202,15 @@ impl FakeStat {
         Self {
             min: Some(min),
             max: Some(max),
+            ..self
+        }
+    }
+
+    /// The same statistic, which one change takes that far at most.
+    #[must_use]
+    pub fn by_at_most(self, max_change: i32) -> Self {
+        Self {
+            max_change: Some(max_change),
             ..self
         }
     }

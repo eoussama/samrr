@@ -1,17 +1,12 @@
 //! The folders Steam is installed in on Linux.
 
-use std::env;
 use std::path::{Path, PathBuf};
+
+use super::environment::path_in;
 
 /// Every folder Steam is installed in on Linux, the likeliest first.
 pub(crate) fn platform_roots() -> Vec<PathBuf> {
-    let folder = |name| {
-        env::var_os(name)
-            .filter(|path| !path.is_empty())
-            .map(PathBuf::from)
-    };
-
-    folder("HOME").map_or_default(|home| roots_of(&home, folder("XDG_DATA_HOME").as_deref()))
+    path_in("HOME").map_or_default(|home| roots_of(&home, path_in("XDG_DATA_HOME").as_deref()))
 }
 
 /// The folders Steam is installed in for the user at `home`.

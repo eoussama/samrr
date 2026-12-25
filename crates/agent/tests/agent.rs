@@ -3,12 +3,13 @@
 use std::fs;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
 use samrr_fake_steam::{
-    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
-    in_own_process,
+    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STORE_TIME, in_own_process,
 };
 
 /// The game the tests are about.
@@ -35,21 +36,31 @@ fn apps() -> [FakeApp; 3] {
             .with_stat(
                 FakeStat::new("Lamps", "Lamps lit", FakeStatValue::Integer(3))
                     .between(0, 100)
+                    .by_at_most(50)
                     .increment_only(),
             )
             .with_stat(FakeStat::new(
                 "Miles",
                 "Miles walked",
                 FakeStatValue::Float(1.5),
-            )),
+            ))
+            .with_stat(FakeStat::new("Crowns", "Crowns", FakeStatValue::Integer(0)).protected()),
         FakeApp::game(EMPTY, "Tidebreaker"),
         FakeApp::game(FOREIGN, "Moss and Marrow").not_owned(),
     ]
 }
 
+/// The program of the tests, to be started as an agent.
+fn agent_program() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_samrr-agent"));
+    command.arg("--steam-agent");
+
+    command
+}
+
 /// Start an agent that finds `steam`, as `app_id`.
 fn start(steam: &FakeSteam, app_id: Option<u32>) -> Result<Agent, AgentError> {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_samrr-agent"));
+    let mut command = agent_program();
     command.envs(steam.environment());
 
     Agent::start(command, app_id)
@@ -74,14 +85,12 @@ fn change(id: &str, unlocked: bool) -> Changes {
 }
 
 #[test]
-fn says_whom_it_talks_to() {
+fn says_what_it_talks_to() {
     let steam = FakeSteam::new(&apps());
 
     let agent = start(&steam, None).unwrap();
 
-    assert_eq!(agent.account().steam_id, STEAM_ID);
     assert_eq!(agent.account().language, "english");
-    assert_eq!(agent.account().steam_root, steam.install().root());
     assert!(agent.account().online);
 }
 
@@ -129,13 +138,15 @@ fn gives_where_the_player_stands() {
         StatRules {
             min: Some(StatValue::Integer(0)),
             max: Some(StatValue::Integer(100)),
-            max_change: None,
+            max_change: Some(StatValue::Integer(50)),
             increment_only: true,
             protected: false,
         },
     );
     assert_eq!(game.stats[1].name, "Miles walked");
     assert_eq!(game.stats[1].value, StatValue::Float(1.5));
+    assert!(!game.stats[1].rules.protected);
+    assert!(game.stats[2].rules.protected);
 }
 
 #[test]
@@ -279,7 +290,7 @@ fn says_why_it_cannot_talk_to_steam() {
 
 #[test]
 fn says_when_there_is_no_steam() {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_samrr-agent"));
+    let mut command = agent_program();
     command
         .env("SAMRR_STEAM_ROOT", "there/is/no/such/folder")
         .env_remove("SAMRR_STEAM_CLIENT");
@@ -298,7 +309,7 @@ fn says_when_the_program_is_not_an_agent() {
 
 /// An agent that is spoken to by hand, once it said that it is ready.
 fn by_hand(steam: &FakeSteam) -> (Child, ChildStdin, BufReader<ChildStdout>) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_samrr-agent"))
+    let mut child = agent_program()
         .envs(steam.environment())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -445,7 +456,7 @@ fn an_agent_is_gone_once_it_is_let_go_of() {
         &steam,
         None,
         |_| {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_samrr-agent"));
+            let mut command = agent_program();
             command.stdin(Stdio::piped());
             let agent = Agent::start(command, None).unwrap();
             assert_eq!(children(), 1);
@@ -454,4 +465,44 @@ fn an_agent_is_gone_once_it_is_let_go_of() {
             assert_eq!(children(), 0);
         },
     );
+}
+
+#[test]
+fn a_program_starts_itself_as_an_agent() {
+    let steam = FakeSteam::new(&apps());
+    let run = |argument: &str| {
+        Command::new(env!("CARGO_BIN_EXE_samrr-agent"))
+            .arg(argument)
+            .envs(steam.environment())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+
+    let talked = run("talk");
+    assert!(talked.status.success());
+    assert_eq!(String::from_utf8_lossy(&talked.stdout).trim(), "english");
+
+    // It is one only when it is told to be.
+    let neither = run("something else");
+    assert!(!neither.status.success());
+    assert_eq!(String::from_utf8_lossy(&neither.stdout), "");
+}
+
+#[test]
+fn waits_for_a_schema_that_steam_still_writes() {
+    let steam = FakeSteam::new(&apps());
+    let schema = steam.install().schema(GAME);
+    let away = schema.with_extension("away");
+    fs::rename(&schema, &away).unwrap();
+    let mut agent = start(&steam, Some(GAME)).unwrap();
+
+    let writing = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(250));
+        fs::rename(away, schema).unwrap();
+    });
+    let game = agent.load().unwrap();
+    writing.join().unwrap();
+
+    assert_eq!(game.achievements.len(), 4);
 }

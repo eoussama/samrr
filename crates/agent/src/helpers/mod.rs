@@ -6,6 +6,7 @@ mod game;
 mod message;
 
 pub(crate) use account::SteamAccount;
-pub use command::{agent_command, is_agent};
+pub(crate) use command::agent_command;
+pub use command::is_agent;
 pub(crate) use game::{load, reset, store};
 pub(crate) use message::{decode, encode};

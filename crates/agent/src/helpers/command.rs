@@ -10,11 +10,7 @@ use crate::consts::AGENT_ARGUMENT;
 ///
 /// The program has to call [`serve`](crate::serve) when [`is_agent`] says so, before it does
 /// anything else.
-///
-/// # Errors
-///
-/// When the system does not say where this program is.
-pub fn agent_command() -> io::Result<Command> {
+pub(crate) fn agent_command() -> io::Result<Command> {
     let mut command = Command::new(env::current_exe()?);
     command.arg(AGENT_ARGUMENT);
 

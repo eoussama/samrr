@@ -5,10 +5,10 @@ use std::ffi::c_char;
 use super::{This, Unused};
 
 /// Reads a statistic by its name.
-type GetStat<T> = unsafe extern "C" fn(This, *const c_char, *mut T) -> bool;
+pub(crate) type GetStat<T> = unsafe extern "C" fn(This, *const c_char, *mut T) -> bool;
 
 /// Sets a statistic by its name.
-type SetStat<T> = unsafe extern "C" fn(This, *const c_char, T) -> bool;
+pub(crate) type SetStat<T> = unsafe extern "C" fn(This, *const c_char, T) -> bool;
 
 /// Changes an achievement by its name.
 type ChangeAchievement = unsafe extern "C" fn(This, *const c_char) -> bool;

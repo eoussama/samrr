@@ -19,6 +19,6 @@ mod types;
 
 pub use agent::Agent;
 pub use errors::{AgentError, AgentErrorKind};
-pub use helpers::{agent_command, is_agent};
+pub use helpers::is_agent;
 pub use serve::serve;
 pub use types::{AccountInfo, AppListing};

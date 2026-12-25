@@ -6,7 +6,7 @@ use std::{fs, io, thread};
 use samrr_core::{Achievement, Changes, Game, Stat, StatRules, StatValue};
 use samrr_locate::SteamInstall;
 use samrr_schema::{AchievementDefinition, Limits, StatDefinition, StatKind, read_schema};
-use samrr_steam::Session;
+use samrr_steam::{Session, SteamError};
 
 use crate::consts::{SCHEMA_ATTEMPTS, SCHEMA_INTERVAL, STEAM_TIMEOUT};
 use crate::errors::{AgentError, AgentErrorKind};
@@ -15,18 +15,13 @@ use crate::errors::{AgentError, AgentErrorKind};
 pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, AgentError> {
     let app_id = running_app(session)?;
 
-    if let Err(error) = session.receive_stats(STEAM_TIMEOUT) {
-        let error = AgentError::from(error);
-
-        // Steam gives the same answer for a game that is not owned and for one that has
-        // nothing to give.
-        return Err(
-            if error.kind == AgentErrorKind::NotOwned && session.owns(app_id) {
-                nothing_to_manage()
-            } else {
-                error
-            },
-        );
+    match session.receive_stats(STEAM_TIMEOUT) {
+        // Steam gives the same answer for a game that is not owned and for one that has nothing
+        // to give.
+        Err(SteamError::StatsUnavailable { .. }) if session.owns(app_id) => {
+            return Err(nothing_to_manage());
+        }
+        received => received?,
     }
 
     let schema = wait_for_file(&install.schema(app_id)).map_err(|_| nothing_to_manage())?;
@@ -122,10 +117,11 @@ fn nothing_to_manage() -> AgentError {
 /// Read a file that Steam may still be writing.
 fn wait_for_file(path: &Path) -> io::Result<Vec<u8>> {
     for _ in 1..SCHEMA_ATTEMPTS {
-        match fs::read(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => thread::sleep(SCHEMA_INTERVAL),
-            read => return read,
+        if let Ok(bytes) = fs::read(path) {
+            return Ok(bytes);
         }
+
+        thread::sleep(SCHEMA_INTERVAL);
     }
 
     fs::read(path)

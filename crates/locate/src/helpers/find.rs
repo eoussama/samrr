@@ -1,8 +1,8 @@
 //! Looking for Steam.
 
-use std::env;
 use std::path::{Path, PathBuf};
 
+use super::environment::path_in;
 use super::roots::platform_roots;
 use crate::consts::{CLIENT_ENV, ROOT_ENV};
 use crate::errors::LocateError;
@@ -19,18 +19,13 @@ use crate::types::SteamInstall;
 /// A [`LocateError`] when Steam is in none of these places, or is there without the client
 /// library other programs load.
 pub fn find_install() -> Result<SteamInstall, LocateError> {
-    let client_library = env::var_os(CLIENT_ENV).filter(|path| !path.is_empty());
-
-    first_install(candidate_roots(), client_library.as_deref().map(Path::new))
+    first_install(candidate_roots(), path_in(CLIENT_ENV).as_deref())
 }
 
 /// Every folder Steam is looked for in, the likeliest first, whether it exists or not.
 #[must_use]
 pub fn candidate_roots() -> Vec<PathBuf> {
-    match env::var_os(ROOT_ENV).filter(|path| !path.is_empty()) {
-        Some(root) => vec![PathBuf::from(root)],
-        None => platform_roots(),
-    }
+    path_in(ROOT_ENV).map_or_else(platform_roots, |root| vec![root])
 }
 
 /// The first Steam that is whole among `roots`, with `client_library` in place of its own

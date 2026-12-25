@@ -1,5 +1,6 @@
 //! Looking for Steam.
 
+mod environment;
 mod find;
 #[cfg_attr(windows, path = "roots_windows.rs")]
 #[cfg_attr(target_os = "macos", path = "roots_macos.rs")]

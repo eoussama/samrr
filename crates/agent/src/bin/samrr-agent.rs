@@ -1,7 +1,30 @@
-//! An agent on its own, for the tests to start. Samrr starts itself as one instead.
+//! A program that starts itself as an agent, as Samrr does, for the tests to start.
 
+use std::env;
 use std::process::ExitCode;
 
+use samrr_agent::{Agent, is_agent, serve};
+
 fn main() -> ExitCode {
-    samrr_agent::serve()
+    if is_agent() {
+        return serve();
+    }
+
+    // Asked for by name, so that it can never start itself over and over.
+    if env::args().nth(1).as_deref() != Some("talk") {
+        return ExitCode::FAILURE;
+    }
+
+    match Agent::of_this_program(None) {
+        Ok(agent) => {
+            println!("{}", agent.account().language);
+
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+
+            ExitCode::FAILURE
+        }
+    }
 }

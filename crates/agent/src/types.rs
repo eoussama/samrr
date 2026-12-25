@@ -1,30 +1,19 @@
 //! What is said between the two sides.
 
-use std::path::PathBuf;
-
 use samrr_core::{Changes, Game};
 use samrr_library::App;
 use serde::{Deserialize, Serialize};
 
 use crate::errors::AgentError;
 
-/// Whom and what an agent talks to.
+/// What an agent talks to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountInfo {
-    /// The account that is signed in.
-    pub steam_id: u64,
-
     /// Whether Steam is connected to its servers, rather than offline.
     pub online: bool,
 
     /// The language the player uses, as Steam names it.
     pub language: String,
-
-    /// The folder Steam is installed in.
-    pub steam_root: PathBuf,
-
-    /// The client library that was loaded.
-    pub client_library: PathBuf,
 }
 
 /// The apps of the library.

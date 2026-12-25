@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use samrr_fake_steam::{
-    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
+    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STATE_ENV, STEAM_ID, STORE_TIME,
     in_own_process,
 };
 use samrr_steam::{AchievementState, Session, SteamError, SteamId};
@@ -466,7 +466,7 @@ fn waits_for_a_client_that_takes_its_time() {
 
 /// What the fake client is told, which it reads again with every connection.
 fn tell_client(change: impl FnOnce(String) -> String) {
-    let state = std::env::var_os("FAKE_STEAM_STATE").unwrap();
+    let state = std::env::var_os(STATE_ENV).unwrap();
     let said = std::fs::read_to_string(&state).unwrap();
 
     std::fs::write(state, change(said)).unwrap();
