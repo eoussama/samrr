@@ -6497,7 +6497,7 @@ dependencies = [
 
 [[package]]
 name = "samrr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-channel",
  "blocking",
@@ -6518,7 +6518,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samrr-core",
  "samrr-fake-steam",
@@ -6533,7 +6533,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "samrr-agent",
@@ -6546,7 +6546,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -6554,7 +6554,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-demo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "samrr-fake-steam",
@@ -6565,7 +6565,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-fake-steam"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cc",
  "samrr-keyvalues",
@@ -6575,14 +6575,14 @@ dependencies = [
 
 [[package]]
 name = "samrr-keyvalues"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "samrr-library"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samrr-fake-steam",
  "samrr-keyvalues",
@@ -6594,7 +6594,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-locate"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.24",
@@ -6603,7 +6603,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-pictures"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.24",
@@ -6612,7 +6612,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-schema"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samrr-keyvalues",
  "thiserror 2.0.24",
@@ -6620,7 +6620,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-steam"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libloading 0.9.1",
  "samrr-fake-steam",
@@ -6629,7 +6629,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -9108,7 +9108,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "xxhash-rust"
