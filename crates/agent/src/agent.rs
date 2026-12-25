@@ -5,7 +5,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use samrr_core::{Changes, Game};
 use samrr_library::App;
-use samrr_steam::APP_ID_ENV;
+use samrr_steam::{APP_ID_ENV, GAME_ID_ENVS};
 
 use crate::errors::AgentError;
 use crate::helpers::{agent_command, decode, encode};
@@ -33,11 +33,16 @@ impl Agent {
     ///
     /// An [`AgentError`] when the program does not start, or cannot talk to Steam.
     pub fn start(mut command: Command, app_id: Option<u32>) -> Result<Self, AgentError> {
-        // Set or not, the app Samrr itself was started as is none of the agent's business.
+        // Whatever app Samrr itself was started as, such as when it is in the library of Steam, is
+        // none of the agent's business.
         match app_id {
             Some(app_id) => command.env(APP_ID_ENV, app_id.to_string()),
             None => command.env_remove(APP_ID_ENV),
         };
+
+        for name in GAME_ID_ENVS {
+            command.env_remove(name);
+        }
 
         hide_window(&mut command);
 

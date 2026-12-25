@@ -558,3 +558,24 @@ fn a_steam_that_cannot_say_is_not_one_with_nothing_to_say() {
     assert_eq!(error.kind, AgentErrorKind::Other);
     assert!(error.message.contains("result 3"), "{error}");
 }
+
+#[test]
+fn an_agent_is_not_the_game_that_samrr_was_started_as() {
+    let steam = FakeSteam::new(&apps());
+    let from_steam = |app_id| {
+        let mut command = agent_program();
+        command
+            .envs(steam.environment())
+            .env("SteamAppId", "99")
+            .env("SteamGameId", "99")
+            .env("SteamOverlayGameId", "99");
+
+        Agent::start(command, app_id).unwrap()
+    };
+
+    assert_eq!(from_steam(Some(GAME)).load().unwrap().achievements.len(), 4);
+    assert_eq!(
+        from_steam(None).load().unwrap_err().kind,
+        AgentErrorKind::Other
+    );
+}

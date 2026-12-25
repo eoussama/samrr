@@ -8,6 +8,10 @@ use std::time::Duration;
 /// It has to be set when the program starts, so whoever starts it sets it.
 pub const APP_ID_ENV: &str = "SteamAppId";
 
+/// What else Steam tells a program it starts itself about which game it is, and what every program
+/// that one starts is told too.
+pub const GAME_ID_ENVS: [&str; 2] = ["SteamGameId", "SteamOverlayGameId"];
+
 /// The language texts are in when the client does not say which one the player uses.
 pub(crate) const DEFAULT_LANGUAGE: &str = "english";
 

@@ -100,7 +100,9 @@ bool has(const char* option) { return g_state.options.count(option) > 0; }
 void leave() { g_state.start = "gone"; }
 
 uint32_t running_app() {
-    const char* app = std::getenv("SteamAppId");
+    // A program that Steam started itself is told by this one, which it may hand down.
+    const char* game = std::getenv("SteamGameId");
+    const char* app = game != nullptr ? game : std::getenv("SteamAppId");
     return app == nullptr ? 0 : static_cast<uint32_t>(std::strtoul(app, nullptr, 10));
 }
 
