@@ -31,7 +31,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        # The second Mac is one with a chip from Intel.
+        os: [ubuntu-24.04, windows-2025, macos-26, macos-26-intel]
 
     steps:
       - name: Checkout Code
@@ -53,23 +54,37 @@ jobs:
       - name: Cache Dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Setup the Audit
+      - name: Setup the Audit and the Licenses
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-audit
+          tool: cargo-audit,cargo-about
 
       - name: Check
         run: cargo xtask check
 
-      # What was built, to be tried on a computer that has Steam, which no runner does.
-      - name: Keep the Programs
+      - name: Package
+        run: cargo xtask package
+
+      # The tests draw on nothing. This opens the app the way a player does, and looks whether
+      # it is still there after a while, with its files beside it and not inside.
+      - name: Open the App
+        if: runner.os == 'macOS'
+        run: |
+          folder=$(echo dist/samrr-*-macos)
+          open "$folder/Samrr.app" --stdout "$RUNNER_TEMP/app.log" --stderr "$RUNNER_TEMP/app.log"
+          sleep 15
+          cat "$RUNNER_TEMP/app.log"
+          pgrep -x samrr
+          ls "$folder"
+          test -d "$folder/samrr-data"
+          codesign --verify --strict "$folder/Samrr.app"
+
+      # What a release would hand out, to be tried on a computer that has Steam, which no
+      # runner does.
+      - name: Keep the Package
         uses: actions/upload-artifact@v7
         with:
-          name: samrr-${{ runner.os }}
-          path: |
-            target/release/samrr
-            target/release/samrr-cli
-            target/release/samrr.exe
-            target/release/samrr-cli.exe
+          path: dist/samrr-*.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}
+          archive: false
           if-no-files-found: error
           retention-days: 14

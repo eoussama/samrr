@@ -28,7 +28,8 @@ jobs:
     # was built on, and on newer ones.
     strategy:
       matrix:
-        os: [ubuntu-22.04, windows-2025]
+        # The second Mac is one with a chip from Intel.
+        os: [ubuntu-22.04, windows-2025, macos-26, macos-26-intel]
 
     steps:
       - name: Checkout Code
@@ -61,7 +62,7 @@ jobs:
       - name: Keep the Package
         uses: actions/upload-artifact@v7
         with:
-          name: samrr-${{ runner.os }}
+          name: samrr-${{ runner.os }}-${{ runner.arch }}
           path: |
             dist/*.tar.gz
             dist/*.zip

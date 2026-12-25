@@ -21,6 +21,8 @@ So Samrr starts itself again, as an agent, for each game that is opened, and onc
 | Linux   | `~/.steam/root`, `~/.local/share/Steam`, and the folders of Flatpak and Snap | `linux64/steamclient.so`                                 |
 | macOS   | `~/Library/Application Support/Steam`                                        | `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` |
 
+On a Mac the library is loaded only by a program made for the same chip, or for the same half of a library that is made for both. An app that is signed for Apple to check it also has to ask for `com.apple.security.cs.disable-library-validation`, as the library is signed by Valve and not by whoever signs Samrr. The packages are signed by nobody in particular, and need no such thing.
+
 It exports `CreateInterface`, which gives an interface by the name of its version, and `Steam_BGetCallback` and `Steam_FreeLastCallback`, which hand over what the client has to say.
 
 | Interface         | Version                               | What for                                               |

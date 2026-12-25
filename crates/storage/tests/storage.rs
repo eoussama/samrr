@@ -309,3 +309,20 @@ fn this_program_is_beside_itself() {
         program.parent()
     );
 }
+
+#[test]
+fn an_app_of_a_mac_keeps_nothing_inside_itself() {
+    let beside = |file: &str| Homes::beside(Path::new(file));
+
+    assert_eq!(
+        beside("/stick/Samrr.app/Contents/MacOS/samrr"),
+        Some(PathBuf::from("/stick")),
+    );
+
+    // Anything else is where it is, a program that is only named like it too.
+    assert_eq!(beside("/stick/samrr"), Some(PathBuf::from("/stick")));
+    assert_eq!(
+        beside("/stick/Contents/MacOS/samrr"),
+        Some(PathBuf::from("/stick/Contents/MacOS")),
+    );
+}

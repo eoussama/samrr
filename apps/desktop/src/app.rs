@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use samrr_storage::Homes;
 
-use crate::actions::bind_keys;
+use crate::actions::{bind_keys, fill_menu_bar};
 use crate::services::{Connector, Files, Icons, apply_appearance, load_theme};
 use crate::views::MainView;
 
@@ -47,7 +47,15 @@ pub fn run() {
     gpui_kit::application().with_assets(Icons).run(|cx| {
         setup(Setup::default(), cx);
 
-        open_main_window(cx).detach_and_log_err(cx);
+        let opening = open_main_window(cx);
+        cx.spawn(async move |cx| {
+            // Without its window Samrr would go on with nothing to show for it.
+            if let Err(error) = opening.await {
+                eprintln!("the window could not be opened: {error:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }
@@ -57,6 +65,7 @@ pub fn setup(setup: Setup, cx: &mut App) {
     gpui_kit::init(cx);
     load_theme(cx);
     bind_keys(cx);
+    fill_menu_bar(cx);
 
     Files::init(setup.homes, setup.downloads, cx);
     cx.set_global(setup.connector);

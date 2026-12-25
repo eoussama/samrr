@@ -23,6 +23,9 @@ const LINUX_FILES: [(&str, &str); 3] = [
     ("assets/icons/256x256.png", "es.ouss.samrr.png"),
 ];
 
+/// The app of a Mac, which is a folder the system shows as one file.
+const MAC_APP: &str = "Samrr.app";
+
 /// Build the release for the platform this runs on, and pack it with the papers it needs.
 ///
 /// Gives the path of the archive.
@@ -52,6 +55,10 @@ pub(crate) fn package() -> io::Result<PathBuf> {
         fs::copy(built.join("release").join(&file), folder.join(file))?;
     }
 
+    if cfg!(target_os = "macos") {
+        wrap_for_mac(&folder)?;
+    }
+
     let extras = if cfg!(target_os = "linux") {
         &LINUX_FILES[..]
     } else {
@@ -76,6 +83,43 @@ pub(crate) fn package() -> io::Result<PathBuf> {
     archive(&name)
 }
 
+/// Make the window an app, which is what a Mac gives an icon and opens without a terminal.
+///
+/// It is signed by nobody in particular, which costs nothing and is what a Mac asks for to run
+/// a program at all. Only an account with Apple gets past the question of who made it.
+fn wrap_for_mac(folder: &Path) -> io::Result<()> {
+    let app = folder.join(MAC_APP);
+    let contents = app.join("Contents");
+    let [window, command_line] = PROGRAMS;
+
+    fs::create_dir_all(contents.join("MacOS"))?;
+    fs::create_dir_all(contents.join("Resources"))?;
+
+    fs::rename(folder.join(window), contents.join("MacOS").join(window))?;
+    fs::copy(
+        "assets/icons/icon.icns",
+        contents.join("Resources/samrr.icns"),
+    )?;
+
+    let about = fs::read_to_string("packaging/macos/Info.plist")?;
+    fs::write(
+        contents.join("Info.plist"),
+        about.replace("{version}", env!("CARGO_PKG_VERSION")),
+    )?;
+
+    // The signature covers what is in the app, so nothing is put there after it.
+    for signed in [&app, &folder.join(command_line)] {
+        run(Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(signed))?;
+        run(Command::new("codesign")
+            .args(["--verify", "--strict"])
+            .arg(signed))?;
+    }
+
+    Ok(())
+}
+
 /// Pack a folder the way its platform expects.
 fn archive(name: &str) -> io::Result<PathBuf> {
     let file = format!("{name}.{}", if cfg!(windows) { "zip" } else { "tar.gz" });
@@ -95,6 +139,8 @@ fn archive(name: &str) -> io::Result<PathBuf> {
 
     run(Command::new(tar)
         .current_dir(FOLDER)
+        // Keeps the one of a Mac from adding a hidden file for each it packs.
+        .env("COPYFILE_DISABLE", "1")
         .args(options)
         .args([&file, name]))?;
 
