@@ -29,6 +29,26 @@ pub struct AppListing {
     pub warning: Option<String>,
 }
 
+/// What came of asking Steam to store something.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    /// Where the player stands since.
+    pub game: Game,
+
+    /// The changes that Steam took back, as they go against the limits it knows.
+    pub taken_back: Changes,
+}
+
+impl From<Game> for Outcome {
+    /// Everything is as it was asked for.
+    fn from(game: Game) -> Self {
+        Self {
+            game,
+            taken_back: Changes::default(),
+        }
+    }
+}
+
 /// What an agent is asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +88,9 @@ pub(crate) enum Response {
 
     /// Where the player stands with the game, after whatever was asked for.
     Game(Game),
+
+    /// What came of storing changes.
+    Stored(Outcome),
 
     /// What was asked for did not happen, or could not be told of.
     Failed(AgentError),

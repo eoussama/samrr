@@ -180,6 +180,8 @@ fn stores_changes_that_the_next_agent_finds() {
         })
         .unwrap();
 
+    assert!(stored.taken_back.is_empty());
+    let stored = stored.game;
     assert_eq!(stored.achievements[0].unlocked_at, Some(STORE_TIME));
     assert!(!stored.achievements[3].unlocked);
     assert_eq!(stored.stats[0].value, StatValue::Integer(40));
@@ -207,7 +209,7 @@ fn stores_all_of_the_changes_or_none() {
     assert_eq!(error.to_string(), "Steam refused to change Missing");
 
     // The change that Steam did take must not slip in with a later one.
-    let after = agent.store(change("SECRET", true)).unwrap();
+    let after = agent.store(change("SECRET", true)).unwrap().game;
 
     assert_eq!(after.achievements[0], before.achievements[0]);
     assert!(after.achievements[1].unlocked);
@@ -224,10 +226,23 @@ fn steam_takes_back_what_goes_against_the_limits_and_stores_the_rest() {
         value: StatValue::Integer(4),
     });
 
-    let after = agent.store(changes).unwrap();
+    let outcome = agent.store(changes.clone()).unwrap();
 
-    assert!(after.achievements[0].unlocked);
-    assert_eq!(after.stats, before.stats);
+    assert!(outcome.game.achievements[0].unlocked);
+    assert_eq!(outcome.game.stats, before.stats);
+    assert_eq!(outcome.taken_back.achievements.len(), 0);
+    assert_eq!(outcome.taken_back.stats, changes.stats);
+}
+
+#[test]
+fn does_not_say_what_it_does_not_know_of_a_store() {
+    let steam = FakeSteam::with_options(&apps(), &["reject-store", "leave-after-store"]);
+    let mut agent = start(&steam, Some(GAME)).unwrap();
+
+    let error = agent.store(change("LOCKED", true)).unwrap_err();
+
+    assert_eq!(error.kind, AgentErrorKind::Unanswered);
+    assert!(error.message.contains("took back a part"), "{error}");
 }
 
 /// Whether the client of a Steam holds something that was changed and not stored, which it would

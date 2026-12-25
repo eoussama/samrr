@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::StatValue;
+use super::{Game, StatValue};
 
 /// An achievement that is to be unlocked or locked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,5 +45,35 @@ impl Changes {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// Those that a game does not have, once they were to be stored.
+    #[must_use]
+    pub fn missing_in(&self, game: &Game) -> Self {
+        let is_there = |change: &AchievementChange| {
+            let mut all = game.achievements.iter();
+
+            all.any(|it| it.id == change.id && it.unlocked == change.unlocked)
+        };
+        let is_set = |change: &StatChange| {
+            let mut all = game.stats.iter();
+
+            all.any(|it| it.id == change.id && it.value == change.value)
+        };
+
+        Self {
+            achievements: self
+                .achievements
+                .iter()
+                .filter(|change| !is_there(change))
+                .cloned()
+                .collect(),
+            stats: self
+                .stats
+                .iter()
+                .filter(|change| !is_set(change))
+                .cloned()
+                .collect(),
+        }
     }
 }

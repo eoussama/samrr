@@ -47,7 +47,7 @@ pub(crate) fn change(which: &Which, unlocked: bool, sure: bool) -> Result<(), Fa
         )));
     }
 
-    store(&mut agent, editor)
+    store(&mut agent, &editor)
 }
 
 /// Set a statistic of a game.
@@ -65,7 +65,7 @@ pub(crate) fn set_stat(app_id: u32, id: &str, value: &str) -> Result<(), Failure
         .set_stat(place, value)
         .map_err(|error| Failure::new(format!("{id} {error}")))?;
 
-    store(&mut agent, editor)
+    store(&mut agent, &editor)
 }
 
 /// Set every statistic of a game back to where it started, and lock its achievements too when
@@ -81,19 +81,23 @@ pub(crate) fn reset(app_id: u32, achievements_too: bool, sure: bool) -> Result<(
 }
 
 /// Store what was changed, and print where the player then stands.
-fn store(agent: &mut Agent, mut editor: Editor) -> Result<(), Failure> {
+fn store(agent: &mut Agent, editor: &Editor) -> Result<(), Failure> {
     let changes = editor.changes();
 
     if changes.is_empty() {
         return print("There is nothing to change.\n");
     }
 
-    let game = agent.store(changes)?;
-    let taken_back = editor.leave_out_taken_back(&game);
-    let count = editor.change_count();
+    let all = changes.len();
+    let outcome = agent.store(changes)?;
+    let taken_back = outcome.taken_back.len();
+    let count = all - taken_back;
     let what = if count == 1 { "change" } else { "changes" };
 
-    print(&format!("{}\nStored {count} {what}.\n", game_text(&game)))?;
+    print(&format!(
+        "{}\nStored {count} {what}.\n",
+        game_text(&outcome.game)
+    ))?;
 
     if taken_back > 0 {
         return Err(Failure::new(format!(

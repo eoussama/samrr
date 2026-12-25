@@ -97,7 +97,7 @@ fn answer(
                 )
             }),
         Request::Load => load(session, install).map(Response::Game),
-        Request::Store(changes) => store(session, install, &changes).map(Response::Game),
+        Request::Store(changes) => store(session, install, &changes).map(Response::Stored),
         Request::Reset { achievements_too } => {
             reset(session, install, achievements_too).map(Response::Game)
         }

@@ -239,43 +239,28 @@ fn counts_what_is_unlocked_and_what_changes() {
 }
 
 #[test]
-fn what_steam_took_back_is_no_longer_a_change() {
+fn what_steam_did_not_take_is_told_and_left_out() {
     let mut editor = editor();
     editor.set_unlocked(0, true).unwrap();
     editor.set_unlocked(1, false).unwrap();
     editor.set_stat(0, "4").unwrap();
+    let changes = editor.changes();
 
-    // The first achievement went through, and neither the other one nor the statistic did.
+    // The first achievement went through. The other did not, and neither did the statistic, which
+    // the game moved to somewhere else meanwhile.
     let mut after = editor.game().clone();
     after.achievements[0].unlocked = true;
-    assert_eq!(editor.leave_out_taken_back(&after), 2);
+    after.stats[0].value = StatValue::Integer(7);
+    let missing = changes.missing_in(&after);
+    assert_eq!(missing.achievements, [changes.achievements[1].clone()]);
+    assert_eq!(missing.stats, changes.stats);
+
+    editor.leave_out(&missing);
     assert_eq!(editor.changed_achievements().collect::<Vec<_>>(), [0]);
     assert_eq!(editor.change_count(), 1);
-    assert_eq!(editor.leave_out_taken_back(&after), 0);
 
-    // A game that is another one by now says nothing about them.
-    for after in [Game::default(), {
-        let mut other = after;
-        other.achievements[0].id = "ANOTHER".to_owned();
-        other.achievements[0].unlocked = false;
-        other
-    }] {
-        assert_eq!(editor.leave_out_taken_back(&after), 0);
-    }
-}
-
-#[test]
-fn a_statistic_that_was_stored_stays_a_change() {
-    let mut editor = editor();
-    editor.set_stat(0, "4").unwrap();
-    let mut after = editor.game().clone();
+    after.achievements[1].unlocked = false;
     after.stats[0].value = StatValue::Integer(4);
-
-    assert_eq!(editor.leave_out_taken_back(&after), 0);
-    assert_eq!(editor.change_count(), 1);
-
-    after.stats[0].id = "Another".to_owned();
-    after.stats[0].value = editor.game().stats[0].value;
-    assert_eq!(editor.leave_out_taken_back(&after), 0);
-    assert_eq!(editor.leave_out_taken_back(&Game::default()), 0);
+    assert!(changes.missing_in(&after).is_empty());
+    assert_eq!(changes.missing_in(&Game::default()), changes);
 }

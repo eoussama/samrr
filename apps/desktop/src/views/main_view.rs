@@ -165,9 +165,9 @@ impl MainView {
             return true;
         }
 
-        if !window.has_active_dialog(cx) {
-            self.ask_to_discard(window, cx, |_, window, _| window.remove_window());
-        }
+        // What is open is left as it is, such as the settings or another question.
+        window.close_all_dialogs(cx);
+        self.ask_to_discard(window, cx, |_, window, _| window.remove_window());
 
         false
     }
@@ -420,7 +420,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
     on_key(window, cx, |_, _: &OpenSettings, window, cx| {
         open_settings(window, cx);
     });
-    on_key(window, cx, |this, _: &Quit, window, cx| {
+    on_any_key(window, cx, |this, _: &Quit, window, cx| {
         this.close(window, cx);
     });
     on_key(window, cx, |this, _: &StoreChanges, window, cx| {
@@ -445,6 +445,19 @@ fn on_key<A: Action + Clone>(
     cx: &mut Context<MainView>,
     act: impl Fn(&mut MainView, &A, &mut Window, &mut Context<MainView>) + Clone + 'static,
 ) {
+    on_any_key(window, cx, move |this, action, window, cx| {
+        if !window.has_active_dialog(cx) {
+            act(this, action, window, cx);
+        }
+    });
+}
+
+/// Do something for an action in the window, whatever is in front of it.
+fn on_any_key<A: Action + Clone>(
+    window: &Window,
+    cx: &mut Context<MainView>,
+    act: impl Fn(&mut MainView, &A, &mut Window, &mut Context<MainView>) + Clone + 'static,
+) {
     let (window, this) = (window.window_handle(), cx.weak_entity());
 
     // The one of the whole app, and not the one of the context, which minds the focus.
@@ -455,10 +468,6 @@ fn on_key<A: Action + Clone>(
         cx.defer(move |cx| {
             // Once the window or its view is gone, there is nothing to act on.
             let _ = window.update(cx, |_, window, cx| {
-                if window.has_active_dialog(cx) {
-                    return;
-                }
-
                 let _ = this.update(cx, |this, cx| act(this, &action, window, cx));
             });
         });

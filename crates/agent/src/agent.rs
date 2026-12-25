@@ -9,7 +9,7 @@ use samrr_steam::{APP_ID_ENV, GAME_ID_ENVS};
 
 use crate::errors::{AgentError, AgentErrorKind};
 use crate::helpers::{agent_command, decode, encode};
-use crate::types::{AccountInfo, AppListing, Request, Response};
+use crate::types::{AccountInfo, AppListing, Outcome, Request, Response};
 
 /// A program that talks to Steam as one app, or as none.
 ///
@@ -139,9 +139,8 @@ impl Agent {
         self.game(&Request::Load)
     }
 
-    /// Store changes to the game, and tell where the player then stands. When one is refused, none
-    /// is stored. One that goes against the limits of the game is taken back by Steam, and the game
-    /// that is given does not have it.
+    /// Store changes to the game, and tell what came of it. When one is refused, none is stored.
+    /// Those that go against the limits Steam knows are taken back, and the others are stored.
     ///
     /// # Errors
     ///
@@ -149,8 +148,11 @@ impl Agent {
     /// agent ended. One of the kind [`Unread`](crate::AgentErrorKind::Unread) says that all of
     /// them are stored, and one of the kind [`Unanswered`](crate::AgentErrorKind::Unanswered)
     /// that some may be.
-    pub fn store(&mut self, changes: Changes) -> Result<Game, AgentError> {
-        self.game(&Request::Store(changes))
+    pub fn store(&mut self, changes: Changes) -> Result<Outcome, AgentError> {
+        match self.ask(&Request::Store(changes)) {
+            Ok(Response::Stored(outcome)) => Ok(outcome),
+            other => Err(unexpected(other)),
+        }
     }
 
     /// Set the statistics of the game back to where they started, lock its achievements too

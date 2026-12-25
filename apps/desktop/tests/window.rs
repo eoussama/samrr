@@ -514,6 +514,27 @@ fn closing_with_changes_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_settings_do_not_keep_the_window_open(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+
+    // The question takes the place of the settings, whichever way the window is to be closed.
+    samrr.press("ctrl-,");
+    assert!(!samrr.may_be_closed());
+    samrr.click_label("Keep editing");
+    samrr.press("ctrl-,");
+    samrr.press("ctrl-q");
+    samrr.click_label("Keep editing");
+    assert!(samrr.is_open());
+
+    samrr.click(("undo-achievement", 0_usize));
+    samrr.press("ctrl-,");
+    samrr.press("ctrl-q");
+    assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
 fn closing_without_changes_asks_nothing(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
@@ -712,6 +733,42 @@ fn what_steam_takes_back_is_not_said_to_be_stored(cx: &mut TestAppContext) {
     samrr.click("undo-stored");
     samrr.wait_for_game(KEEP);
     assert!(!samrr.is_unlocked_in_steam(0));
+}
+
+#[gpui_kit::test]
+fn an_undo_that_steam_takes_back_can_be_tried_again(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    let value = |samrr: &mut Samrr| samrr.game(|game| game.editor().unwrap().game().stats[0].value);
+    let before = value(&mut samrr);
+    samrr.click_label("Statistics");
+    samrr.write_stat(0, "40");
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+
+    // Steam is started again, which the first try finds out, and takes the value back.
+    tell_client(&root, |said| {
+        format!("start\tanother\noption\treject-store\n{said}")
+    });
+    for _ in 0..2 {
+        samrr.click("undo-stored");
+        samrr.wait_for_game(KEEP);
+        assert_eq!(value(&mut samrr), StatValue::Integer(40));
+    }
+
+    // And once more, when it does take it.
+    tell_client(&root, |said| {
+        said.replace("start\tanother\n", "start\tthird\n")
+            .replace("option\treject-store\n", "")
+    });
+    for _ in 0..2 {
+        samrr.click("undo-stored");
+        samrr.wait_for_game(KEEP);
+    }
+    assert_eq!(value(&mut samrr), before);
+    assert!(!samrr.is_there("undo-stored"));
 }
 
 #[gpui_kit::test]

@@ -11,7 +11,7 @@ use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
     UniformListScrollHandle, Window, div, px,
 };
-use samrr_agent::{Agent, AgentError, AgentErrorKind};
+use samrr_agent::{Agent, AgentError, AgentErrorKind, Outcome};
 use samrr_core::{AchievementFilter, Changes, Editor, Game, visible_achievements};
 use samrr_library::App;
 
@@ -250,13 +250,13 @@ impl GameView {
                 // What was decided about one account is not done to another that signed in since.
                 account.map_or(Ok(()), |account| agent.expect_account(account))?;
 
-                let game = match task {
-                    Task::Load => agent.load(),
-                    Task::Store | Task::Undo => agent.store(changes),
-                    Task::Reset { achievements_too } => agent.reset(achievements_too),
-                }?;
+                let outcome = match task {
+                    Task::Load => agent.load()?.into(),
+                    Task::Store | Task::Undo => agent.store(changes)?,
+                    Task::Reset { achievements_too } => agent.reset(achievements_too)?.into(),
+                };
 
-                Ok((game, agent.account().steam_id))
+                Ok((outcome, agent.account().steam_id))
             })
             .await;
 
@@ -266,22 +266,28 @@ impl GameView {
         .detach();
     }
 
-    /// What is said once Steam did what it was asked for, but for the changes it took back.
-    fn when_done(&self, task: Task, taken_back: usize) -> Option<Stored> {
+    /// What is said once Steam did what it was asked for, but for the changes it took back, and the
+    /// way back from there.
+    fn when_done(&mut self, task: Task, taken_back: &Changes) -> Option<Stored> {
         let (text, undo) = match task {
             Task::Load => return None,
             Task::Store => {
+                self.edit(|editor| editor.leave_out(taken_back));
+
                 let undo = self.editor.as_ref().map_or_default(Editor::undo);
                 let changes = self.change_count();
+                let stay = changes - undo.len();
 
-                (stored_text(changes, changes - undo.len(), taken_back), undo)
+                (done_text(changes, "stored", stay, taken_back.len()), undo)
             }
             Task::Undo => {
                 let changes = self.stored.as_ref().map_or(0, |stored| stored.undo.len());
+                let undone = changes - taken_back.len();
 
+                // What was not undone can still be.
                 (
-                    format!("{} undone in Steam.", count(changes, "change", "changes")),
-                    Changes::default(),
+                    done_text(undone, "undone", 0, taken_back.len()),
+                    taken_back.clone(),
                 )
             }
             Task::Reset { .. } => (
@@ -301,29 +307,25 @@ impl GameView {
     fn finish(
         &mut self,
         task: Task,
-        answer: Result<(Game, u64), AgentError>,
+        answer: Result<(Outcome, u64), AgentError>,
         cx: &mut Context<Self>,
     ) {
         self.task = None;
 
         match answer {
-            Ok((game, account)) => {
-                let taken_back = match &mut self.editor {
-                    Some(editor) if task == Task::Store => editor.leave_out_taken_back(&game),
-                    _ => 0,
-                };
-                let done = self.when_done(task, taken_back);
+            Ok((outcome, account)) => {
+                let done = self.when_done(task, &outcome.taken_back);
 
                 // What was stored for another account cannot be undone for this one.
                 let before = self.stored.take();
                 self.stored = done.or(before.filter(|_| self.account == Some(account)));
                 self.account = Some(account);
-                self.show(game, cx);
+                self.show(outcome.game, cx);
             }
             Err(error) => {
                 // It is done, so nothing of it is left to store, and what is shown is of before.
                 if error.kind == AgentErrorKind::Unread {
-                    self.stored = self.when_done(task, 0);
+                    self.stored = self.when_done(task, &Changes::default());
                     self.editor = None;
                     self.fields.clear();
                     self.refresh(cx);
@@ -545,11 +547,11 @@ impl Render for GameView {
     }
 }
 
-/// What came of storing changes, some of which `stay` whatever is done, and some of which Steam took
-/// back again.
-fn stored_text(stored: usize, stay: usize, taken_back: usize) -> String {
+/// What came of changes that were stored or undone, as `what` says. Some of them `stay` whatever is
+/// done, and some of them Steam took back again.
+fn done_text(done: usize, what: &str, stay: usize, taken_back: usize) -> String {
     let parts = [
-        (stored > 0).then(|| format!("{} stored in Steam.", count(stored, "change", "changes"))),
+        (done > 0).then(|| format!("{} {what} in Steam.", count(done, "change", "changes"))),
         (stay > 0).then(|| format!("{stay} cannot be undone.")),
         (taken_back > 0).then(|| {
             format!(
@@ -564,18 +566,18 @@ fn stored_text(stored: usize, stay: usize, taken_back: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::stored_text;
+    use super::done_text;
 
     #[test]
     fn says_what_came_of_storing() {
-        assert_eq!(stored_text(1, 0, 0), "1 change stored in Steam.");
+        assert_eq!(done_text(1, "stored", 0, 0), "1 change stored in Steam.");
         assert_eq!(
-            stored_text(3, 1, 2),
+            done_text(3, "stored", 1, 2),
             "3 changes stored in Steam. 1 cannot be undone. \
              Steam took back 2 changes, which the game does not allow.",
         );
         assert_eq!(
-            stored_text(0, 0, 1),
+            done_text(0, "undone", 0, 1),
             "Steam took back 1 change, which the game does not allow.",
         );
     }

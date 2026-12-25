@@ -12,6 +12,7 @@ use samrr_steam::{Session, SteamError};
 
 use crate::consts::{SCHEMA_ATTEMPTS, SCHEMA_INTERVAL, STEAM_TIMEOUT};
 use crate::errors::{AgentError, AgentErrorKind};
+use crate::types::Outcome;
 
 /// Ask Steam where the player stands with the game.
 pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, AgentError> {
@@ -49,19 +50,33 @@ pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, Ag
     Ok(game)
 }
 
-/// Store changes to the game, and tell where the player then stands. When one is refused, none is
-/// stored. What goes against the limits of the game is taken back by Steam and not in there.
+/// Store changes to the game, and tell what came of it. When one is refused, none is stored.
 pub(crate) fn store(
     session: &Session,
     install: &SteamInstall,
     changes: &Changes,
-) -> Result<Game, AgentError> {
+) -> Result<Outcome, AgentError> {
     running_app(session)?;
     session.receive_stats(STEAM_TIMEOUT)?;
 
-    change(session, changes).map_err(|error| take_back(session, error))?;
-
-    read_back(session, install)
+    match change(session, changes) {
+        Ok(()) => Ok(read_back(session, install)?.into()),
+        // Steam took back what goes against its limits, and stored the rest. Which is which shows
+        // in where the player stands since.
+        Err(SteamError::StoreRejected) => match load(session, install) {
+            Ok(game) => Ok(Outcome {
+                taken_back: changes.missing_in(&game),
+                game,
+            }),
+            Err(error) => Err(AgentError::new(
+                AgentErrorKind::Unanswered,
+                format!(
+                    "Steam took back a part of the changes, and which one could not be read: {error}"
+                ),
+            )),
+        },
+        Err(error) => Err(take_back(session, error)),
+    }
 }
 
 /// Set the statistics of the game back to where they started, lock its achievements too when
@@ -73,18 +88,11 @@ pub(crate) fn reset(
 ) -> Result<Game, AgentError> {
     running_app(session)?;
     session.receive_stats(STEAM_TIMEOUT)?;
-    all_that_fits(session.reset(achievements_too, STEAM_TIMEOUT))
-        .map_err(|error| take_back(session, error))?;
 
-    read_back(session, install)
-}
-
-/// What came of storing, with what goes against the limits of the game left out. Steam takes that
-/// back and stores the rest, which shows in where the player then stands.
-fn all_that_fits(stored: Result<(), SteamError>) -> Result<(), AgentError> {
-    match stored {
-        Err(SteamError::StoreRejected) => Ok(()),
-        stored => Ok(stored?),
+    match session.reset(achievements_too, STEAM_TIMEOUT) {
+        // What Steam did not take shows in where the player then stands.
+        Ok(()) | Err(SteamError::StoreRejected) => read_back(session, install),
+        Err(error) => Err(take_back(session, error)),
     }
 }
 
@@ -93,9 +101,9 @@ fn all_that_fits(stored: Result<(), SteamError>) -> Result<(), AgentError> {
 ///
 /// Steam would store it with whatever is stored next, or by itself once the agent ends. Asking for
 /// what it has undoes that.
-fn take_back(session: &Session, error: AgentError) -> AgentError {
+fn take_back(session: &Session, error: SteamError) -> AgentError {
     match session.receive_stats(STEAM_TIMEOUT) {
-        Ok(()) => error,
+        Ok(()) => error.into(),
         Err(_) => AgentError::new(
             AgentErrorKind::Unanswered,
             format!("{error}. What was changed before that may still be stored"),
@@ -114,7 +122,7 @@ fn read_back(session: &Session, install: &SteamInstall) -> Result<Game, AgentErr
 }
 
 /// Make each change, then store them together.
-fn change(session: &Session, changes: &Changes) -> Result<(), AgentError> {
+fn change(session: &Session, changes: &Changes) -> Result<(), SteamError> {
     for change in &changes.achievements {
         session.set_achievement(&change.id, change.unlocked)?;
     }
@@ -126,7 +134,7 @@ fn change(session: &Session, changes: &Changes) -> Result<(), AgentError> {
         }
     }
 
-    all_that_fits(session.store(STEAM_TIMEOUT))
+    session.store(STEAM_TIMEOUT)
 }
 
 /// The app the agent runs as. One that was started for the library runs as none.

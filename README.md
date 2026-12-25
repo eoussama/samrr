@@ -24,7 +24,7 @@ Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](ht
 
 - **Native and light.** It is drawn on the GPU with [GPUI](https://gpui.rs), with no browser inside.
 - **Windows and Linux.** There is one for macOS too, which is an experiment: nobody has tried it with a real Steam yet.
-- **Nothing is stored until you say so.** Every change is listed first, can be taken back one by one, and goes to Steam with the others or not at all. What was stored can be undone, and Samrr asks before anything is lost for good.
+- **Nothing is stored until you say so.** Every change is listed first, can be taken back one by one, and goes to Steam with the others. When Steam does not accept one, Samrr says so. What was stored can be undone, and Samrr asks before anything is lost for good.
 - **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
 - **Portable.** Its settings and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
 - **It keeps to your computer.** The library is read from the files Steam keeps there. Only pictures are downloaded, from Steam's own servers.
