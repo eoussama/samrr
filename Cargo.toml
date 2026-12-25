@@ -37,6 +37,7 @@ tempfile = "3"
 thiserror = "2"
 ureq = { version = "3", default-features = false }
 windows-registry = "0.101"
+winresource = "0.1"
 
 [workspace.lints.rust]
 missing_docs = "warn"
