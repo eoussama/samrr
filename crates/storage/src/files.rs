@@ -27,6 +27,12 @@ fn probe(folder: &Path) -> io::Result<()> {
     fs::remove_file(file)
 }
 
+/// Whether two paths lead to one folder, as when one of them goes through a link.
+pub(crate) fn is_same(one: &Path, other: &Path) -> bool {
+    one == other
+        || matches!((one.canonicalize(), other.canonicalize()), (Ok(one), Ok(other)) if one == other)
+}
+
 /// Move the pictures of a folder to another, and leave there what does not go.
 ///
 /// Every one of them can be downloaded again, so none is worth failing for.
@@ -53,7 +59,12 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
     }
 
     if !to.exists() {
-        fs::copy(from, to)?;
+        // Under its name it would be taken for whole, also when the disk is full half way.
+        let unfinished = to.with_extension("part");
+
+        fs::copy(from, &unfinished)
+            .and_then(|_| fs::rename(&unfinished, to))
+            .inspect_err(|_| drop(fs::remove_file(&unfinished)))?;
     }
 
     fs::remove_file(from)

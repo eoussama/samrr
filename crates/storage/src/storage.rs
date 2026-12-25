@@ -6,7 +6,7 @@ use std::{env, fs, io};
 
 use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
 use crate::error::StorageError;
-use crate::files::{is_writable, move_pictures, prepare, remove_empty};
+use crate::files::{is_same, is_writable, move_pictures, prepare, remove_empty};
 use crate::homes::Homes;
 use crate::place::Place;
 
@@ -121,10 +121,11 @@ impl Storage {
             folders,
             problem: None,
         };
-        let moves = next.folders != self.folders;
+        let settings_move = !is_same(&self.folders.settings, &next.folders.settings);
+        let pictures_move = !is_same(&self.folders.cache, &next.folders.cache);
 
         // Everything the next start needs is there before anything here is given up.
-        if moves && self.settings().exists() {
+        if settings_move && self.settings().exists() {
             fs::copy(self.settings(), next.settings())
                 .map_err(|error| StorageError::not_writable(next.folder(), &error))?;
         }
@@ -133,16 +134,15 @@ impl Storage {
             reason: error.to_string(),
         })?;
 
-        if moves {
+        if pictures_move {
             move_pictures(&self.pictures(), &next.pictures());
+            remove_empty([self.pictures().as_path(), self.folders.cache.as_path()]);
+        }
 
+        if settings_move {
             // The new ones are in use from here on. An old file that stays does no harm.
             let _ = fs::remove_file(self.settings());
-            remove_empty([
-                self.pictures().as_path(),
-                self.folders.cache.as_path(),
-                self.folders.settings.as_path(),
-            ]);
+            remove_empty([self.folders.settings.as_path()]);
         }
 
         Ok(next)

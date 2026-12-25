@@ -394,6 +394,26 @@ fn takes_the_pictures_along_to_another_disk() {
     assert!(!beside.pictures().exists());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_picture_that_does_not_go_along_stays_where_it_was() {
+    let computer = Computer::new();
+    let memory = tempfile::tempdir_in("/dev/shm").unwrap();
+    let beside = computer.start();
+    save(&beside);
+    // It is brought under another name first, and here nothing can have that one.
+    let pictures = memory.path().join(DATA_FOLDER).join("pictures");
+    fs::create_dir_all(pictures.join("a.part")).unwrap();
+
+    let moved = beside
+        .move_to(Place::Folder(memory.path().to_owned()))
+        .unwrap();
+
+    assert_eq!(read(&beside.pictures().join("a.jpg")), "a");
+    assert!(!moved.pictures().join("a.jpg").exists());
+    assert_eq!(read(&moved.pictures().join("b.jpg")), "b");
+}
+
 #[test]
 fn a_folder_that_is_there_is_not_yet_one_that_can_be_written() {
     let computer = Computer::new();
@@ -437,4 +457,20 @@ fn says_when_an_earlier_choice_cannot_be_taken_back() {
         moved.move_to(Place::Program),
         Err(StorageError::NotNoted { .. })
     ));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_same_folder_by_another_path_loses_nothing() {
+    let computer = Computer::new();
+    let beside = computer.start();
+    save(&beside);
+    let link = computer.path("link");
+    std::os::unix::fs::symlink(computer.path("app"), &link).unwrap();
+
+    let moved = beside.move_to(Place::Folder(link)).unwrap();
+
+    assert_eq!(read(&moved.settings()), "settings");
+    assert_eq!(read(&moved.pictures().join("a.jpg")), "a");
+    assert_eq!(read(&moved.pictures().join("b.jpg")), "b");
 }
