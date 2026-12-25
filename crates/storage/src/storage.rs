@@ -6,7 +6,7 @@ use std::{env, fs, io};
 
 use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
 use crate::error::StorageError;
-use crate::files::{is_same, is_writable, move_pictures, prepare, write_whole};
+use crate::files::{copy_whole, is_same, is_writable, move_pictures, prepare, write_whole};
 use crate::homes::Homes;
 use crate::place::Place;
 
@@ -126,7 +126,7 @@ impl Storage {
 
         // Everything the next start needs is there before anything here is given up.
         if settings_move && self.settings().exists() {
-            fs::copy(self.settings(), next.settings())
+            copy_whole(&self.settings(), &next.settings())
                 .map_err(|error| StorageError::not_writable(next.folder(), &error))?;
         }
 
@@ -216,28 +216,20 @@ fn read_note(homes: &Homes) -> Place {
 
 /// Write down the place that was chosen, or remove the note when it is the first one.
 fn write_note(homes: &Homes, place: &Place) -> io::Result<()> {
-    let beside = homes.program.as_ref().filter(|folder| is_writable(folder));
-
-    // Whatever the profile says, a note beside the program is what the next start goes by.
-    if beside.is_none()
-        && homes
-            .program
-            .as_ref()
-            .is_some_and(|folder| folder.join(NOTE_FILE).exists())
-    {
-        return Err(io::Error::other(
-            "an earlier one is beside Samrr, where nothing can be written now",
-        ));
-    }
-
-    let note = match (beside, &homes.config) {
-        (Some(folder), _) => folder.join(NOTE_FILE),
-        (None, Some(folder)) => {
+    let note = match (&homes.program, &homes.config) {
+        (Some(folder), _) if is_writable(folder) => folder.join(NOTE_FILE),
+        // Whatever the profile says, a note beside the program is what the next start goes by.
+        (Some(folder), _) if folder.join(NOTE_FILE).exists() => {
+            return Err(io::Error::other(
+                "an earlier one is beside Samrr, where nothing can be written now",
+            ));
+        }
+        (_, Some(folder)) => {
             fs::create_dir_all(folder)?;
 
             folder.join(PROFILE_NOTE_FILE)
         }
-        (None, None) => return Err(io::Error::other("there is no folder for it")),
+        (_, None) => return Err(io::Error::other("there is no folder for it")),
     };
 
     if *place == Place::Program {

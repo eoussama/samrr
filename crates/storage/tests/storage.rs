@@ -512,3 +512,17 @@ fn a_choice_that_the_next_start_would_not_find_is_not_made() {
     assert_eq!(computer.start(), storage);
     assert_eq!(read(&storage.settings()), "settings");
 }
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_written_through_a_link_that_somebody_left() {
+    let computer = Computer::new();
+    let elsewhere = computer.path("elsewhere");
+    fs::write(&elsewhere, "not ours").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, computer.path("app/note.part")).unwrap();
+
+    write_whole(&computer.path("app/note.json"), b"ours").unwrap();
+
+    assert_eq!(read(&elsewhere), "not ours");
+    assert_eq!(read(&computer.path("app/note.json")), "ours");
+}

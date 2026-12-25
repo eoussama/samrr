@@ -1,7 +1,8 @@
-//! Trying, moving and removing files.
+//! Trying folders, and writing and moving files.
 
+use std::fs::{self, File};
+use std::io::{self, Write as _};
 use std::path::Path;
-use std::{fs, io};
 
 use crate::consts::PROBE_FILE;
 use crate::error::StorageError;
@@ -59,7 +60,7 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
     }
 
     if !to.exists() {
-        put(to, |unfinished| fs::copy(from, unfinished).map(drop))?;
+        copy_whole(from, to)?;
     }
 
     fs::remove_file(from)
@@ -72,14 +73,25 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// What the system says about it.
 pub fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
-    put(path, |unfinished| fs::write(unfinished, contents))
+    put(path, |file| file.write_all(contents))
 }
 
-/// Put a file in place that `write` makes, which has its name only once all of it is there.
-fn put(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+/// Copy a file over the one there may be, or leave that as it was when it does not go.
+pub(crate) fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
+    let mut original = File::open(from)?;
+
+    put(to, |file| io::copy(&mut original, file).map(drop))
+}
+
+/// Put a file in place that `write` fills, which has its name only once all of it is there.
+fn put(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let unfinished = path.with_extension("part");
 
-    write(&unfinished)
+    // One that is there is of a time that broke off, or a link that would lead elsewhere.
+    let _ = fs::remove_file(&unfinished);
+
+    File::create_new(&unfinished)
+        .and_then(|mut file| write(&mut file))
         .and_then(|()| fs::rename(&unfinished, path))
         .inspect_err(|_| drop(fs::remove_file(&unfinished)))
 }
