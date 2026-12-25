@@ -156,4 +156,26 @@ mod tests {
         ));
         assert_eq!(tls(false).provider(), TlsProvider::Rustls);
     }
+
+    #[test]
+    fn knows_a_picture_by_how_it_starts() {
+        for picture in [
+            &b"\xFF\xD8\xFF\xE0"[..],
+            b"\x89PNG\r\n\x1A\n",
+            b"GIF89a",
+            b"RIFF\x10\0\0\0WEBPVP8 ",
+        ] {
+            assert!(is_picture(picture), "{picture:?}");
+        }
+
+        // A sound starts as one kind of picture does, and a page may name it.
+        for other in [
+            &b"RIFF\x10\0\0\0WAVEfmt "[..],
+            b"<html>  WEBP",
+            b"RIFF",
+            b"",
+        ] {
+            assert!(!is_picture(other), "{other:?}");
+        }
+    }
 }
