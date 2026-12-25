@@ -213,6 +213,46 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn closing_with_changes_asks_first(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.click(("achievement", 0_usize));
+
+    samrr.press("ctrl-q");
+    samrr.click_label("Keep editing");
+    assert_eq!(samrr.game(unstored), 1);
+    assert!(samrr.is_open());
+
+    samrr.press("ctrl-q");
+    samrr.click_label("Discard changes");
+    assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
+fn closing_without_changes_asks_nothing(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    samrr.press("ctrl-q");
+
+    assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
+fn the_keys_do_nothing_behind_a_dialog(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.click(("achievement", 0_usize));
+    samrr.click(("app", TIDE));
+
+    samrr.press("ctrl-s");
+    samrr.click_label("Keep editing");
+
+    assert_eq!(samrr.game(unstored), 1);
+    assert!(!samrr.is_unlocked_in_steam(0));
+}
+
+#[gpui_kit::test]
 fn a_reset_asks_first(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);

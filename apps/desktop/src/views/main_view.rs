@@ -153,6 +153,13 @@ impl MainView {
         false
     }
 
+    /// Close the window, once nothing would be lost with it.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(window, cx) {
+            window.remove_window();
+        }
+    }
+
     /// Ask whether the changes that were not stored can go, and go on when they can.
     fn ask_to_discard(
         &self,
@@ -204,6 +211,8 @@ impl MainView {
         };
 
         TitleBar::new()
+            // Where the window draws its own buttons, this one closes it without asking.
+            .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
             .child(
                 h_flex()
                     .gap_2()
@@ -333,9 +342,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
             .update(cx, |library, cx| library.focus_search(window, cx));
     });
     on_key(window, cx, |this, _: &Quit, window, cx| {
-        if this.may_close(window, cx) {
-            window.remove_window();
-        }
+        this.close(window, cx)
     });
     on_key(window, cx, |this, _: &StoreChanges, window, cx| {
         this.with_game(cx, |game, cx| game.store(window, cx));

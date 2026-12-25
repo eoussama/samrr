@@ -178,6 +178,11 @@ impl<'a> Samrr<'a> {
         }
     }
 
+    /// Whether the window is still there.
+    pub fn is_open(&mut self) -> bool {
+        self.cx.windows().contains(&self.window)
+    }
+
     /// Open a game from the library, and wait for it.
     pub fn open_game(&mut self, app_id: u32) {
         self.click(("app", app_id));
