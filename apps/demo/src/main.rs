@@ -81,10 +81,8 @@ fn bring(program: &Path, folder: &Path) -> io::Result<PathBuf> {
     let name = program.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let place = folder.join(name);
 
-    match fs::remove_file(&place) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    // What stays is in the way of the program, which then says so.
+    let _ = fs::remove_file(&place);
 
     // The same file under another name takes no room, but has to be on the same disk.
     fs::hard_link(program, &place).or_else(|_| fs::copy(program, &place).map(drop))?;

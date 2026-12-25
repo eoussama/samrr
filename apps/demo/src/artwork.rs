@@ -126,3 +126,69 @@ impl Chance {
         (self.0 >> 54) as f32 / 1024.0 * limit
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tempfile::tempdir;
+
+    use super::draw;
+
+    /// The colors of a small picture at places all over it, a line of them for each height.
+    fn colors(seed: u32, faded: bool) -> Vec<[u8; 3]> {
+        let folder = tempdir().unwrap();
+        let path = folder.path().join("made/up.png");
+        draw(&path, 64, 32, seed, faded).unwrap();
+        let picture = image::open(path).unwrap().into_rgb8();
+
+        (0..48)
+            .map(|place| picture.get_pixel(place % 8 * 8 + 3, place / 8 * 4 + 6).0)
+            .collect()
+    }
+
+    /// Whether two pictures look the same. How a wave is worked out differs a little between
+    /// systems.
+    fn look_the_same(one: &[[u8; 3]], other: &[[u8; 3]]) -> bool {
+        one.len() == other.len()
+            && one
+                .as_flattened()
+                .iter()
+                .zip(other.as_flattened())
+                .all(|(one, other)| one.abs_diff(*other) <= 3)
+    }
+
+    #[test]
+    fn draws_hills_before_a_sky_with_a_sun() {
+        let drawn = colors(3, false);
+        let expected: Vec<[u8; 3]> = "\
+            405335 405335 405335 405335 405335 405335 405335 405335 \
+            54633d 54633d 54633d 54633d 54633d 9ea080 54633d 54633d \
+            677446 677446 677446 677446 677446 fff0d6 677446 677446 \
+            7a854f 7a854f 7a854f 7a854f 7a854f e7ddbe 707a49 5c653d \
+            414b2f 8d9658 7d864f 5c653d 5c653d 233020 37422a 37422a \
+            2d3925 37422a 1d2a1d 122018 122018 122018 122018 37422a"
+            .split(' ')
+            .map(|color| {
+                let color = u32::from_str_radix(color, 16).unwrap();
+                let [_, red, green, blue] = color.to_be_bytes();
+
+                [red, green, blue]
+            })
+            .collect();
+
+        assert!(look_the_same(&drawn, &expected), "{drawn:?}");
+        assert!(!look_the_same(&drawn, &colors(4, false)));
+    }
+
+    #[test]
+    fn a_faded_picture_has_no_color() {
+        let drawn = colors(10, true);
+        let expected = [
+            39, 39, 39, 39, 133, 39, 39, 39, 48, 48, 48, 48, 133, 48, 48, 48, 58, 58, 58, 58, 58,
+            58, 58, 58, 68, 68, 68, 68, 68, 51, 51, 68, 47, 32, 32, 32, 30, 13, 27, 51, 29, 32, 32,
+            13, 13, 13, 13, 13,
+        ]
+        .map(|gray: u8| [gray; 3]);
+
+        assert!(look_the_same(&drawn, &expected), "{drawn:?}");
+    }
+}

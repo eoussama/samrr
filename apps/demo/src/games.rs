@@ -199,3 +199,40 @@ fn small_game(id: u32, name: &str) -> FakeApp {
             "Finish the story",
         ))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::{FIRST, all, without_pictures};
+
+    #[test]
+    fn every_game_has_a_number_of_its_own() {
+        let games = [all(), without_pictures()].concat();
+        let numbers: BTreeSet<_> = games.iter().map(|game| game.id).collect();
+
+        assert_eq!(numbers.len(), games.len());
+
+        // What belongs to the game that is shown, and then the others, ten apart.
+        let first: Vec<_> = numbers.iter().copied().take(10).collect();
+        assert!(first.iter().copied().take(8).eq(FIRST..FIRST + 8));
+        assert_eq!(first[8..], [FIRST + 10, FIRST + 20]);
+        assert!(games.iter().all(|game| !game.name.is_empty()));
+    }
+
+    #[test]
+    fn there_is_something_of_everything_to_see() {
+        let games = all();
+        let is_there = |id: &str, look: fn(&samrr_fake_steam::FakeAchievement) -> bool| {
+            games[0]
+                .achievements
+                .iter()
+                .any(|achievement| achievement.id == id && look(achievement))
+        };
+
+        assert!(is_there("ACH_THE_OTHER_KEEPER", |it| it.hidden));
+        assert!(is_there("ACH_SEASON_CHAMPION", |it| it.permission != 0));
+        assert!(games.iter().any(|game| !game.owned));
+        assert_eq!(games[1].achievements.len(), 3);
+    }
+}
