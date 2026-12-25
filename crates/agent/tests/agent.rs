@@ -652,3 +652,30 @@ fn an_agent_is_not_the_game_that_samrr_was_started_as() {
         AgentErrorKind::Other
     );
 }
+
+// The other systems do not let the file of a program go while it runs, or keep to its place.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_starts_itself_also_when_its_file_was_replaced() {
+    let steam = FakeSteam::new(&apps());
+    let folder = tempfile::tempdir().unwrap();
+    let program = folder.path().join("samrr-agent");
+    fs::hard_link(env!("CARGO_BIN_EXE_samrr-agent"), &program)
+        .or_else(|_| fs::copy(env!("CARGO_BIN_EXE_samrr-agent"), &program).map(drop))
+        .unwrap();
+
+    let running = Command::new(&program)
+        .arg("talk")
+        .envs(steam.environment())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    fs::remove_file(&program).unwrap();
+    fs::write(&program, "a newer one").unwrap();
+
+    // Waiting for it lets go of its input first.
+    let ran = running.wait_with_output().unwrap();
+    assert!(ran.status.success());
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "english");
+}

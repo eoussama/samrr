@@ -165,7 +165,7 @@ impl MainView {
             return true;
         }
 
-        // What is open is left as it is, such as the settings or another question.
+        // What is open makes room, be it the settings or another question, and nothing comes of it.
         window.close_all_dialogs(cx);
         self.ask_to_discard(window, cx, |_, window, _| window.remove_window());
 
