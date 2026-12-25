@@ -12,7 +12,7 @@ use gpui_kit::{Context, Div, Entity, SharedString, Subscription, Window, div, px
 use samrr_core::{Stat, StatError, StatRules};
 
 use super::view::GameView;
-use crate::helpers::notice;
+use crate::helpers::{change_mark, notice};
 
 /// The field a statistic is written in.
 pub(super) struct StatField {
@@ -141,7 +141,8 @@ impl GameView {
             .pr_4()
             .gap_4()
             .rounded(px(6.))
-            .when(changed, |row| row.bg(theme.list_active))
+            .relative()
+            .when(changed, |row| row.child(change_mark(cx)))
             .child(
                 v_flex()
                     .flex_1()

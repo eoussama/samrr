@@ -30,6 +30,20 @@ pub(crate) fn picture_frame(
         }))
 }
 
+/// The bar at the start of a row that is to change once stored. The row has to be positioned.
+///
+/// It is not told by a color of the row, which already tells the one that is chosen.
+pub(crate) fn change_mark(cx: &App) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top(px(10.))
+        .bottom(px(10.))
+        .w(px(3.))
+        .rounded_full()
+        .bg(cx.theme().progress_bar)
+}
+
 /// Something to say in the middle of an empty place: an icon, what it is, and what to do.
 pub(crate) fn notice(
     icon: IconName,

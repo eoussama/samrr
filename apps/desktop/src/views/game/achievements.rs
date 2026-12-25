@@ -16,7 +16,7 @@ use samrr_core::{Achievement, AchievementOrder, AchievementStatus, BulkAction};
 use samrr_library::achievement_icon_url;
 
 use super::view::GameView;
-use crate::helpers::{count, date, notice, picture_frame};
+use crate::helpers::{change_mark, count, date, notice, picture_frame};
 use crate::services::Pictures;
 
 /// The ways to choose which achievements are shown, in the order they are offered.
@@ -300,7 +300,8 @@ impl GameView {
                 // The scrollbar is drawn over the end of the row.
                 .pr_4()
                 .rounded(px(6.))
-                .when(changed, |item| item.bg(cx.theme().list_active))
+                // The list puts what is in a row past the start of it, which is where the bar goes.
+                .when(changed, |item| item.child(change_mark(cx).left(px(-8.))))
                 .child(row),
         )
     }
