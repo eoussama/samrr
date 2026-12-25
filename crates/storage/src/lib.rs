@@ -15,6 +15,7 @@ mod storage;
 
 pub use consts::{DATA_FOLDER, NOTE_FILE};
 pub use error::StorageError;
+pub use files::write_whole;
 pub use homes::Homes;
 pub use place::Place;
 pub use storage::Storage;

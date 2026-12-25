@@ -6,7 +6,7 @@ use std::{env, fs, io};
 
 use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
 use crate::error::StorageError;
-use crate::files::{is_same, is_writable, move_pictures, prepare};
+use crate::files::{is_same, is_writable, move_pictures, prepare, write_whole};
 use crate::homes::Homes;
 use crate::place::Place;
 
@@ -218,6 +218,18 @@ fn read_note(homes: &Homes) -> Place {
 fn write_note(homes: &Homes, place: &Place) -> io::Result<()> {
     let beside = homes.program.as_ref().filter(|folder| is_writable(folder));
 
+    // Whatever the profile says, a note beside the program is what the next start goes by.
+    if beside.is_none()
+        && homes
+            .program
+            .as_ref()
+            .is_some_and(|folder| folder.join(NOTE_FILE).exists())
+    {
+        return Err(io::Error::other(
+            "an earlier one is beside Samrr, where nothing can be written now",
+        ));
+    }
+
     let note = match (beside, &homes.config) {
         (Some(folder), _) => folder.join(NOTE_FILE),
         (None, Some(folder)) => {
@@ -235,5 +247,5 @@ fn write_note(homes: &Homes, place: &Place) -> io::Result<()> {
         };
     }
 
-    fs::write(note, serde_json::to_vec_pretty(place)?)
+    write_whole(&note, &serde_json::to_vec_pretty(place)?)
 }

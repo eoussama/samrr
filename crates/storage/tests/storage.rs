@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use samrr_storage::{DATA_FOLDER, Homes, NOTE_FILE, Place, Storage, StorageError};
+use samrr_storage::{DATA_FOLDER, Homes, NOTE_FILE, Place, Storage, StorageError, write_whole};
 use tempfile::{TempDir, tempdir};
 
 /// A computer with a program and a user on it.
@@ -473,4 +473,42 @@ fn the_same_folder_by_another_path_loses_nothing() {
     assert_eq!(read(&moved.settings()), "settings");
     assert_eq!(read(&moved.pictures().join("a.jpg")), "a");
     assert_eq!(read(&moved.pictures().join("b.jpg")), "b");
+}
+
+#[test]
+fn a_file_stays_as_it_was_when_the_new_one_cannot_be_written() {
+    let computer = Computer::new();
+    let file = computer.path("app/note.json");
+    write_whole(&file, b"first").unwrap();
+    assert_eq!(read(&file), "first");
+
+    // It is written under another name first, and here nothing can have that one.
+    fs::create_dir(computer.path("app/note.part")).unwrap();
+    assert!(write_whole(&file, b"second").is_err());
+    assert_eq!(read(&file), "first");
+
+    fs::remove_dir(computer.path("app/note.part")).unwrap();
+    write_whole(&file, b"second").unwrap();
+    assert_eq!(read(&file), "second");
+    assert_eq!(computer.files(), ["app/note.json"]);
+}
+
+#[test]
+fn a_choice_that_the_next_start_would_not_find_is_not_made() {
+    let computer = Computer::new();
+    let [first, second] = ["first", "second"].map(|name| computer.path(name));
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+    save(&computer.start().move_to(Place::Folder(first)).unwrap());
+
+    // From here on nothing can be written beside the program, where the first choice is.
+    fs::create_dir(computer.path("app/.samrr-probe")).unwrap();
+    let storage = computer.start();
+    assert!(matches!(
+        storage.move_to(Place::Folder(second)),
+        Err(StorageError::NotNoted { .. })
+    ));
+
+    assert_eq!(computer.start(), storage);
+    assert_eq!(read(&storage.settings()), "settings");
 }

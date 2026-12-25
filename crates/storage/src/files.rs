@@ -59,13 +59,27 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
     }
 
     if !to.exists() {
-        // Under its name it would be taken for whole, also when the disk is full half way.
-        let unfinished = to.with_extension("part");
-
-        fs::copy(from, &unfinished)
-            .and_then(|_| fs::rename(&unfinished, to))
-            .inspect_err(|_| drop(fs::remove_file(&unfinished)))?;
+        put(to, |unfinished| fs::copy(from, unfinished).map(drop))?;
     }
 
     fs::remove_file(from)
+}
+
+/// Write a file in place of the one there may be, or leave that as it was when it does not go, as
+/// on a disk that is full.
+///
+/// # Errors
+///
+/// What the system says about it.
+pub fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
+    put(path, |unfinished| fs::write(unfinished, contents))
+}
+
+/// Put a file in place that `write` makes, which has its name only once all of it is there.
+fn put(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    let unfinished = path.with_extension("part");
+
+    write(&unfinished)
+        .and_then(|()| fs::rename(&unfinished, path))
+        .inspect_err(|_| drop(fs::remove_file(&unfinished)))
 }
