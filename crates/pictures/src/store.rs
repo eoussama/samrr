@@ -1,0 +1,126 @@
+//! The folder pictures are kept in.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use std::{fs, process};
+
+use crate::error::PictureError;
+
+/// How long a picture may take to download, from the first word to the last byte.
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The largest a picture may be. Those of Steam are far smaller.
+const LARGEST: u64 = 8 * 1024 * 1024;
+
+/// The longest name a file is given, which every file system takes.
+const LONGEST_NAME: usize = 180;
+
+/// The folder pictures are kept in, and the way to get more of them.
+#[derive(Debug, Clone)]
+pub struct PictureStore {
+    folder: PathBuf,
+    agent: ureq::Agent,
+}
+
+impl PictureStore {
+    /// Keep pictures in `folder`, which is made when the first one comes.
+    #[must_use]
+    pub fn new(folder: impl Into<PathBuf>) -> Self {
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(TIMEOUT))
+            .user_agent(concat!("samrr/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .into();
+
+        Self {
+            folder: folder.into(),
+            agent,
+        }
+    }
+
+    /// Where the picture at `url` is kept once it is downloaded.
+    #[must_use]
+    pub fn path(&self, url: &str) -> PathBuf {
+        self.folder.join(file_name(url))
+    }
+
+    /// Where the picture at `url` is kept, or `None` when it was never downloaded.
+    #[must_use]
+    pub fn cached(&self, url: &str) -> Option<PathBuf> {
+        Some(self.path(url)).filter(|path| path.is_file())
+    }
+
+    /// Give the picture at `url`, downloading it first when it is not kept yet.
+    ///
+    /// # Errors
+    ///
+    /// A [`PictureError`] when it does not download, is no picture, or cannot be saved.
+    pub fn fetch(&self, url: &str) -> Result<PathBuf, PictureError> {
+        if let Some(path) = self.cached(url) {
+            return Ok(path);
+        }
+
+        let failed = |error: ureq::Error| PictureError::Download(error.to_string());
+        let mut response = self.agent.get(url).call().map_err(failed)?;
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(LARGEST)
+            .read_to_vec()
+            .map_err(failed)?;
+
+        if !is_picture(&bytes) {
+            return Err(PictureError::NotPicture);
+        }
+
+        let path = self.path(url);
+        self.save(&path, &bytes)
+            .map_err(|error| PictureError::Save(error.to_string()))?;
+
+        Ok(path)
+    }
+
+    /// Write a file under another name and then give it its own, so that no one ever finds
+    /// half of it.
+    fn save(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        /// Tells apart the files this program writes at the same time.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let unfinished = self
+            .folder
+            .join(format!(".{}-{number}.part", process::id()));
+
+        fs::create_dir_all(&self.folder)?;
+        fs::write(&unfinished, bytes)
+            .and_then(|()| fs::rename(&unfinished, path))
+            .inspect_err(|_| drop(fs::remove_file(&unfinished)))
+    }
+}
+
+/// The name of the file the picture at `url` is kept in: its address, with whatever a file
+/// system may not take in a name replaced.
+fn file_name(url: &str) -> String {
+    let address = url.split_once("://").map_or(url, |(_, address)| address);
+
+    let name: String = address
+        .chars()
+        .map(|character| match character {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '-' => character,
+            _ => '_',
+        })
+        .collect();
+
+    // Every character is a single byte by now. What sets addresses apart is at their end.
+    name[name.len().saturating_sub(LONGEST_NAME)..].to_owned()
+}
+
+/// Whether bytes start the way a picture of a kind Steam uses does.
+fn is_picture(bytes: &[u8]) -> bool {
+    let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");
+
+    webp || [&b"\xFF\xD8\xFF"[..], b"\x89PNG\r\n\x1A\n", b"GIF8"]
+        .iter()
+        .any(|start| bytes.starts_with(start))
+}
