@@ -264,8 +264,34 @@ fn nothing_is_written_once_a_queue_is_closed() {
         release.send(()).unwrap();
     });
     queue.close();
-    releasing.join().unwrap();
-
     assert!(store.cached(&server.url("/slow.png")).is_some());
+
+    releasing.join().unwrap();
+    assert_eq!(server.requests(), ["/slow.png"]);
+}
+
+#[test]
+fn a_queue_that_is_let_go_of_asks_for_nothing_more() {
+    let folder = tempdir().unwrap();
+    let server = Server::start(&[("/slow.png", PICTURE), ("/next.png", PICTURE)]);
+    let (sender, receiver) = mpsc::channel();
+    let queue = PictureQueue::new(&PictureStore::new(folder.path()), 1, move |_, _| {
+        sender.send(()).unwrap();
+    });
+
+    queue.request(&server.url("/slow.png"));
+    while server.requests().is_empty() {
+        thread::yield_now();
+    }
+    queue.request(&server.url("/next.png"));
+    drop(queue);
+    server.release.send(()).unwrap();
+
+    // The first is finished, and with the thread goes what tells of the next.
+    assert_eq!(receiver.recv_timeout(PATIENT), Ok(()));
+    assert_eq!(
+        receiver.recv_timeout(PATIENT),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
     assert_eq!(server.requests(), ["/slow.png"]);
 }

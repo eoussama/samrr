@@ -328,3 +328,22 @@ fn a_permission_guards_an_achievement_more_than_a_statistic() {
     assert_eq!(guarded(2), (true, true));
     assert_eq!(guarded(4), (false, false));
 }
+
+#[test]
+fn achievements_are_known_by_the_name_of_their_kind_or_by_its_number() {
+    let bits = Section::new().with("0", Section::new().with("name", "ACH"));
+
+    for (key, kind) in [
+        ("type", Value::from("ACHIEVEMENTS")),
+        ("type", Value::from("GroupAchievements")),
+        ("type", Value::from("4")),
+        ("type_int", Value::from(5)),
+    ] {
+        let node = Section::new()
+            .with(key, kind.clone())
+            .with("bits", bits.clone());
+        let schema = read(Section::new().with("1", node));
+
+        assert_eq!(schema.achievements.len(), 1, "{kind:?}");
+    }
+}

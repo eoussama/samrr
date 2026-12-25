@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use samrr_locate::{LocateError, ROOT_ENV, SteamInstall, candidate_roots, first_install};
+use samrr_locate::{
+    CLIENT_ENV, LocateError, ROOT_ENV, SteamInstall, candidate_roots, find_install, first_install,
+};
 use tempfile::{TempDir, tempdir};
 
 /// A folder with a Steam in each of `whole`, and only a leftover folder in each of `leftover`.
@@ -114,4 +116,42 @@ fn looks_where_the_system_puts_it_when_nobody_says_otherwise() {
     if cfg!(unix) {
         assert_ne!(roots, [] as [PathBuf; 0]);
     }
+}
+
+/// Set in the program a test runs again in, where the environment is another one.
+const INSIDE_ENV: &str = "SAMRR_LOCATE_INSIDE";
+
+#[test]
+fn takes_the_steam_and_the_library_it_is_told_to() {
+    if let Some(root) = std::env::var_os(INSIDE_ENV) {
+        let install = find_install().unwrap();
+
+        assert_eq!(candidate_roots(), [PathBuf::from(&root)]);
+        assert_eq!(install.root(), Path::new(&root));
+        assert_eq!(
+            install.client_library(),
+            std::env::var_os(CLIENT_ENV).unwrap()
+        );
+        return;
+    }
+
+    // The program is told by its environment, which the tests of a file share.
+    let computer = computer(&["steam"], &[]);
+    let root = computer.path().join("steam");
+    let library = computer.path().join("client.so");
+    fs::write(&library, "").unwrap();
+
+    let ran = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "takes_the_steam_and_the_library_it_is_told_to"])
+        .env(INSIDE_ENV, &root)
+        .env(ROOT_ENV, &root)
+        .env(CLIENT_ENV, &library)
+        .output()
+        .unwrap();
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stdout)
+    );
 }
