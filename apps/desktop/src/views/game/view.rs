@@ -5,7 +5,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
-use gpui_kit::component::{IndexPath, h_flex, v_flex};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::{IndexPath, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
@@ -18,7 +19,7 @@ use samrr_library::App;
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
 use crate::helpers::{button, count, error_title, notice};
-use crate::services::{Connection, Connector, Pictures, ask};
+use crate::services::{Connection, Connector, Pictures, Unanswered, ask};
 
 /// Whether the window has room for what can be done without.
 pub(crate) fn is_wide(window: &Window) -> bool {
@@ -245,6 +246,12 @@ impl GameView {
         self.error = None;
         cx.notify();
 
+        let name = self.app.name.clone();
+        let is_change = task != Task::Load;
+        if is_change {
+            Unanswered::begin(cx);
+        }
+
         cx.spawn_in(window, async move |this, cx| {
             let answer = ask(connection, move |agent: &mut Agent| {
                 // What was decided about one account is not done to another that signed in since.
@@ -260,8 +267,22 @@ impl GameView {
             })
             .await;
 
-            // When the game was closed meanwhile, there is nobody to tell.
-            let _ = this.update(cx, |this, cx| this.finish(task, answer, cx));
+            let error = answer.as_ref().err().map(|error| error.message.clone());
+            let told = this.update(cx, |this, cx| this.finish(task, answer, cx));
+
+            // Without the window, there is nobody to tell and nothing to wait for.
+            let _ = cx.update(|window, cx| {
+                // The game was closed meanwhile, and what became of it is not to be missed.
+                if let Some(error) = error.filter(|_| is_change && told.is_err()) {
+                    let text = format!("{name}: {error}");
+
+                    window.push_notification(Notification::warning(text), cx);
+                }
+
+                if is_change {
+                    Unanswered::end(cx);
+                }
+            });
         })
         .detach();
     }

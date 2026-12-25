@@ -134,15 +134,13 @@ impl GameView {
                     } else {
                         "Reset statistics"
                     },
+                    move |window, cx| {
+                        // Once the game is closed, there is nothing left to do it to.
+                        let _ = this.update(cx, |this, cx| {
+                            this.start(Task::Reset { achievements_too }, window, cx);
+                        });
+                    },
                 ))
-                .on_ok(move |_, window, cx| {
-                    // Once the game is closed, there is nothing left to do it to.
-                    let _ = this.update(cx, |this, cx| {
-                        this.start(Task::Reset { achievements_too }, window, cx);
-                    });
-
-                    true
-                })
         });
     }
 }

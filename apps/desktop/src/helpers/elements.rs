@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::dialog::{Cancel, DialogAction, DialogClose, DialogFooter};
+use gpui_kit::component::dialog::{Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
@@ -194,22 +194,27 @@ impl Question {
             alert
                 .title(title.clone())
                 .description(explanation.clone())
-                .footer(answers(self.never_mind, answer.clone()))
-                .on_ok(move |_, window, cx| {
-                    // Once the view is gone, so is what was to be done with it.
-                    let _ = view.update(cx, |view, cx| go_on(view, window, cx));
-
-                    true
-                })
+                .footer(answers(
+                    self.never_mind,
+                    answer.clone(),
+                    move |window, cx| {
+                        // Once the view is gone, so is what was to be done with it.
+                        let _ = view.update(cx, |view, cx| go_on(view, window, cx));
+                    },
+                ))
         });
     }
 }
 
 /// The two answers to a question: to leave everything as it is, which is also what the keys do,
-/// and to go on, which loses something.
+/// and to go on, which loses something and then does `act`.
+///
+/// It is the button itself that acts. A dialog has a way to go on of its own, but takes Enter for
+/// that wherever the focus is.
 pub(crate) fn answers(
     never_mind: impl Into<SharedString>,
     go_on: impl Into<SharedString>,
+    act: impl Fn(&mut Window, &mut App) + 'static,
 ) -> DialogFooter {
     let never_mind = never_mind.into();
 
@@ -221,13 +226,13 @@ pub(crate) fn answers(
                 .cursor_pointer()
         })))
         .child(
-            div().child(
-                DialogAction::new().child(
-                    button("ok")
-                        .label(go_on)
-                        .with_variant(ButtonVariant::Danger),
-                ),
-            ),
+            button("ok")
+                .label(go_on)
+                .with_variant(ButtonVariant::Danger)
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    act(window, cx);
+                }),
         )
 }
 

@@ -193,13 +193,21 @@ fn no_key_loses_a_date(cx: &mut TestAppContext) {
     samrr.lock(&[1]);
 
     for key in ["enter", "escape"] {
-        samrr.press("ctrl-s");
-        samrr.press(key);
-        samrr.let_time_pass();
+        for elsewhere in [false, true] {
+            samrr.press("ctrl-s");
+            assert!(samrr.is_there("ok"));
 
-        assert!(!samrr.is_there("ok"), "{key}");
-        assert!(samrr.is_unlocked_in_steam(1), "{key}");
-        assert_eq!(samrr.game(unstored), 1, "{key}");
+            // A press on the bar at the top takes the focus away from the answers.
+            if elsewhere {
+                samrr.click_at(500., 12.);
+            }
+            samrr.press(key);
+            samrr.let_time_pass();
+
+            assert!(!samrr.is_there("ok"), "{key}");
+            assert!(samrr.is_unlocked_in_steam(1), "{key}");
+            assert_eq!(samrr.game(unstored), 1, "{key}");
+        }
     }
 }
 
@@ -532,6 +540,57 @@ fn the_settings_do_not_keep_the_window_open(cx: &mut TestAppContext) {
     samrr.press("ctrl-,");
     samrr.press("ctrl-q");
     assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
+fn the_window_waits_for_steam_before_it_closes(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let state = steam.install().root().join("state.txt");
+    let before = fs::read_to_string(&state).unwrap();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+
+    // Whether the game is still open or not.
+    samrr.click("back");
+    samrr.click_label("Leave");
+    assert!(!samrr.may_be_closed());
+    samrr.press("ctrl-q");
+    assert!(samrr.is_open());
+
+    samrr.wait_until_closed();
+    assert_ne!(fs::read_to_string(&state).unwrap(), before);
+}
+
+#[gpui_kit::test]
+fn the_window_stays_when_steam_does_not_store(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow", "refuse-store"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.press("ctrl-q");
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.game(|game| game.error().is_some()));
+    assert_eq!(samrr.game(unstored), 1);
+    samrr.click_label("Discard changes");
+    assert!(!samrr.is_open());
+}
+
+#[gpui_kit::test]
+fn says_when_what_was_left_to_steam_failed(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow", "refuse-store"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.click("back");
+    samrr.click_label("Leave");
+    assert_eq!(samrr.notifications(), 0);
+
+    samrr.wait_for_notification();
 }
 
 #[gpui_kit::test]

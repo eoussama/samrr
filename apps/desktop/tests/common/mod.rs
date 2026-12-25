@@ -9,6 +9,7 @@ use std::task::{Context, Poll, Waker};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
@@ -238,6 +239,46 @@ impl<'a> Samrr<'a> {
             window.pointer_down(place, MouseButton::Left, cx);
             window.pointer_up(place, MouseButton::Left, cx);
         });
+    }
+
+    /// Click a place in the window, counted in pixels from its left and its top.
+    pub fn click_at(&mut self, left: f32, top: f32) {
+        use gpui_kit::MouseButton;
+        use gpui_kit::test::TestEventExt as _;
+
+        self.act(|window, cx| {
+            let place = point(px(left), px(top));
+
+            window.pointer_move(place, None, cx);
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        });
+    }
+
+    /// How many things the window says in its corner.
+    pub fn notifications(&mut self) -> usize {
+        self.act(|window, cx| window.notifications(cx).len())
+    }
+
+    /// Wait until the window says something in its corner.
+    pub fn wait_for_notification(&mut self) {
+        let started = Instant::now();
+
+        while self.notifications() == 0 {
+            assert!(started.elapsed() < PATIENT, "nothing was said");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Wait until the window is gone.
+    pub fn wait_until_closed(&mut self) {
+        let started = Instant::now();
+
+        while self.is_open() {
+            assert!(started.elapsed() < PATIENT, "the window stayed open");
+            self.cx.run_until_parked();
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// Look at the window until it is as `ready` says.

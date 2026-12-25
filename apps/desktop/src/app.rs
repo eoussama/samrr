@@ -16,7 +16,7 @@ use gpui_kit::{
 use samrr_storage::Homes;
 
 use crate::actions::{bind_keys, fill_menu_bar};
-use crate::services::{Connector, Files, Icons, apply_appearance, load_theme};
+use crate::services::{Connector, Files, Icons, Unanswered, apply_appearance, load_theme};
 use crate::views::{BAR_HEIGHT, MainView};
 
 /// The name the system knows the window by, which ties it to its icon and its launcher.
@@ -101,6 +101,7 @@ pub fn setup(setup: Setup, cx: &mut App) {
     fill_menu_bar(cx);
 
     Files::init(setup.homes, setup.downloads, cx);
+    Unanswered::init(cx);
     cx.set_global(setup.connector);
 
     // Samrr is its window. On a Mac an app would otherwise stay open without one.

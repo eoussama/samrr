@@ -23,7 +23,7 @@ use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{app_picture, bone, button, difference_mark, error_title, logo, notice};
-use crate::services::{DecodedPictures, Files, apply_appearance};
+use crate::services::{DecodedPictures, Files, Unanswered, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
@@ -39,6 +39,9 @@ pub struct MainView {
     /// Whether another game is being chosen while one is open.
     switching: bool,
 
+    /// Whether the window is to be closed once Steam answered.
+    closing: bool,
+
     _subscriptions: Vec<Subscription>,
 }
 
@@ -49,6 +52,9 @@ impl MainView {
 
         let subscriptions = vec![
             cx.subscribe_in(&library, window, Self::on_open),
+            cx.observe_in(&Unanswered::global(cx), window, |this, _, window, cx| {
+                this.close_when_answered(window, cx);
+            }),
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
             cx.observe_window_bounds(window, |_, _, cx| {
                 DecodedPictures::global(cx).update(cx, DecodedPictures::wait_for_rest);
@@ -70,6 +76,7 @@ impl MainView {
             library,
             game: None,
             switching: false,
+            closing: false,
             _subscriptions: subscriptions,
         }
     }
@@ -161,6 +168,18 @@ impl MainView {
 
     /// Whether the window may close. When there are changes that were not stored, ask first.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The program ends with its window, and with it whoever talks to Steam.
+        if Unanswered::global(cx).read(cx).is_any() {
+            if !self.closing {
+                let text = "Samrr closes once Steam has answered.";
+
+                window.push_notification(Notification::info(text), cx);
+            }
+
+            self.closing = true;
+            return false;
+        }
+
         if self.unstored(cx) == 0 {
             return true;
         }
@@ -170,6 +189,16 @@ impl MainView {
         self.ask_to_discard(window, cx, |_, window, _| window.remove_window());
 
         false
+    }
+
+    /// Close the window that was to be closed while Steam was still asked to change something. When
+    /// it did not, that is there to be seen, with what is still not stored.
+    fn close_when_answered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_answered = !Unanswered::global(cx).read(cx).is_any();
+
+        if is_answered && std::mem::take(&mut self.closing) {
+            self.close(window, cx);
+        }
     }
 
     /// Close the window, once nothing would be lost with it.
