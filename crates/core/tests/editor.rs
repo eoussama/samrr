@@ -161,3 +161,58 @@ fn what_is_not_there_does_not_change() {
     assert!(!editor.is_unlocked(9));
     assert!(editor.changes().is_empty());
 }
+
+#[test]
+fn each_change_is_listed_and_goes_back_on_its_own() {
+    let mut editor = editor();
+    editor.set_unlocked(1, false).unwrap();
+    editor.set_unlocked(0, true).unwrap();
+    editor.set_stat(0, "4").unwrap();
+
+    assert_eq!(editor.changed_achievements().collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(
+        editor.changed_stats().collect::<Vec<_>>(),
+        [(0, StatValue::Integer(4))],
+    );
+    assert_eq!(editor.lock_count(), 1);
+
+    editor.set_unlocked(1, true).unwrap();
+    editor.revert_stat(0);
+
+    assert_eq!(editor.changed_achievements().collect::<Vec<_>>(), [0]);
+    assert_eq!(editor.changed_stats().count(), 0);
+    assert_eq!(editor.lock_count(), 0);
+}
+
+#[test]
+fn what_was_stored_can_be_undone_where_the_game_allows_the_way_back() {
+    let mut game = editor().game().clone();
+    game.stats[1].rules.increment_only = true;
+    let mut editor = Editor::new(game);
+
+    editor.set_unlocked(0, true).unwrap();
+    editor.set_unlocked(1, false).unwrap();
+    editor.set_stat(0, "4").unwrap();
+    editor.set_stat(1, "2").unwrap();
+
+    // The second statistic may only grow, so it stays at what it was set to.
+    assert_eq!(
+        editor.undo(),
+        Changes {
+            achievements: vec![
+                AchievementChange {
+                    id: "LOCKED".to_owned(),
+                    unlocked: false,
+                },
+                AchievementChange {
+                    id: "UNLOCKED".to_owned(),
+                    unlocked: true,
+                },
+            ],
+            stats: vec![StatChange {
+                id: "Games".to_owned(),
+                value: StatValue::Integer(3),
+            }],
+        },
+    );
+}

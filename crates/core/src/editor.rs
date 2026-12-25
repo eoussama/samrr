@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::errors::{ProtectedError, StatError};
-use crate::helpers::parse_stat;
-use crate::types::{AchievementChange, BulkAction, Changes, Game, StatChange, StatValue};
+use crate::helpers::{check_stat, parse_stat};
+use crate::types::{AchievementChange, BulkAction, Changes, Game, Stat, StatChange, StatValue};
 
 /// A game, with the changes made to it since Steam last said where the player stands.
 ///
@@ -135,6 +135,66 @@ impl Editor {
         }
 
         Ok(())
+    }
+
+    /// Leave a statistic as Steam has it.
+    pub fn revert_stat(&mut self, place: usize) {
+        self.stats.remove(&place);
+    }
+
+    /// The places of the achievements that are to change, in the order of the game.
+    pub fn changed_achievements(&self) -> impl Iterator<Item = usize> + '_ {
+        self.achievements.iter().copied()
+    }
+
+    /// The places of the statistics that are to change, in the order of the game, with what
+    /// each is to be set to.
+    pub fn changed_stats(&self) -> impl Iterator<Item = (usize, StatValue)> + '_ {
+        self.stats.iter().map(|(place, value)| (*place, *value))
+    }
+
+    /// How many achievements are to be locked, and with that lose when they were unlocked.
+    #[must_use]
+    pub fn lock_count(&self) -> usize {
+        self.changed_achievements()
+            .filter(|place| !self.is_unlocked(*place))
+            .count()
+    }
+
+    /// What takes everything back to where Steam has it now, once the changes are stored.
+    ///
+    /// A statistic is left out when the game does not allow the way back, as when it may only
+    /// grow. An achievement that was locked can be unlocked again, but not on the day it was.
+    #[must_use]
+    pub fn undo(&self) -> Changes {
+        let achievements = self.changed_achievements().map(|place| {
+            let achievement = &self.game.achievements[place];
+
+            AchievementChange {
+                id: achievement.id.clone(),
+                unlocked: achievement.unlocked,
+            }
+        });
+
+        let stats = self.changed_stats().filter_map(|(place, value)| {
+            let before = &self.game.stats[place];
+            let stored = Stat {
+                value,
+                ..before.clone()
+            };
+
+            check_stat(&stored, before.value)
+                .is_ok()
+                .then(|| StatChange {
+                    id: before.id.clone(),
+                    value: before.value,
+                })
+        });
+
+        Changes {
+            achievements: achievements.collect(),
+            stats: stats.collect(),
+        }
     }
 
     /// Everything that would be different once stored.

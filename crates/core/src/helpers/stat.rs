@@ -30,8 +30,19 @@ pub fn parse_stat(stat: &Stat, written: &str) -> Result<StatValue, StatError> {
         }
     };
 
+    check_stat(stat, value)?;
+
+    Ok(value)
+}
+
+/// Whether the game allows `stat` to be set to a value of its own kind.
+///
+/// # Errors
+///
+/// A [`StatError`] that says which rule the value breaks.
+pub(crate) fn check_stat(stat: &Stat, value: StatValue) -> Result<(), StatError> {
     if value == stat.value {
-        return Ok(value);
+        return Ok(());
     }
 
     let rules = stat.rules;
@@ -59,7 +70,7 @@ pub fn parse_stat(stat: &Stat, written: &str) -> Result<StatValue, StatError> {
         return Err(StatError::TooFar { max_change, from });
     }
 
-    Ok(value)
+    Ok(())
 }
 
 /// A value as a number that holds either kind exactly.
