@@ -457,19 +457,19 @@ fn refuses_a_file_whose_keys_are_missing() {
     assert_eq!(damaged(&whole[..6]), AppInfoError::Damaged);
 }
 
-#[test]
-fn passes_over_an_app_that_reads_badly() {
+/// A file that describes three apps, of which only the one in the middle can be read.
+fn badly_written() -> Vec<u8> {
     let mut bytes = app_info_file(AppInfoVersion::V27, &[]);
     bytes.truncate(8);
 
     for (app_id, body) in [
-        (1_u32, vec![0x7F]),
+        (10_u32, vec![0x7F]),
         (
-            2,
-            write_binary(&Section::new().with("appinfo", Section::new().with("appid", 2))),
+            20,
+            write_binary(&Section::new().with("appinfo", Section::new().with("appid", 20))),
         ),
         (
-            3,
+            30,
             write_binary(&Section::new().with("something else", Section::new())),
         ),
     ] {
@@ -479,13 +479,38 @@ fn passes_over_an_app_that_reads_badly() {
         bytes.extend(body);
     }
 
+    bytes.extend(0_u32.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn passes_over_an_app_that_reads_badly() {
+    let bytes = badly_written();
     let file = AppInfoFile::open(&bytes).unwrap();
 
     let read: Vec<_> = file
         .read_all(|_| true)
         .map(|(id, info)| (id, info.is_some()))
         .collect();
-    assert_eq!(read, [(1, false), (2, true), (3, false)]);
+    assert_eq!(read, [(10, false), (20, true), (30, false)]);
+    assert!(file.is_whole());
+}
+
+#[test]
+fn says_that_apps_may_be_missing_when_one_reads_badly() {
+    let steam = FakeSteam::new(&[]);
+    write(&steam.install().app_info(), badly_written());
+    let listed = |owned: &[u32]| {
+        let account = owner(owned);
+        let list = list_apps(&library(&steam, &account));
+
+        (list.apps.len(), list.incomplete)
+    };
+
+    assert_eq!(listed(&[10, 20]), (1, Some(AppInfoError::Damaged)));
+
+    // One that is somebody else's is not missed.
+    assert_eq!(listed(&[20]), (1, None));
 }
 
 #[test]

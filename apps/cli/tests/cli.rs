@@ -222,6 +222,7 @@ fn locks_every_achievement_there_is() {
     let steam = FakeSteam::new(&apps());
 
     succeed(&steam, &["unlock", "10", "--all"]);
+    assert!(fail(&steam, &["lock", "10", "--all"]).contains("the unlock date of 2 achievements"));
 
     assert!(succeed(&steam, &["lock", "10", "--all", "--yes"]).contains("0 of 3 unlocked"));
 }

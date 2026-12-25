@@ -1468,6 +1468,26 @@ fn a_library_that_is_not_read_again_stays_and_says_so(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_menu_says_when_there_is_no_library_either(cx: &mut TestAppContext) {
+    // The account has a game that no file of Steam knows about, and nothing else.
+    let steam = FakeSteam::new(&[]);
+    let root = steam.install().root().to_owned();
+    tell_client(&root, |said| format!("{said}app\t{UNLISTED}\n"));
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.write("40");
+    samrr.press("enter");
+    samrr.wait_for_game(UNLISTED);
+
+    samrr.click("switch-game");
+    assert!(!samrr.is_there("library-failure"));
+    misbehave(&root, "no-pipe");
+    samrr.click("reload-library");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+
+    assert!(samrr.is_there("library-failure"));
+}
+
+#[gpui_kit::test]
 fn the_library_is_read_once_however_often_it_is_asked_for(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     let before = samrr.started();

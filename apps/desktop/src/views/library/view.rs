@@ -412,6 +412,8 @@ impl LibraryView {
                 error.message.clone(),
                 cx,
             )
+            .id("library-failure")
+            .test_support()
             .into_any_element();
         }
 

@@ -178,9 +178,7 @@ mod tests {
     fn the_window_opens_large_enough_and_with_its_icon(cx: &mut TestAppContext) {
         let options = cx.update(|cx| window_options(cx));
 
-        let Some(WindowBounds::Windowed(bounds)) = options.window_bounds else {
-            panic!("a window, not {:?}", options.window_bounds);
-        };
+        let bounds = options.window_bounds.unwrap().get_bounds();
         assert_eq!(bounds.size, size(px(1180.), px(760.)));
         assert_eq!(options.window_min_size, Some(size(px(900.), px(540.))));
         assert_eq!(options.app_id.as_deref(), Some(APP_ID));

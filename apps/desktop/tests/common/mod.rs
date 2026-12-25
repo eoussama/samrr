@@ -140,11 +140,7 @@ impl<'a> Samrr<'a> {
 
         // The one a player looks at has the focus of the system.
         samrr.act(|window, _| window.activate_window());
-        samrr.wait_until(|main, cx| {
-            let library = main.library().read(cx);
-
-            library.failure().is_some() || !library.shown().is_empty()
-        });
+        samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
         samrr
     }
 
