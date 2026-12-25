@@ -77,6 +77,18 @@ fn write(path: &Path, contents: impl AsRef<[u8]>) {
     fs::write(path, contents).unwrap();
 }
 
+/// An app there is something to do in.
+fn app(id: u32, name: &str, kind: AppKind) -> App {
+    App {
+        id,
+        name: name.to_owned(),
+        kind,
+        artwork: Artwork::Url(String::new()),
+        manageable: true,
+        told_apart_by: None,
+    }
+}
+
 /// The numbers of the apps a file describes.
 fn app_ids(file: &AppInfoFile<'_>) -> Vec<u32> {
     file.read_all(|_| true).map(|(app_id, _)| app_id).collect()
@@ -507,18 +519,13 @@ fn says_that_apps_may_be_missing_when_the_list_is_short() {
 
 #[test]
 fn a_number_finds_its_app_whatever_is_shown() {
-    let app = |id, kind, manageable| App {
-        id,
-        name: format!("Tidebreaker {id}"),
-        kind,
-        artwork: Artwork::Url(String::new()),
-        manageable,
-        told_apart_by: None,
-    };
     let apps = [
-        app(10, AppKind::Demo, true),
-        app(20, AppKind::Software, false),
-        app(100, AppKind::Demo, true),
+        app(10, "Tidebreaker 10", AppKind::Demo),
+        App {
+            manageable: false,
+            ..app(20, "Tidebreaker 20", AppKind::Software)
+        },
+        app(100, "Tidebreaker 100", AppKind::Demo),
     ];
     let look_for = |query: &str| {
         let filter = AppFilter {
@@ -537,14 +544,6 @@ fn a_number_finds_its_app_whatever_is_shown() {
 
 #[test]
 fn searches_by_name_by_number_and_by_kind() {
-    let app = |id, name: &str, kind| App {
-        id,
-        name: name.to_owned(),
-        kind,
-        artwork: Artwork::Url(String::new()),
-        manageable: true,
-        told_apart_by: None,
-    };
     let apps = [
         app(10, "Lantern Keep", AppKind::Game),
         app(20, "Tidebreaker 10", AppKind::Game),
@@ -594,15 +593,15 @@ fn searches_by_name_by_number_and_by_kind() {
 
 #[test]
 fn says_what_was_looked_for_and_is_not_shown() {
-    let app = |id, manageable| App {
-        id,
-        name: format!("Lantern {id}"),
-        kind: AppKind::Game,
-        artwork: Artwork::Url(String::new()),
-        manageable,
-        told_apart_by: None,
+    let nothing_to_do = |id, name| App {
+        manageable: false,
+        ..app(id, name, AppKind::Game)
     };
-    let apps = [app(10, true), app(20, false), app(30, false)];
+    let apps = [
+        app(10, "Lantern 10", AppKind::Game),
+        nothing_to_do(20, "Lantern 20"),
+        nothing_to_do(30, "Lantern 30"),
+    ];
     let look_for = |query: &str, unmanageable| {
         let found = find_apps(
             &apps,

@@ -69,12 +69,3 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
 
     fs::remove_file(from)
 }
-
-/// Remove folders that have nothing left in them, in the order given. One that still has
-/// something in it stays.
-pub(crate) fn remove_empty<'a>(folders: impl IntoIterator<Item = &'a Path>) {
-    for folder in folders {
-        // Removing a folder fails when there is something in it, which is what is wanted.
-        let _ = fs::remove_dir(folder);
-    }
-}

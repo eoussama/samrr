@@ -6,7 +6,7 @@ use std::{env, fs, io};
 
 use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
 use crate::error::StorageError;
-use crate::files::{is_same, is_writable, move_pictures, prepare, remove_empty};
+use crate::files::{is_same, is_writable, move_pictures, prepare};
 use crate::homes::Homes;
 use crate::place::Place;
 
@@ -134,15 +134,17 @@ impl Storage {
             reason: error.to_string(),
         })?;
 
+        // Removing a folder fails when there is something in it, which is what is wanted.
         if pictures_move {
             move_pictures(&self.pictures(), &next.pictures());
-            remove_empty([self.pictures().as_path(), self.folders.cache.as_path()]);
+            let _ = fs::remove_dir(self.pictures());
+            let _ = fs::remove_dir(&self.folders.cache);
         }
 
         if settings_move {
             // The new ones are in use from here on. An old file that stays does no harm.
             let _ = fs::remove_file(self.settings());
-            remove_empty([self.folders.settings.as_path()]);
+            let _ = fs::remove_dir(&self.folders.settings);
         }
 
         Ok(next)

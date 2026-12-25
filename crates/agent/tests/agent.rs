@@ -424,24 +424,6 @@ fn asks_the_client_for_the_names_no_file_has() {
     assert!(listing.warning.is_some());
 }
 
-/// How many programs this one started that it has not seen the end of.
-#[cfg(target_os = "linux")]
-fn children() -> usize {
-    let own = std::process::id().to_string();
-
-    // After its name in brackets, a program has its state and then the number of its parent.
-    fs::read_dir("/proc")
-        .unwrap()
-        .filter_map(|entry| fs::read_to_string(entry.ok()?.path().join("stat")).ok())
-        .filter(|stat| {
-            stat.rsplit(')')
-                .next()
-                .and_then(|rest| rest.split_whitespace().nth(1))
-                == Some(own.as_str())
-        })
-        .count()
-}
-
 // Steam takes an agent for a game that runs for as long as it is there.
 #[cfg(target_os = "linux")]
 #[test]
@@ -457,10 +439,10 @@ fn an_agent_is_gone_once_it_is_let_go_of() {
             let mut command = agent_program();
             command.stdin(Stdio::piped());
             let agent = Agent::start(command, None).unwrap();
-            assert_eq!(children(), 1);
+            assert_eq!(samrr_fake_steam::children_of(std::process::id()), 1);
 
             drop(agent);
-            assert_eq!(children(), 0);
+            assert_eq!(samrr_fake_steam::children_of(std::process::id()), 0);
         },
     );
 }
