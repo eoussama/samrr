@@ -1,0 +1,190 @@
+//! Games that are made up. None of them exists.
+
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue};
+
+/// The first number of the made-up games, far from those Steam has given out.
+const FIRST: u32 = 900_000_010;
+
+/// The names of the games that only fill the library.
+const OTHERS: [&str; 22] = [
+    "Amber Causeway",
+    "Bellwether",
+    "Cartographer's Debt",
+    "Cobalt Drift",
+    "Dust and Dynamo",
+    "Echoes of Harrow Bay",
+    "Fernweh",
+    "Glasshouse Protocol",
+    "Hollow Meridian",
+    "Inkwell Rebellion",
+    "Juniper Station",
+    "Kestrel Down",
+    "Moss & Marrow",
+    "Night Shift at the Observatory",
+    "Orchard of Small Machines",
+    "Paper Leviathan",
+    "Quarry Kings",
+    "Saltmarsh Radio",
+    "The Last Tram to Verrin",
+    "Tidebreaker",
+    "Under a Tin Sky",
+    "Winterlight Courier",
+];
+
+/// The achievements of the game that is shown: what they are called, what they take, and when
+/// they were unlocked.
+const ACHIEVEMENTS: [(&str, &str, Option<u32>); 22] = [
+    (
+        "First Light",
+        "Light the lantern at the gate",
+        Some(1_741_600_000),
+    ),
+    (
+        "Keeper's Oath",
+        "Agree to stay until the thaw",
+        Some(1_741_610_000),
+    ),
+    (
+        "Oil for the Road",
+        "Carry ten flasks of oil at once",
+        Some(1_741_900_000),
+    ),
+    (
+        "Well Read",
+        "Find every letter in the west wing",
+        Some(1_742_300_000),
+    ),
+    (
+        "A Stitch in Time",
+        "Mend the coat before the first snow",
+        Some(1_742_800_000),
+    ),
+    (
+        "Night Owl",
+        "Stay awake for three nights",
+        Some(1_743_500_000),
+    ),
+    ("Company", "Let the dog in", Some(1_744_100_000)),
+    ("The Long Stair", "Climb to the bell without a rest", None),
+    ("Quiet Hours", "Cross the great hall without a sound", None),
+    ("Cartographer", "Draw the whole keep from memory", None),
+    (
+        "Spare the Wick",
+        "Finish a night with an unlit lantern",
+        None,
+    ),
+    ("Bread and Salt", "Share a meal with every guest", None),
+    ("Old Friends", "Remember the name of the ferryman", None),
+    (
+        "What the Cellar Kept",
+        "Open the door that has no key",
+        None,
+    ),
+    ("Second Winter", "Come back a year later", None),
+    ("Unbroken", "Finish without losing the lantern", None),
+    (
+        "The Other Keeper",
+        "Find out who lit the first lantern",
+        None,
+    ),
+    (
+        "Clockwork",
+        "Ring the bell at the same time for a week",
+        None,
+    ),
+    ("Weather Eye", "Foretell five storms", None),
+    ("Thaw", "See the snow melt", None),
+    ("Season Champion", "Finish first in a weekly trial", None),
+    (
+        "Everything in Its Place",
+        "Unlock every other achievement",
+        None,
+    ),
+];
+
+/// Every game of the account.
+pub(crate) fn all() -> Vec<FakeApp> {
+    let mut games = vec![lantern_keep()];
+
+    for (number, name) in (1..).zip(OTHERS) {
+        games.push(small_game(FIRST + number * 10, name));
+    }
+
+    games.push(FakeApp::game(FIRST + 1, "Lantern Keep Demo").of_kind("Demo"));
+    games.push(FakeApp::game(FIRST + 2, "Lantern Keep Level Editor").of_kind("Tool"));
+    games.push(FakeApp::game(FIRST + 3, "Lantern Keep: The Long Night").of_kind("Mod"));
+    games.push(FakeApp::game(FIRST + 4, "Somebody Else's Game").not_owned());
+
+    games
+}
+
+/// The game that is shown, with something of everything.
+fn lantern_keep() -> FakeApp {
+    let mut game = FakeApp::game(FIRST, "Lantern Keep");
+
+    for (name, description, unlocked_at) in ACHIEVEMENTS {
+        let id = format!("ACH_{}", name.to_uppercase().replace(['\'', ' '], "_"));
+        let mut achievement = FakeAchievement::new(&id, name, description);
+        achievement.unlocked_at = unlocked_at;
+
+        game.achievements.push(match name {
+            "What the Cellar Kept" | "The Other Keeper" => achievement.hidden(),
+            "Season Champion" => achievement.protected(),
+            _ => achievement,
+        });
+    }
+
+    game.with_stat(
+        FakeStat::new("stat_nights", "Nights kept", FakeStatValue::Integer(17))
+            .between(0, 365)
+            .increment_only(),
+    )
+    .with_stat(
+        FakeStat::new("stat_lanterns", "Lanterns lit", FakeStatValue::Integer(243))
+            .between(0, 100_000),
+    )
+    .with_stat(
+        FakeStat::new("stat_guests", "Guests hosted", FakeStatValue::Integer(9)).between(0, 40),
+    )
+    .with_stat(FakeStat::new(
+        "stat_storms",
+        "Storms foretold",
+        FakeStatValue::Integer(2),
+    ))
+    .with_stat(FakeStat::new(
+        "stat_distance_km",
+        "Distance walked (km)",
+        FakeStatValue::Float(38.25),
+    ))
+    .with_stat(FakeStat::new(
+        "stat_oil_l",
+        "Oil burned (l)",
+        FakeStatValue::Float(12.5),
+    ))
+    .with_stat(
+        FakeStat::new(
+            "trial_rank",
+            "Weekly trial rank",
+            FakeStatValue::Integer(1_482),
+        )
+        .protected(),
+    )
+}
+
+/// A game that only fills the library, with a few achievements.
+fn small_game(id: u32, name: &str) -> FakeApp {
+    FakeApp::game(id, name)
+        .with_achievement(
+            FakeAchievement::new("ACH_START", "Setting Out", "Begin").unlocked(1_730_000_000),
+        )
+        .with_achievement(FakeAchievement::new(
+            "ACH_HALF",
+            "Halfway There",
+            "Reach the middle",
+        ))
+        .with_achievement(FakeAchievement::new(
+            "ACH_END",
+            "Journey's End",
+            "Finish the story",
+        ))
+}
