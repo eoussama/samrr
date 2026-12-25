@@ -264,3 +264,37 @@ fn says_when_what_it_prints_goes_nowhere() {
             .contains("No space left")
     );
 }
+
+#[test]
+fn a_game_with_no_statistics_does_not_speak_of_them() {
+    let shown = succeed(&FakeSteam::new(&apps()), &["show", "20"]);
+
+    assert_eq!(
+        shown,
+        "Achievements: 0 of 1 unlocked\n  [ ] SAIL  Set sail: Leave the harbor\n",
+    );
+}
+
+#[test]
+fn the_doctor_looks_where_the_system_puts_steam() {
+    let nowhere = std::env::temp_dir().join("samrr-there-is-no-home");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_samrr-cli"))
+        .arg("doctor")
+        .env_remove("SAMRR_STEAM_ROOT")
+        .env_remove("SAMRR_STEAM_CLIENT")
+        .env_remove("XDG_DATA_HOME")
+        .env("HOME", &nowhere)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(output.stdout).unwrap();
+
+    assert!(!printed.contains("is set to"));
+    if cfg!(unix) {
+        assert!(!output.status.success());
+        assert!(
+            printed.contains(&format!("[ ] {}", nowhere.display())),
+            "{printed}"
+        );
+    }
+}

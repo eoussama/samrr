@@ -48,6 +48,7 @@ pub(crate) fn picture_frame(
             )
             .into_any_element()
     };
+    let pulse = move || bone(width, height).into_any_element();
     let frame = div()
         .flex_none()
         .w(width)
@@ -59,10 +60,10 @@ pub(crate) fn picture_frame(
     match picture {
         Picture::Ready(file) => frame.child(
             picture_of(PictureSource::File(file), width, height)
-                .with_loading(move || bone(width, height).into_any_element())
+                .with_loading(pulse)
                 .with_fallback(stand_in),
         ),
-        Picture::Coming => frame.child(bone(width, height)),
+        Picture::Coming => frame.child(pulse()),
         Picture::Missing => frame.child(stand_in()),
     }
 }
@@ -101,8 +102,10 @@ pub(crate) fn logo(size: Pixels) -> impl IntoElement {
 /// A picture that was made for the size it is drawn in.
 fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     img(move |window: &mut Window, cx: &mut App| {
+        let asking = window.current_view();
+
         DecodedPictures::global(cx).update(cx, |pictures, cx| {
-            pictures.at(&source, (width, height), window, cx)
+            pictures.at(&source, (width, height), asking, window, cx)
         })
     })
     .w(width)

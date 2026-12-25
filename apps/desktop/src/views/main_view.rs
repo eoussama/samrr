@@ -202,13 +202,14 @@ impl MainView {
         cx: &mut Context<Self>,
         go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let Some(game) = &self.game else {
-            return;
-        };
+        let (title, explanation) = self.game.as_ref().map_or_default(|game| {
+            let game = game.read(cx);
 
-        let game = game.read(cx);
-        let title = format!("Leave {} without storing?", game.app().name);
-        let explanation = game.unstored_text();
+            (
+                format!("Leave {} without storing?", game.app().name),
+                game.unstored_text(),
+            )
+        });
         let this = cx.weak_entity();
         let go_on = std::rc::Rc::new(go_on);
 
@@ -400,6 +401,7 @@ impl MainView {
 
         notice(IconName::Unplug, error_title(error.kind), explanation, cx)
             .id("failure")
+            .test_support()
             .child(
                 h_flex()
                     .mt_4()
@@ -484,7 +486,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainView>) {
 }
 
 /// Do something for an action in the window, unless a dialog waits for its answer.
-fn on_key<A: Action>(
+fn on_key<A: Action + Clone>(
     window: &Window,
     cx: &mut Context<MainView>,
     act: impl Fn(&mut MainView, &A, &mut Window, &mut Context<MainView>) + Clone + 'static,
@@ -493,7 +495,7 @@ fn on_key<A: Action>(
 
     // The one of the whole app, and not the one of the context, which minds the focus.
     gpui_kit::App::on_action(cx, move |action: &A, cx| {
-        let (this, act, action) = (this.clone(), act.clone(), action.boxed_clone());
+        let (this, act, action) = (this.clone(), act.clone(), action.clone());
 
         // The window is still busy with the key that was pressed.
         cx.defer(move |cx| {
@@ -503,11 +505,7 @@ fn on_key<A: Action>(
                     return;
                 }
 
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(action) = action.as_any().downcast_ref::<A>() {
-                        act(this, action, window, cx);
-                    }
-                });
+                let _ = this.update(cx, |this, cx| act(this, &action, window, cx));
             });
         });
     });

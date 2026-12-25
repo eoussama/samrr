@@ -47,3 +47,23 @@ impl AssetSource for Icons {
         Ok(icons)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn has_the_icons_of_the_components_and_those_of_its_own() {
+        let icons = Icons.list("icons").unwrap();
+
+        // One the views use, one only the components do, and one nobody does.
+        for (icon, there) in [
+            ("icons/coffee.svg", true),
+            ("icons/chevron-down.svg", true),
+            ("icons/banana.svg", false),
+        ] {
+            assert_eq!(Icons.load(icon).ok().flatten().is_some(), there, "{icon}");
+            assert_eq!(icons.iter().any(|it| it == icon), there, "{icon}");
+        }
+    }
+}

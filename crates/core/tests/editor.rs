@@ -176,7 +176,7 @@ fn each_change_is_listed_and_goes_back_on_its_own() {
     );
     assert_eq!(editor.lock_count(), 1);
 
-    editor.set_unlocked(1, true).unwrap();
+    editor.revert_achievement(1);
     editor.revert_stat(0);
 
     assert_eq!(editor.changed_achievements().collect::<Vec<_>>(), [0]);

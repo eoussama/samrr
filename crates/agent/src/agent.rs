@@ -8,7 +8,7 @@ use samrr_library::App;
 use samrr_steam::APP_ID_ENV;
 
 use crate::errors::AgentError;
-use crate::helpers::{decode, encode};
+use crate::helpers::{agent_command, decode, encode};
 use crate::types::{AccountInfo, AppListing, Request, Response};
 
 /// A program that talks to Steam as one app, or as none.
@@ -48,7 +48,7 @@ impl Agent {
             .map_err(AgentError::lost)?;
 
         let (input, output) = Option::zip(child.stdin.take(), child.stdout.take())
-            .ok_or_else(|| AgentError::lost("it cannot be talked to"))?;
+            .ok_or(AgentError::lost("it cannot be talked to"))?;
         let mut output = BufReader::new(output);
 
         match listen(&mut output) {
@@ -64,6 +64,16 @@ impl Agent {
                 Err(unexpected(other))
             }
         }
+    }
+
+    /// Start this very program again as an agent, as `app_id` or as no app.
+    ///
+    /// # Errors
+    ///
+    /// An [`AgentError`] when the system does not say where this program is, or when the agent
+    /// does not start.
+    pub fn of_this_program(app_id: Option<u32>) -> Result<Self, AgentError> {
+        Self::start(agent_command().map_err(AgentError::lost)?, app_id)
     }
 
     /// Whom and what the agent talks to.

@@ -51,9 +51,7 @@ const PALETTES: [[[f32; 3]; 3]; 8] = [
     clippy::cast_sign_loss
 )]
 pub(crate) fn draw(path: &Path, width: u32, height: u32, seed: u32, faded: bool) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
 
     let mut chance = Chance(u64::from(seed) + 1);
     let [above, below, ground] = PALETTES[chance.next(PALETTES.len() as f32) as usize];

@@ -1,6 +1,6 @@
 //! What the player can decide about Samrr itself.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
@@ -110,24 +110,31 @@ impl SettingsView {
 
         cx.spawn_in(window, async move |this, cx| {
             // A window that is closed answers nothing, as does one that is told never mind.
-            let Ok(chosen) = chosen.await else {
-                return;
-            };
+            let chosen = chosen.await.unwrap_or(Ok(None));
 
             // Once the settings are closed, there is nobody to choose anything for.
-            let _ = this.update(cx, |this, cx| match chosen {
-                Ok(folders) => {
-                    if let Some(folder) = folders.and_then(|folders| folders.into_iter().next()) {
-                        this.move_to(Place::Folder(folder), cx);
-                    }
-                }
-                Err(error) => {
-                    this.no_picker = Some(format!("No folder can be chosen: {error}").into());
-                    cx.notify();
-                }
-            });
+            let _ = this.update(cx, |this, cx| this.on_chosen(chosen, cx));
         })
         .detach();
+    }
+
+    /// Keep everything in the folder that was chosen, or say why none can be.
+    fn on_chosen(
+        &mut self,
+        chosen: gpui_kit::Result<Option<Vec<PathBuf>>>,
+        cx: &mut Context<Self>,
+    ) {
+        match chosen {
+            Ok(folders) => {
+                if let Some(folder) = folders.and_then(|folders| folders.into_iter().next()) {
+                    self.move_to(Place::Folder(folder), cx);
+                }
+            }
+            Err(error) => {
+                self.no_picker = Some(format!("No folder can be chosen: {error}").into());
+                cx.notify();
+            }
+        }
     }
 
     /// Whether the window is light or dark: a card for each, with the window drawn on it.
@@ -586,4 +593,37 @@ fn section(name: &'static str, explanation: &'static str, cx: &App) -> Div {
 /// A path as a text.
 fn path_text(path: &Path) -> SharedString {
     path.display().to_string().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use samrr_storage::Homes;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn says_when_the_system_has_no_way_to_choose_a_folder(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let homes = Homes {
+            program: Some(folder.path().to_owned()),
+            ..Homes::default()
+        };
+
+        cx.update(|cx| Files::init(homes, false, cx));
+        let settings = cx.update(|cx| cx.new(SettingsView::new));
+
+        settings.update(cx, |settings, cx| {
+            let error = std::io::Error::other("there is no portal");
+            settings.on_chosen(Err(error.into()), cx);
+            assert_eq!(
+                settings.no_picker.as_deref(),
+                Some("No folder can be chosen: there is no portal"),
+            );
+
+            // Never mind is no error, and moves nothing.
+            settings.on_chosen(Ok(None), cx);
+            assert!(!settings.files.read(cx).is_moving());
+        });
+    }
 }

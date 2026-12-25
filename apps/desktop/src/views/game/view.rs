@@ -10,7 +10,7 @@ use gpui_kit::component::{IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, Pixels, SharedString, Subscription,
-    UniformListScrollHandle, Window, div, px,
+    TestSupportExt as _, UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementFilter, Changes, Editor, Game, visible_achievements};
@@ -413,18 +413,21 @@ impl GameView {
             .collect()
     }
 
+    /// Change the game, once there is one.
+    fn edit(&mut self, change: impl FnOnce(&mut Editor)) {
+        self.editor.as_mut().map_or_default(change);
+    }
+
     /// Unlock or lock the achievements that are selected, once stored.
     pub(super) fn change_selected(&mut self, unlocked: bool, cx: &mut Context<Self>) {
         let places = self.selected_to(unlocked);
 
-        let Some(editor) = self.editor.as_mut().filter(|_| self.task.is_none()) else {
-            return;
-        };
-
-        for place in places {
-            // Those that are protected cannot be selected.
-            let _ = editor.set_unlocked(place, unlocked);
-        }
+        self.edit(|editor| {
+            for place in places {
+                // Those that are protected cannot be selected.
+                let _ = editor.set_unlocked(place, unlocked);
+            }
+        });
 
         self.selected.clear();
         self.stored = None;
@@ -436,21 +439,13 @@ impl GameView {
     /// One that no longer changes leaves the list of those that do only when that list is
     /// asked for again, so that a slip can be put right where it was made.
     pub(super) fn revert_achievement(&mut self, place: usize, cx: &mut Context<Self>) {
-        if let Some(editor) = &mut self.editor
-            && editor.is_achievement_changed(place)
-        {
-            let _ = editor.set_unlocked(place, !editor.is_unlocked(place));
-        }
-
+        self.edit(|editor| editor.revert_achievement(place));
         self.redraw(cx);
     }
 
     /// Leave a statistic as Steam has it, and its field too.
     pub(super) fn revert_stat(&mut self, place: usize, cx: &mut Context<Self>) {
-        if let Some(editor) = &mut self.editor {
-            editor.revert_stat(place);
-        }
-
+        self.edit(|editor| editor.revert_stat(place));
         self.fields.remove(&place);
         cx.notify();
     }
@@ -463,10 +458,7 @@ impl GameView {
 
     /// Take everything back to where Steam has it.
     pub(super) fn discard(&mut self, cx: &mut Context<Self>) {
-        if let Some(editor) = &mut self.editor {
-            editor.discard();
-        }
-
+        self.edit(Editor::discard);
         self.fields.clear();
         self.error = None;
         self.refresh(cx);
@@ -490,6 +482,7 @@ impl GameView {
 
         let failure = notice(icon, error_title(error.kind), explanation, cx)
             .id("game-failure")
+            .test_support()
             .when(error.kind != AgentErrorKind::NothingToManage, |this| {
                 this.child(
                     Button::new("try-game-again")

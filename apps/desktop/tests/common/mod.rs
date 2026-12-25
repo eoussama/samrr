@@ -128,6 +128,8 @@ impl<'a> Samrr<'a> {
             _steam: steam,
         };
 
+        // The one a player looks at has the focus of the system.
+        samrr.act(|window, _| window.activate_window());
         samrr.wait_until(|main, cx| {
             let library = main.library().read(cx);
 
@@ -317,6 +319,30 @@ impl<'a> Samrr<'a> {
         self.act(|_, _| ());
         self.cx.executor().advance_clock(Duration::from_secs(1));
         self.act(|_, _| ());
+    }
+
+    /// Rest the pointer on what is called `id`, and tell whether that brings something up.
+    pub fn hover(&mut self, id: impl Into<ElementId>) -> bool {
+        let quads = |samrr: &mut Self| samrr.act(|window, _| window.painted_quads().len());
+
+        let id = id.into();
+        self.act(|window, cx| window.hover(id, cx));
+        let before = quads(self);
+        self.let_time_pass();
+
+        quads(self) > before
+    }
+
+    /// Whether the window lets the system close it.
+    pub fn may_be_closed(&mut self) -> bool {
+        let window = self.window;
+
+        gpui_kit::VisualTestContext::from_window(window, self.cx).simulate_close()
+    }
+
+    /// The address that was opened last.
+    pub fn opened(&self) -> Option<String> {
+        self.cx.opened_url()
     }
 
     /// Answer the question for a folder that the system asks, with one or with never mind.

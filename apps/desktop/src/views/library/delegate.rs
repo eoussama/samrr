@@ -129,7 +129,8 @@ impl ListDelegate for LibraryDelegate {
             .children(difference_mark(&app, cx).map(|mark| {
                 let words = difference_text(&app).unwrap_or_default();
 
-                mark.id("difference")
+                mark.id(("difference", app.id))
+                    .test_support()
                     .tooltip(move |window, cx| Tooltip::new(words.clone()).build(window, cx))
             }));
 

@@ -137,6 +137,11 @@ impl Editor {
         Ok(())
     }
 
+    /// Leave an achievement as Steam has it.
+    pub fn revert_achievement(&mut self, place: usize) {
+        self.achievements.remove(&place);
+    }
+
     /// Leave a statistic as Steam has it.
     pub fn revert_stat(&mut self, place: usize) {
         self.stats.remove(&place);

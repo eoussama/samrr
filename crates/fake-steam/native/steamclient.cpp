@@ -16,6 +16,7 @@
 // What is stored is written back to it, so that the next program to load the client finds it.
 #include "interfaces.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +49,9 @@ constexpr int kInvalidParam = 8;
 // The kind of a callback that Samrr does not wait for.
 constexpr int kSomethingElse = 7;
 
+// How long a client that is slow takes to answer.
+constexpr std::chrono::milliseconds kSlow{400};
+
 struct Achievement {
     bool achieved = false;
     uint32_t time = 0;
@@ -71,6 +75,7 @@ State g_state;
 Stats g_current;
 bool g_received = false;
 std::deque<std::pair<int, std::vector<uint8_t>>> g_callbacks;
+std::chrono::steady_clock::time_point g_told;
 bool g_callback_taken = false;
 
 bool has(const char* option) { return g_state.options.count(option) > 0; }
@@ -165,6 +170,7 @@ template <typename T>
 void tell(const T& callback) {
     std::vector<uint8_t> bytes(sizeof(T));
     std::memcpy(bytes.data(), &callback, sizeof(T));
+    g_told = std::chrono::steady_clock::now();
     g_callbacks.emplace_back(T::kKind, std::move(bytes));
 }
 
@@ -463,6 +469,9 @@ EXPORT void* CreateInterface(const char* version, int* result) {
 // Like the real client, it gives nothing more until what it gave last is let go of.
 EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamAPICall*) {
     if (pipe != kPipe || g_callbacks.empty() || g_callback_taken) {
+        return false;
+    }
+    if (has("slow") && std::chrono::steady_clock::now() - g_told < kSlow) {
         return false;
     }
 

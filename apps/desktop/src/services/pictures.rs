@@ -141,7 +141,8 @@ impl Source {
 
         let arrivals = cx.spawn(async move |this, cx| {
             while let Ok(first) = receiver.recv().await {
-                let arrived = this.update(cx, |this, cx| {
+                // Once the pictures are gone, so is this.
+                let _ = this.update(cx, |this, cx| {
                     // Those that came meanwhile are drawn with it, at the cost of one.
                     let others = std::iter::from_fn(|| receiver.try_recv().ok());
 
@@ -151,10 +152,6 @@ impl Source {
 
                     cx.notify();
                 });
-
-                if arrived.is_err() {
-                    break;
-                }
             }
         });
 
@@ -163,5 +160,138 @@ impl Source {
             queue,
             _arrivals: arrivals,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use gpui_kit::TestAppContext;
+    use tempfile::{TempDir, tempdir};
+
+    use super::*;
+
+    /// A server that gives a picture for `/there.png`, and nothing for anything else.
+    fn server() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+
+        thread::spawn(move || {
+            for stream in listener.incoming().map_while(Result::ok) {
+                let mut lines = BufReader::new(&stream).lines().map_while(Result::ok);
+                let is_there = lines.next().unwrap().contains("/there.png");
+                while lines.next().is_some_and(|line| !line.is_empty()) {}
+                drop(lines);
+
+                let (status, body) = if is_there {
+                    ("200 OK", &b"\x89PNG\r\n\x1A\nthe rest"[..])
+                } else {
+                    ("404 Not Found", &b""[..])
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len(),
+                );
+                let _ = (&stream)
+                    .write_all(head.as_bytes())
+                    .and_then(|()| (&stream).write_all(body));
+            }
+        });
+
+        address
+    }
+
+    /// Pictures that are kept in a folder of their own.
+    fn pictures(downloads: bool, cx: &mut TestAppContext) -> (Entity<Pictures>, TempDir) {
+        cx.executor().allow_parking();
+        let folder = tempdir().unwrap();
+        cx.update(|cx| Pictures::init(folder.path().to_owned(), downloads, cx));
+
+        (cx.update(|cx| Pictures::global(cx)), folder)
+    }
+
+    /// How far a picture is once nothing more happens to it.
+    fn settled(pictures: &Entity<Pictures>, url: &str, cx: &mut TestAppContext) -> Picture {
+        let started = Instant::now();
+
+        loop {
+            cx.run_until_parked();
+            let picture = pictures.update(cx, |pictures, _| pictures.at(url));
+
+            if picture != Picture::Coming {
+                return picture;
+            }
+
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "{url} never came"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_picture_comes_or_is_found_missing(cx: &mut TestAppContext) {
+        let (pictures, folder) = pictures(true, cx);
+        let address = server();
+        let (there, gone) = (
+            format!("{address}/there.png"),
+            format!("{address}/gone.png"),
+        );
+
+        pictures.update(cx, |pictures, _| {
+            assert_eq!(pictures.at(&there), Picture::Coming);
+            assert_eq!(
+                pictures.artwork(&Artwork::Url(gone.clone())),
+                Picture::Coming
+            );
+        });
+
+        let path: Arc<Path> = PictureStore::new(folder.path()).path(&there).into();
+        assert_eq!(settled(&pictures, &there, cx), Picture::Ready(path.clone()));
+        assert_eq!(settled(&pictures, &gone, cx), Picture::Missing);
+
+        // The one that is missing is asked for again, and the other is not.
+        pictures.update(cx, |pictures, _| {
+            pictures.retry();
+            assert_eq!(pictures.at(&gone), Picture::Coming);
+            assert_eq!(pictures.at(&there), Picture::Ready(path.clone()));
+        });
+
+        // One that was kept earlier is there at once.
+        pictures.update(cx, |pictures, cx| {
+            pictures.open(folder.path().to_owned(), cx);
+            assert_eq!(pictures.at(&there), Picture::Ready(path));
+        });
+    }
+
+    #[gpui_kit::test]
+    fn nothing_is_asked_for_while_everything_moves(cx: &mut TestAppContext) {
+        let (pictures, _folder) = pictures(true, cx);
+        let url = format!("{}/there.png", server());
+
+        pictures.update(cx, |pictures, _| {
+            pictures.pause().unwrap().close();
+            assert_eq!(pictures.at(&url), Picture::Coming);
+            assert!(pictures.pause().is_none());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn without_downloads_only_what_steam_keeps_is_there(cx: &mut TestAppContext) {
+        let (pictures, folder) = pictures(false, cx);
+        let kept = folder.path().join("header.jpg");
+
+        pictures.update(cx, |pictures, _| {
+            assert_eq!(pictures.at("http://nowhere.test/a.png"), Picture::Missing);
+            assert_eq!(
+                pictures.artwork(&Artwork::File(kept.clone())),
+                Picture::Ready(kept.into())
+            );
+        });
     }
 }

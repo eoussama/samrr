@@ -2,12 +2,24 @@
 
 mod common;
 
+use std::fs;
+use std::path::Path;
+
 use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer};
-use gpui_kit::TestAppContext;
 use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
+use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeSteam};
+use samrr_desktop::GameView;
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
+
+/// The key that goes back.
+const BACK: &str = if cfg!(target_os = "macos") {
+    "cmd-["
+} else {
+    "alt-left"
+};
 
 #[gpui_kit::test]
 fn shows_the_games_and_searches_them(cx: &mut TestAppContext) {
@@ -358,11 +370,7 @@ fn goes_back_to_the_library(cx: &mut TestAppContext) {
     samrr.press("enter");
     samrr.wait_for_game(TIDE);
 
-    samrr.press(if cfg!(target_os = "macos") {
-        "cmd-["
-    } else {
-        "alt-left"
-    });
+    samrr.press(BACK);
     assert!(!samrr.is_a_game_open());
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
 }
@@ -755,4 +763,568 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
 /// How many changes of a game are not stored.
 fn unstored(game: &samrr_desktop::GameView) -> usize {
     game.change_count()
+}
+
+/// A game with everything that is seldom seen: two achievements to lose, one of them with no
+/// date, and statistics with one limit, none, or that only grow.
+fn seldom() -> FakeApp {
+    FakeApp::game(KEEP, "Lantern Keep")
+        .with_achievement(FakeAchievement::new("ONE", "One", "").unlocked(12_345))
+        .with_achievement(FakeAchievement::new("TWO", "Two", "").unlocked(0))
+        .with_achievement(FakeAchievement::new("THREE", "Three", ""))
+        .with_stat(FakeStat::new(
+            "Free",
+            "Anything goes",
+            FakeStatValue::Float(1.5),
+        ))
+        .with_stat(FakeStat::new("Grows", "Grows", FakeStatValue::Integer(3)).increment_only())
+        .with_stat(FakeStat {
+            max: None,
+            ..FakeStat::new("Least", "Least", FakeStatValue::Integer(3)).between(1, 0)
+        })
+        .with_stat(FakeStat {
+            min: None,
+            ..FakeStat::new("Most", "Most", FakeStatValue::Integer(3)).between(0, 9)
+        })
+}
+
+/// Tell the client of a Steam to misbehave from here on, for whoever asks it next.
+fn misbehave(root: &Path, option: &str) {
+    let state = root.join("state.txt");
+    let said = fs::read_to_string(&state).unwrap();
+
+    fs::write(state, format!("option\t{option}\n{said}")).unwrap();
+}
+
+/// Tell the client of a Steam to behave again.
+fn behave(root: &Path) {
+    let state = root.join("state.txt");
+    let said = fs::read_to_string(&state).unwrap();
+    let kept: Vec<_> = said
+        .lines()
+        .filter(|line| !line.starts_with("option\t"))
+        .collect();
+
+    fs::write(state, kept.join("\n") + "\n").unwrap();
+}
+
+#[gpui_kit::test]
+fn reloading_with_changes_asks_first(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    // With nothing to lose nothing is asked.
+    samrr.press("ctrl-r");
+    samrr.wait_for_game(KEEP);
+
+    samrr.unlock(&[0, 2]);
+    samrr.press("ctrl-r");
+    samrr.click_label("Cancel");
+    assert_eq!(samrr.game(unstored), 2);
+
+    samrr.click("reload-game");
+    samrr.click_label("Discard and reload");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(samrr.game(unstored), 0);
+}
+
+#[gpui_kit::test]
+fn storing_nothing_does_nothing(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    samrr.press("ctrl-s");
+
+    assert!(!samrr.game(GameView::is_busy));
+    assert!(!samrr.is_there("stored"));
+}
+
+#[gpui_kit::test]
+fn every_date_that_is_lost_is_counted(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
+    samrr.open_game(KEEP);
+
+    samrr.click("select-shown");
+    samrr.click("lock");
+    samrr.click("store");
+    samrr.click_label("Store and lose 2 dates");
+    samrr.wait_for_game(KEEP);
+
+    assert!(!samrr.is_unlocked_in_steam(0));
+    assert!(!samrr.is_unlocked_in_steam(1));
+
+    // The box selects all that is shown, and then lets go of all.
+    samrr.click("select-shown");
+    samrr.click("select-shown");
+    samrr.click("unlock");
+    assert_eq!(samrr.game(unstored), 0);
+}
+
+#[gpui_kit::test]
+fn says_what_has_no_way_back(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
+    samrr.open_game(KEEP);
+    samrr.click_label("Statistics");
+
+    samrr.click(("stat-value", 1_usize));
+    samrr.press("ctrl-a");
+    samrr.write("7");
+    samrr.click("store");
+    samrr.wait_for_game(KEEP);
+
+    // It only grows, so there is nothing to offer.
+    assert!(samrr.is_there("stored"));
+    assert!(!samrr.is_there("undo-stored"));
+}
+
+#[gpui_kit::test]
+fn a_statistic_is_taken_back_where_it_is_listed(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.click_label("Statistics");
+    samrr.click(("stat-value", 0_usize));
+    samrr.press("ctrl-a");
+    samrr.write("40");
+    assert_eq!(samrr.game(unstored), 1);
+
+    samrr.click(("drop-stat", 0_usize));
+
+    assert_eq!(samrr.game(unstored), 0);
+    assert!(!samrr.is_there(("drop-stat", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn what_does_not_fit_does_not_hold_up_what_does(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.click_label("Statistics");
+    samrr.click(("stat-value", 0_usize));
+    samrr.press("ctrl-a");
+    samrr.write("4000");
+
+    assert!(samrr.is_there(("store-warning", 0_usize)));
+    samrr.click("store");
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.is_unlocked_in_steam(0));
+    assert!(!samrr.is_there(("store-warning", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn a_game_with_one_side_says_so_on_the_other(cx: &mut TestAppContext) {
+    let only_stats = FakeApp::game(KEEP, "Lantern Keep").with_stat(FakeStat::new(
+        "Lamps",
+        "Lamps",
+        FakeStatValue::Integer(1),
+    ));
+    let only_achievements = FakeApp::game(TIDE, "Tidebreaker")
+        .with_achievement(FakeAchievement::new("SAIL", "Set sail", ""));
+    let steam = FakeSteam::new(&[only_stats, only_achievements]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    // The side that has something is the one that is shown.
+    samrr.open_game(KEEP);
+    assert!(samrr.is_there(("stat-value", 0_usize)));
+    samrr.click_label("Achievements");
+    assert!(!samrr.is_there(("achievement", 0_usize)));
+
+    samrr.switch_to(TIDE);
+    samrr.wait_for_game(TIDE);
+    assert!(samrr.is_there(("achievement", 0_usize)));
+    samrr.click_label("Statistics");
+    assert!(!samrr.is_there(("stat-value", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn achievements_are_put_in_another_order(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
+    samrr.open_game(KEEP);
+    let top = |samrr: &mut Samrr, place: usize| {
+        samrr.act(|window, _| f32::from(window.find(("achievement", place)).bounds().top()))
+    };
+    assert!(top(&mut samrr, 2) > top(&mut samrr, 1));
+
+    samrr.click("order");
+    samrr.click_label("By name");
+
+    // One, Three, Two.
+    assert!(top(&mut samrr, 2) < top(&mut samrr, 1));
+
+    // A narrow window leaves out words and no row.
+    samrr.resize(900., 540.);
+    assert!(samrr.is_there(("achievement", 1_usize)));
+}
+
+#[gpui_kit::test]
+fn shows_the_game_in_steam(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    samrr.click("show-in-steam");
+
+    assert_eq!(
+        samrr.opened().as_deref(),
+        Some("steam://nav/games/details/10")
+    );
+}
+
+#[gpui_kit::test]
+fn a_game_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    for option in ["no-pipe", "old-client"] {
+        misbehave(&root, option);
+        samrr.click(("app", KEEP));
+        samrr.wait_for_game(KEEP);
+        assert!(samrr.is_there("game-failure"), "{option}");
+
+        behave(&root);
+        samrr.click("try-game-again");
+        samrr.wait_for_game(KEEP);
+        assert!(!samrr.is_there("game-failure"), "{option}");
+
+        samrr.click("back");
+    }
+}
+
+#[gpui_kit::test]
+fn an_error_with_nothing_to_lose_can_be_dismissed(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let schema = steam.install().schema(KEEP);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+
+    fs::write(schema, "damaged").unwrap();
+    samrr.press("ctrl-r");
+    samrr.wait_for_game(KEEP);
+
+    // What was there stays, with what went wrong beside it.
+    assert!(samrr.is_there(("achievement", 0_usize)));
+    assert!(samrr.is_there(("store-warning", 0_usize)));
+
+    samrr.click_label("Dismiss");
+    assert!(!samrr.is_there(("store-warning", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn nothing_changes_while_steam_is_asked(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.select(&[2]);
+    samrr.click("store");
+    assert!(samrr.game(GameView::is_busy));
+
+    // Neither a row nor a key does anything until Steam answered.
+    samrr.click(("achievement", 3_usize));
+    samrr.click(("achievement", 2_usize));
+    samrr.press("ctrl-s");
+    samrr.press("ctrl-r");
+    assert_eq!(samrr.game(unstored), 1);
+    assert!(!samrr.is_there("ok"));
+
+    samrr.wait_for_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
+    assert!(!samrr.is_unlocked_in_steam(2));
+}
+
+#[gpui_kit::test]
+fn opening_the_game_that_is_open_changes_nothing(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+
+    // There is nowhere to go back to before one is, and nothing to store or to search.
+    for key in [BACK, "ctrl-s", "ctrl-f"] {
+        samrr.press(key);
+    }
+    assert!(!samrr.is_a_game_open());
+
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.switch_to(KEEP);
+
+    assert_eq!(samrr.game(unstored), 1);
+    assert!(!samrr.is_there("search-library"));
+}
+
+#[gpui_kit::test]
+fn the_mouse_goes_back_too(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    samrr.act(|window, cx| {
+        let middle = point(px(400.), px(400.));
+        let back = MouseButton::Navigate(NavigationDirection::Back);
+
+        window.pointer_move(middle, None, cx);
+        window.pointer_down(middle, back, cx);
+        window.pointer_up(middle, back, cx);
+    });
+
+    assert!(!samrr.is_a_game_open());
+}
+
+#[gpui_kit::test]
+fn the_system_closes_the_window_only_with_nothing_to_lose(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    assert!(samrr.may_be_closed());
+
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    assert!(!samrr.may_be_closed());
+    assert!(samrr.is_there("ok"));
+
+    // Asking again does not ask twice.
+    assert!(!samrr.may_be_closed());
+    samrr.click_label("Keep editing");
+    samrr.let_time_pass();
+    assert!(!samrr.is_there("ok"));
+}
+
+#[gpui_kit::test]
+fn a_library_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["no-pipe"]);
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    assert!(samrr.is_there("failure"));
+
+    samrr.click("open-steam");
+    assert_eq!(samrr.opened().as_deref(), Some("steam://open/main"));
+
+    // Another reason is told in its own words, and does not send anyone to Steam.
+    behave(&root);
+    misbehave(&root, "old-client");
+    samrr.click("try-again");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert!(samrr.is_there("failure"));
+    assert!(!samrr.is_there("open-steam"));
+
+    behave(&root);
+    samrr.press("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).shown(cx).is_empty());
+    assert!(!samrr.is_there("failure"));
+}
+
+#[gpui_kit::test]
+fn says_when_the_library_may_be_short(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    fs::remove_dir_all(steam.install().app_info_parts()).unwrap();
+    let picture = steam.install().library_cache().join("10/header.jpg");
+    fs::create_dir_all(picture.parent().unwrap()).unwrap();
+    image::RgbImage::new(46, 21).save(picture).unwrap();
+
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    assert_eq!(samrr.shown(), ["Lantern Keep"]);
+    assert!(samrr.hover("library-warning"));
+}
+
+#[gpui_kit::test]
+fn says_why_no_app_is_shown(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&[
+        FakeApp::game(1, "Tidebreaker").with_achievement(FakeAchievement::new("A", "A", "")),
+        FakeApp::game(2, "Harbor One"),
+        FakeApp::game(3, "Harbor Two"),
+    ]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    samrr.write("harbor");
+    samrr.click_label("Show them");
+    assert_eq!(samrr.shown(), ["Harbor One", "Harbor Two"]);
+    samrr.press("escape");
+
+    // Of a kind the account has nothing of, and then of no kind at all.
+    samrr.click("Mods");
+    samrr.click("Games");
+    assert_eq!(samrr.shown(), [] as [&str; 0]);
+    samrr.click("Mods");
+    samrr.press("down");
+    samrr.press("enter");
+    assert!(!samrr.is_a_game_open());
+}
+
+#[gpui_kit::test]
+fn an_app_is_asked_for_once_however_often_enter_is_pressed(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.write(&UNLISTED.to_string());
+
+    samrr.act(|window, cx| {
+        window.press("enter", cx);
+        window.press("enter", cx);
+    });
+
+    samrr.wait_until(|main, cx| {
+        main.game().is_some() || main.library().read(cx).not_found().is_some()
+    });
+}
+
+#[gpui_kit::test]
+fn the_menu_shows_where_its_rows_will_be(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.press("ctrl-k");
+    samrr.write("nothing has this name");
+    assert!(!samrr.is_there("library-loading"));
+
+    samrr.click("reload-library");
+    assert!(samrr.is_there("library-loading"));
+
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert!(!samrr.is_there("library-loading"));
+}
+
+#[gpui_kit::test]
+fn the_page_shows_where_its_games_will_be(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.write("nothing has this name");
+
+    samrr.press("ctrl-r");
+    assert!(samrr.is_there("library-loading"));
+
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert!(!samrr.is_there("library-loading"));
+}
+
+#[gpui_kit::test]
+fn the_arrow_keys_go_every_way(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+
+    // Until one is marked, left and right go through what is written.
+    samrr.write("ee");
+    samrr.press("left");
+    samrr.write("p b");
+    samrr.press("right");
+    assert_eq!(samrr.shown(), [] as [&str; 0]);
+    samrr.press("escape");
+
+    // To the first, the second, and back again. Up from the first row is nowhere.
+    for key in ["down", "right", "left", "up"] {
+        samrr.press(key);
+    }
+    samrr.press("enter");
+
+    samrr.wait_for_game(KEEP);
+}
+
+#[gpui_kit::test]
+fn games_of_the_same_name_are_told_apart(cx: &mut TestAppContext) {
+    let game = |id, name: &str, systems| {
+        FakeApp::game(id, name)
+            .for_systems(systems)
+            .with_achievement(FakeAchievement::new("A", "A", ""))
+    };
+    let steam = FakeSteam::new(&[
+        game(1, "Harbor", "windows"),
+        game(2, "Harbor", "macos"),
+        game(3, "Harbor", "linux"),
+        game(4, "Tide", "windows"),
+        game(5, "Tide", "windows"),
+        game(6, "Editor", "windows").of_kind("Tool"),
+        game(7, "Editor", "windows").of_kind("Mod"),
+    ]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    assert!(samrr.hover(("app", 1_u32)));
+    samrr.click("Software");
+    samrr.click("Mods");
+    assert!(samrr.is_there(("app", 6_u32)));
+
+    // In the menu the mark is what explains itself.
+    samrr.open_game(1);
+    samrr.press("ctrl-k");
+    samrr.write("harbor");
+    assert!(samrr.hover(("difference", 2_u32)));
+}
+
+#[gpui_kit::test]
+fn a_statistic_says_what_the_game_calls_it(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
+    samrr.open_game(KEEP);
+    samrr.click_label("Statistics");
+
+    assert!(samrr.hover(("stat-name", 0_usize)));
+    // The game calls this one what the player does.
+    assert!(!samrr.hover(("stat-name", 1_usize)));
+}
+
+#[gpui_kit::test]
+fn the_folder_can_be_changed_again(cx: &mut TestAppContext) {
+    let computer = computer();
+    let (first, second) = (
+        computer.path().join("first"),
+        computer.path().join("second"),
+    );
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
+    samrr.open_game(KEEP);
+
+    samrr.click("settings");
+    // What is chosen already is where everything is.
+    samrr.click("place-program");
+    assert!(samrr.exists("app/samrr-data"));
+    samrr.click("place-folder");
+    samrr.answer_folder(Some(first));
+    samrr.wait_until_moved();
+    assert!(samrr.exists("first/samrr-data"));
+
+    samrr.click("change-folder");
+    samrr.answer_folder(Some(second));
+    samrr.wait_until_moved();
+    assert!(samrr.exists("second/samrr-data"));
+}
+
+#[gpui_kit::test]
+fn a_statistic_has_one_limit_both_or_none(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
+    samrr.open_game(KEEP);
+    samrr.click_label("Statistics");
+
+    // The first of these cannot be less than 1, and the second no more than 9.
+    for (place, written, fits) in [(2_usize, "0", false), (2, "99", true), (3, "10", false)] {
+        samrr.click(("stat-value", place));
+        samrr.press("ctrl-a");
+        samrr.write(written);
+        samrr.press("enter");
+
+        assert_eq!(
+            !samrr.is_there(("store-warning", 0_usize)),
+            fits,
+            "{written}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn achievements_are_selected_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.press("ctrl-f");
+    samrr.press("enter");
+
+    // The first is let go of again, and the keys go on from it to the second and the third.
+    samrr.select(&[0, 0]);
+    for key in ["down", "down", "enter"] {
+        samrr.press(key);
+    }
+    samrr.click("unlock");
+
+    assert_eq!(samrr.game(unstored), 1);
+    assert!(samrr.game(|game| game.editor().unwrap().is_unlocked(2)));
+}
+
+#[gpui_kit::test]
+fn a_game_is_chosen_in_the_menu_by_its_rows(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.press("ctrl-k");
+
+    samrr.press("down");
+    samrr.press("down");
+    samrr.press("enter");
+
+    samrr.wait_for_game(TIDE);
 }

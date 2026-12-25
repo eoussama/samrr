@@ -189,7 +189,8 @@ impl LibraryView {
     }
 
     /// Whether Steam was asked for the library and did not give it yet.
-    pub(crate) fn is_loading(&self) -> bool {
+    #[must_use]
+    pub fn is_loading(&self) -> bool {
         matches!(self.progress, Progress::Loading)
     }
 
@@ -307,24 +308,20 @@ impl LibraryView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match event {
-            InputEvent::Change => {
-                self.filter.query = search.read(cx).value().to_string();
-                self.apply_filter(cx);
-            }
-            InputEvent::PressEnter { .. } => {
-                let chosen = {
-                    let delegate = self.list.read(cx).delegate();
-                    delegate.app(delegate.marked().unwrap_or_default()).cloned()
-                };
+        if let InputEvent::PressEnter { .. } = event {
+            let chosen = {
+                let delegate = self.list.read(cx).delegate();
+                delegate.app(delegate.marked().unwrap_or_default()).cloned()
+            };
 
-                match (chosen, self.wanted) {
-                    (Some(app), _) => cx.emit(LibraryEvent::Open(app)),
-                    (None, Some(app_id)) => self.look_for(app_id, window, cx),
-                    (None, None) => {}
-                }
+            if let Some(app) = chosen {
+                cx.emit(LibraryEvent::Open(app));
+            } else if let Some(app_id) = self.wanted {
+                self.look_for(app_id, window, cx);
             }
-            InputEvent::Focus | InputEvent::Blur => {}
+        } else if let InputEvent::Change = event {
+            self.filter.query = search.read(cx).value().to_string();
+            self.apply_filter(cx);
         }
     }
 

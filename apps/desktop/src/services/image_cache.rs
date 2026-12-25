@@ -88,18 +88,19 @@ impl DecodedPictures {
     }
 
     /// A picture that fills a frame of a size, or `None` while it is not ready. The view that
-    /// asks is drawn again once it is.
+    /// is `asking` is drawn again once it is.
     pub(crate) fn at(
         &mut self,
         source: &PictureSource,
         (width, height): (Pixels, Pixels),
+        asking: EntityId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Made> {
         let key = SizedPicture {
             source: source.clone(),
-            width: on_screen(width, window),
-            height: on_screen(height, window),
+            width: on_screen(width, window.scale_factor()),
+            height: on_screen(height, window.scale_factor()),
         };
         self.clock += 1;
 
@@ -116,7 +117,7 @@ impl DecodedPictures {
         picture.drawn = self.clock;
 
         if picture.image.is_none() {
-            picture.waiting.insert(window.current_view());
+            picture.waiting.insert(asking);
         }
 
         picture.image.clone()
@@ -126,18 +127,19 @@ impl DecodedPictures {
     fn prepare(key: SizedPicture, cx: &mut Context<Self>) -> Decoded {
         let task = cx.spawn(async move |this, cx| {
             let wanted = key.clone();
-            let image = cx.background_spawn(async move { decode(&wanted) }).await;
+            let image = cx
+                .background_spawn(async move { decode(&wanted).map(Arc::new) })
+                .await;
 
             // Once the program ends, there is nobody to show it to.
             let _ = this.update(cx, |this, cx| {
-                let Some(picture) = this.pictures.get_mut(&key) else {
-                    return;
-                };
-                picture.image = Some(image.map(Arc::new));
+                this.pictures.entry(key).and_modify(|picture| {
+                    picture.image = Some(image);
 
-                for view in picture.waiting.drain() {
-                    App::notify(cx, view);
-                }
+                    for view in picture.waiting.drain() {
+                        App::notify(cx, view);
+                    }
+                });
             });
         });
 
@@ -167,8 +169,8 @@ impl DecodedPictures {
 
 /// How many pixels of the screen a length takes, and at least one.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn on_screen(length: Pixels, window: &Window) -> u32 {
-    (f32::from(length) * window.scale_factor()).round().max(1.) as u32
+fn on_screen(length: Pixels, scale: f32) -> u32 {
+    (f32::from(length) * scale).round().max(1.) as u32
 }
 
 /// Read a picture and bring it to its size.
@@ -226,9 +228,103 @@ fn resize(picture: &DynamicImage, width: u32, height: u32) -> image::RgbaImage {
 
 #[cfg(test)]
 mod tests {
-    use image::{DynamicImage, Rgba, RgbaImage};
+    use gpui_kit::{Empty, TestAppContext, px};
+    use image::{Rgba, RgbaImage};
+    use tempfile::tempdir;
 
-    use super::resize;
+    use super::*;
+
+    /// Ask for a picture of a size, and give it as far as it is.
+    fn ask(
+        source: &PictureSource,
+        size: f32,
+        cx: &mut gpui_kit::VisualTestContext,
+    ) -> Option<Made> {
+        cx.update(|window, cx| {
+            DecodedPictures::global(cx).update(cx, |pictures, cx| {
+                let asking = cx.entity_id();
+
+                pictures.at(source, (px(size), px(size)), asking, window, cx)
+            })
+        })
+    }
+
+    #[gpui_kit::test]
+    fn a_picture_is_made_once_for_each_size(cx: &mut TestAppContext) {
+        cx.update(DecodedPictures::init);
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+
+        assert!(ask(&PictureSource::Logo, 20., cx).is_none());
+        cx.run_until_parked();
+
+        let small = ask(&PictureSource::Logo, 20., cx).unwrap().unwrap();
+        let scale = cx.update(|window, _| window.scale_factor());
+        assert_eq!(
+            small.size(0).width.0,
+            on_screen(px(20.), scale).cast_signed()
+        );
+        assert_eq!(ask(&PictureSource::Logo, 20., cx).unwrap().unwrap(), small);
+
+        assert!(ask(&PictureSource::Logo, 34., cx).is_none());
+    }
+
+    #[gpui_kit::test]
+    fn says_when_a_file_is_no_picture(cx: &mut TestAppContext) {
+        cx.update(DecodedPictures::init);
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let folder = tempdir().unwrap();
+        let file = |name: &str| PictureSource::File(folder.path().join(name).into());
+        fs::write(folder.path().join("text.jpg"), "not a picture").unwrap();
+
+        ask(&file("text.jpg"), 10., cx);
+        ask(&file("gone.jpg"), 10., cx);
+        cx.run_until_parked();
+
+        assert!(matches!(
+            ask(&file("text.jpg"), 10., cx),
+            Some(Err(ImageCacheError::Image(_)))
+        ));
+        assert!(matches!(
+            ask(&file("gone.jpg"), 10., cx),
+            Some(Err(ImageCacheError::Io(_)))
+        ));
+    }
+
+    #[gpui_kit::test]
+    fn the_picture_that_was_drawn_longest_ago_makes_room(cx: &mut TestAppContext) {
+        cx.update(DecodedPictures::init);
+        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let nowhere = |number: usize| PictureSource::File(Path::new(&format!("{number}")).into());
+
+        ask(&PictureSource::Logo, 10., cx);
+        ask(&nowhere(0), 10., cx);
+        cx.run_until_parked();
+
+        // The second is drawn again, so the first makes room for the last.
+        ask(&nowhere(0), 10., cx);
+        for number in 1..MOST {
+            ask(&nowhere(number), 10., cx);
+        }
+
+        cx.update(|_, cx| {
+            let pictures = &DecodedPictures::global(cx).read(cx).pictures;
+            let has = |source: &PictureSource| pictures.keys().any(|key| key.source == *source);
+
+            assert_eq!(pictures.len(), MOST);
+            assert!(!has(&PictureSource::Logo));
+            assert!(has(&nowhere(0)));
+            assert!(has(&nowhere(MOST - 1)));
+        });
+
+        // One that could not be read makes room as well.
+        ask(&nowhere(MOST), 10., cx);
+        cx.update(|_, cx| {
+            let pictures = &DecodedPictures::global(cx).read(cx).pictures;
+
+            assert_eq!(pictures.len(), MOST);
+            assert!(pictures.keys().all(|key| key.source != nowhere(0)));
+        });
+    }
 
     #[test]
     fn fills_the_size_and_cuts_off_what_does_not_fit() {

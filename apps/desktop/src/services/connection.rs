@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::{App, Global};
-use samrr_agent::{Agent, AgentError, AgentErrorKind, agent_command};
+use samrr_agent::{Agent, AgentError, AgentErrorKind};
 
 /// Starts an agent as an app, or as none.
 type Start = dyn Fn(Option<u32>) -> Result<Agent, AgentError> + Send + Sync;
@@ -40,14 +40,7 @@ impl Connector {
 impl Default for Connector {
     /// Start this very program again as each agent.
     fn default() -> Self {
-        Self::new(|app_id| {
-            let command = agent_command().map_err(|error| AgentError {
-                kind: AgentErrorKind::Other,
-                message: format!("Samrr cannot find its own program: {error}"),
-            })?;
-
-            Agent::start(command, app_id)
-        })
+        Self::new(Agent::of_this_program)
     }
 }
 

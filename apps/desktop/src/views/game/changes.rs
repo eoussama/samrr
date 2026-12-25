@@ -117,12 +117,9 @@ impl GameView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(editor) = &self.editor else {
-            return Vec::new();
-        };
-
-        changes(editor)
-            .into_iter()
+        self.editor
+            .iter()
+            .flat_map(changes)
             .skip(rows.start)
             .take(rows.len())
             .filter_map(|change| self.render_change(change, cx))

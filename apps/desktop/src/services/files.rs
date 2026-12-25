@@ -109,3 +109,47 @@ impl Files {
         .detach();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use gpui_kit::TestAppContext;
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn one_move_is_finished_before_another(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let computer = tempdir().unwrap();
+        let homes = Homes {
+            program: Some(computer.path().join("app")),
+            config: Some(computer.path().join("config")),
+            cache: Some(computer.path().join("cache")),
+        };
+        std::fs::create_dir(computer.path().join("app")).unwrap();
+
+        // Pictures are downloaded, so the queue has to end before anything moves.
+        cx.update(|cx| Files::init(homes, true, cx));
+        let files = cx.update(|cx| Files::global(cx));
+
+        files.update(cx, |files, cx| {
+            files.move_to(Place::Profile, cx);
+            files.move_to(Place::Folder(computer.path().to_owned()), cx);
+            assert!(files.is_moving());
+        });
+
+        let started = Instant::now();
+        while files.read_with(cx, |files, _| files.is_moving()) {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+
+        files.read_with(cx, |files, _| {
+            assert_eq!(*files.storage().place(), Place::Profile);
+            assert_eq!(files.error(), None);
+        });
+    }
+}

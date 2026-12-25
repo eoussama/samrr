@@ -44,9 +44,7 @@ pub(crate) fn move_pictures(from: &Path, to: &Path) {
         .filter_map(|entry| Some(entry.ok()?.path()))
         .filter(|path| path.is_file())
     {
-        if let Some(name) = file.file_name() {
-            let _ = move_file(&file, &to.join(name));
-        }
+        let _ = move_file(&file, &to.join(file.file_name().unwrap_or_default()));
     }
 }
 

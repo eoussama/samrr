@@ -111,10 +111,54 @@ impl SettingsFile {
             return Ok(());
         };
 
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-
+        path.parent().map_or(Ok(()), fs::create_dir_all)?;
         fs::write(path, serde_json::to_vec_pretty(&self.settings)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn nothing_is_written_until_there_is_a_file_to_write_to(cx: &mut TestAppContext) {
+        let folder = tempdir().unwrap();
+        let (first, second) = (
+            folder.path().join("a.json"),
+            folder.path().join("new/b.json"),
+        );
+
+        cx.update(|cx| {
+            Settings::load(first.clone(), cx);
+            Settings::hold(cx);
+            Settings::update(cx, |settings| settings.appearance = Appearance::Dark);
+            assert!(!first.exists());
+
+            // What changed meanwhile goes along to where it is kept from then on.
+            Settings::keep_in(second.clone(), cx);
+            assert!(!first.exists());
+        });
+
+        assert!(fs::read_to_string(&second).unwrap().contains("dark"));
+        cx.update(|cx| {
+            Settings::load(second, cx);
+            assert_eq!(Settings::get(cx).appearance, Appearance::Dark);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_setting_holds_even_when_it_cannot_be_saved(cx: &mut TestAppContext) {
+        let folder = tempdir().unwrap();
+
+        cx.update(|cx| {
+            // A folder is where the file would be.
+            Settings::load(folder.path().to_owned(), cx);
+            Settings::update(cx, |settings| settings.unmanageable = true);
+
+            assert!(Settings::get(cx).unmanageable);
+        });
     }
 }

@@ -10,8 +10,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, Entity, Pixels, SharedString, Subscription, Window, div, px, relative,
-    uniform_list,
+    Context, Div, Entity, Pixels, SharedString, Subscription, TestSupportExt as _, Window, div, px,
+    relative, uniform_list,
 };
 use samrr_core::{Stat, StatError, StatRules};
 
@@ -162,6 +162,7 @@ impl GameView {
                     .child(
                         div()
                             .id(("stat-name", place))
+                            .test_support()
                             .text_sm()
                             .font_medium()
                             .truncate()
@@ -240,15 +241,14 @@ impl GameView {
 
     /// Set a statistic to what was written in its field, or keep why it cannot be.
     fn write_stat(&mut self, place: usize, written: &str, cx: &mut Context<Self>) {
-        let Some(editor) = &mut self.editor else {
-            return;
-        };
+        let error = self
+            .editor
+            .as_mut()
+            .and_then(|editor| editor.set_stat(place, written).err());
 
-        let error = editor.set_stat(place, written).err();
-
-        if let Some(field) = self.fields.get_mut(&place) {
-            field.error = error;
-        }
+        self.fields
+            .entry(place)
+            .and_modify(|field| field.error = error);
 
         self.stored = None;
         cx.notify();

@@ -7,7 +7,7 @@ mod show;
 
 use std::io::{self, ErrorKind, Write};
 
-use samrr_agent::{Agent, agent_command};
+use samrr_agent::Agent;
 use serde::Serialize;
 
 pub(crate) use change::{change, reset, set_stat};
@@ -19,7 +19,7 @@ use crate::failure::Failure;
 
 /// Start talking to Steam as a game, or as none.
 fn connect(app_id: Option<u32>) -> Result<Agent, Failure> {
-    Ok(Agent::start(agent_command()?, app_id)?)
+    Ok(Agent::of_this_program(app_id)?)
 }
 
 /// Something as JSON, on lines that can be read.

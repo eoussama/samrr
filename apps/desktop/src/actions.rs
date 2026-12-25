@@ -54,13 +54,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Fill the bar at the top of the screen, which only a Mac has.
+/// Fill the bar at the top of the screen, which only a Mac has and any other system leaves out.
 pub(crate) fn fill_menu_bar(cx: &App) {
-    if cfg!(target_os = "macos") {
-        cx.set_menus([Menu::new("Samrr").items([
-            MenuItem::action("Settings…", OpenSettings),
-            MenuItem::separator(),
-            MenuItem::action("Quit Samrr", Quit),
-        ])]);
-    }
+    cx.set_menus([Menu::new("Samrr").items([
+        MenuItem::action("Settings…", OpenSettings),
+        MenuItem::separator(),
+        MenuItem::action("Quit Samrr", Quit),
+    ])]);
 }

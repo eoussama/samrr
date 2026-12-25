@@ -51,9 +51,10 @@ impl GameView {
         }
     }
 
-    /// Ask Steam again where the player stands. What was changed goes, so ask first.
+    /// Ask Steam again where the player stands, unless it is still asked for something. What was
+    /// changed goes, so ask first.
     pub(crate) fn ask_to_reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.change_count() == 0 {
+        if self.change_count() == 0 || self.is_busy() {
             self.start(Task::Load, window, cx);
             return;
         }

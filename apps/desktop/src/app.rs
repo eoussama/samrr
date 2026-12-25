@@ -1,12 +1,15 @@
 //! Starting Samrr.
 
+use std::env;
+use std::process::ExitCode;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Entity, Task, WindowBounds, WindowDecorations, WindowOptions,
-    point, px, size,
+    AnyWindowHandle, App, Bounds, Entity, Task, TitlebarOptions, WindowBounds, WindowDecorations,
+    WindowOptions, point, px, size,
 };
 
 use samrr_storage::Homes;
@@ -17,6 +20,9 @@ use crate::views::{BAR_HEIGHT, MainView};
 
 /// The name the system knows the window by, which ties it to its icon and its launcher.
 const APP_ID: &str = "es.ouss.samrr";
+
+/// Lets the window open where there is no screen, for the tests, when it is set.
+const NO_SCREEN_ENV: &str = "SAMRR_NO_SCREEN";
 
 /// What Samrr is started with.
 pub struct Setup {
@@ -42,22 +48,48 @@ impl Default for Setup {
     }
 }
 
-/// Open the window, and return once it is closed.
-pub fn run() {
+/// Open the window, and return once it is closed, with whether it was ever open.
+pub fn run() -> ExitCode {
+    if !has_screen() && env::var_os(NO_SCREEN_ENV).is_none() {
+        eprintln!("there is no screen to open the window on");
+
+        return ExitCode::FAILURE;
+    }
+
+    let failed = Arc::new(AtomicBool::new(false));
+    let fails = failed.clone();
+
     gpui_kit::application().with_assets(Icons).run(|cx| {
         setup(Setup::default(), cx);
 
         let opening = open_main_window(cx);
         cx.spawn(async move |cx| {
-            // Without its window Samrr would go on with nothing to show for it.
-            if let Err(error) = opening.await {
-                eprintln!("the window could not be opened: {error:#}");
-                cx.update(|cx| cx.quit());
-            }
+            let opened = opening.await;
+            cx.update(|cx| quit_without_window(opened, &fails, cx));
         })
         .detach();
         cx.activate(true);
     });
+
+    ExitCode::from(u8::from(failed.load(Ordering::Relaxed)))
+}
+
+/// Whether there is anything to show a window on. Where there is not, one could be opened all
+/// the same, for nobody to see.
+fn has_screen() -> bool {
+    let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+
+    !cfg!(target_os = "linux") || is_set("DISPLAY") || is_set("WAYLAND_DISPLAY")
+}
+
+/// Quit when the window could not be opened, and say why. Without its window Samrr would go on
+/// with nothing to show for it.
+fn quit_without_window<T>(opened: gpui_kit::Result<T>, failed: &AtomicBool, cx: &mut App) {
+    if let Err(error) = opened {
+        eprintln!("the window could not be opened: {error:#}");
+        failed.store(true, Ordering::Relaxed);
+        cx.quit();
+    }
 }
 
 /// Prepare everything the window needs.
@@ -97,10 +129,11 @@ pub fn open_main_window(
     };
 
     // A Mac draws its own buttons over the bar, which is higher than the one they are made for.
-    if let Some(bar) = &mut options.titlebar {
-        let above = (BAR_HEIGHT - px(14.)) / 2.;
-        bar.traffic_light_position = Some(point(px(12.), above));
-    }
+    let above = (BAR_HEIGHT - px(14.)) / 2.;
+    options.titlebar = options.titlebar.map(|bar| TitlebarOptions {
+        traffic_light_position: Some(point(px(12.), above)),
+        ..bar
+    });
 
     gpui_kit::open_window(options, cx, |window, cx| {
         window.set_window_title("Samrr");
@@ -108,4 +141,23 @@ pub fn open_main_window(
 
         cx.new(|cx| MainView::new(window, cx))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn a_window_that_does_not_open_is_a_failure(cx: &mut TestAppContext) {
+        let failed = AtomicBool::new(false);
+
+        cx.update(|cx| quit_without_window(Ok(()), &failed, cx));
+        assert!(!failed.load(Ordering::Relaxed));
+
+        let error = std::io::Error::other("there is no graphics card");
+        cx.update(|cx| quit_without_window::<()>(Err(error.into()), &failed, cx));
+        assert!(failed.load(Ordering::Relaxed));
+    }
 }

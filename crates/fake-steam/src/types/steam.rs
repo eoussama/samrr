@@ -92,10 +92,7 @@ impl FakeSteam {
 
 /// Write a file, and the folders it is in.
 fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
     fs::write(path, bytes)
 }
 

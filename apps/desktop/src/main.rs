@@ -10,7 +10,5 @@ fn main() -> ExitCode {
         return samrr_agent::serve();
     }
 
-    samrr_desktop::run();
-
-    ExitCode::SUCCESS
+    samrr_desktop::run()
 }
