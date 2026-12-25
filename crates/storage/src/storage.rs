@@ -125,7 +125,7 @@ impl Storage {
         let pictures_move = !is_same(&self.folders.cache, &next.folders.cache);
 
         // Everything the next start needs is there before anything here is given up.
-        if settings_move && self.settings().exists() {
+        if settings_move && self.settings().is_file() && !self.settings().is_symlink() {
             copy_whole(&self.settings(), &next.settings())
                 .map_err(|error| StorageError::not_writable(next.folder(), &error))?;
         }

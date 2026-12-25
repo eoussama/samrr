@@ -47,7 +47,14 @@ pub(crate) fn is_same(one: &Path, other: &Path) -> bool {
 /// Move the pictures of a folder to another, and leave there what does not go.
 ///
 /// Every one of them can be downloaded again, so none is worth failing for.
+///
+/// A link is left alone, be it the folder or what is in it. In a folder that others can write to
+/// it may lead to files that are none of Samrr's.
 pub(crate) fn move_pictures(from: &Path, to: &Path) {
+    if from.is_symlink() {
+        return;
+    }
+
     let Ok(entries) = fs::read_dir(from) else {
         return;
     };
@@ -56,8 +63,9 @@ pub(crate) fn move_pictures(from: &Path, to: &Path) {
     let _ = fs::create_dir_all(to);
 
     for file in entries
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| path.is_file())
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
     {
         let _ = move_file(&file, &to.join(file.file_name().unwrap_or_default()));
     }

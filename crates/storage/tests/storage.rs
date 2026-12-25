@@ -536,3 +536,33 @@ fn nothing_is_written_through_a_link_that_somebody_left() {
     assert_eq!(read(&elsewhere), "not ours");
     assert_eq!(read(&computer.path("app/note.json")), "ours");
 }
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_taken_along_through_a_link_that_somebody_left() {
+    use std::os::unix::fs::symlink;
+
+    let computer = Computer::new();
+    let [shared, private] = ["shared", "private"].map(|name| computer.path(name));
+    fs::create_dir(&shared).unwrap();
+    fs::create_dir(&private).unwrap();
+    fs::write(private.join("key"), "secret").unwrap();
+    let there = computer.start().move_to(Place::Folder(shared)).unwrap();
+    let nothing_moved = |moved: &Storage| {
+        assert_eq!(read(&private.join("key")), "secret");
+        assert!(!moved.pictures().join("key").exists());
+        assert!(!moved.settings().exists());
+    };
+
+    // A link among the pictures, and one in place of the settings.
+    fs::create_dir_all(there.pictures()).unwrap();
+    symlink(private.join("key"), there.pictures().join("key")).unwrap();
+    symlink(private.join("key"), there.settings()).unwrap();
+    let moved = there.move_to(Place::Profile).unwrap();
+    nothing_moved(&moved);
+
+    // One in place of all the pictures.
+    fs::remove_dir_all(there.pictures()).unwrap();
+    symlink(&private, there.pictures()).unwrap();
+    nothing_moved(&there.move_to(Place::Profile).unwrap());
+}
