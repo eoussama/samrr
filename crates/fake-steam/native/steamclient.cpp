@@ -44,6 +44,7 @@ constexpr uint32_t kStoreTime = 1735100000;
 
 constexpr int kOk = 1;
 constexpr int kFail = 2;
+constexpr int kNoConnection = 3;
 constexpr int kInvalidParam = 8;
 
 // The kind of a callback that Samrr does not wait for.
@@ -93,6 +94,9 @@ bool g_has_user = false;
 bool g_callback_taken = false;
 
 bool has(const char* option) { return g_state.options.count(option) > 0; }
+
+// Answer nobody who talks to this start of the client any more, as when it is closed.
+void leave() { g_state.start = "gone"; }
 
 uint32_t running_app() {
     const char* app = std::getenv("SteamAppId");
@@ -274,6 +278,9 @@ public:
             tell_half(StatsStored{game_id(app), result});
             tell(StatsStored{game_id(app), result});
         }
+        if (has("leave-after-store")) {
+            leave();
+        }
         return true;
     }
 
@@ -310,7 +317,9 @@ public:
         g_callbacks.push_back(Callback{kSomethingElse, {}});
         tell_half(StatsReceived{game_id(app), kFail, SteamId{kAccount}});
         tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
-        tell(StatsReceived{game_id(app), owned ? kOk : kFail, SteamId{kAccount}});
+        tell(StatsReceived{game_id(app),
+                           has("no-connection") ? kNoConnection : owned ? kOk : kFail,
+                           SteamId{kAccount}});
         // The same game is asked about for friends, whose answers are not the player's.
         tell(StatsReceived{game_id(app), kInvalidParam, SteamId{kAccount + 1}});
         return 1;
@@ -359,6 +368,9 @@ private:
     static bool write(std::map<std::string, T>& values, const char* name, T value) {
         const auto found = values.find(name);
         if (!g_received || found == values.end()) {
+            if (has("leave-when-refused")) {
+                leave();
+            }
             return false;
         }
 

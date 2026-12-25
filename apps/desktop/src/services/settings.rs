@@ -6,6 +6,7 @@ use std::{fs, io};
 
 use gpui_kit::{App, Global};
 use samrr_library::{AppFilter, AppKind};
+use samrr_storage::write_whole;
 use serde::{Deserialize, Serialize};
 
 /// Whether the window is light or dark.
@@ -113,7 +114,7 @@ impl SettingsFile {
         };
 
         path.parent().map_or(Ok(()), fs::create_dir_all)?;
-        fs::write(path, serde_json::to_vec_pretty(&self.settings)?)
+        write_whole(path, &serde_json::to_vec_pretty(&self.settings)?)
     }
 }
 

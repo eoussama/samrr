@@ -264,10 +264,7 @@ fn says_when_the_app_is_not_owned() {
         Some(9_000_020),
         &[],
         |session| {
-            assert_eq!(
-                session.receive_stats(PATIENT),
-                Err(SteamError::StatsUnavailable { result: 2 }),
-            );
+            assert_eq!(session.receive_stats(PATIENT), Err(SteamError::NoStats),);
         },
     );
 }

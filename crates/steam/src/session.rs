@@ -12,7 +12,7 @@ use crate::abi::{
 };
 use crate::consts::{
     APP_DATA_LENGTH, APP_DATA_VERSION, APP_ID_ENV, APP_ID_MASK, APPS_VERSION, DEFAULT_LANGUAGE,
-    POLL_INTERVAL, RESULT_INVALID_PARAM, RESULT_OK, STATS_RECEIVED, STATS_STORED,
+    POLL_INTERVAL, RESULT_FAIL, RESULT_INVALID_PARAM, RESULT_OK, STATS_RECEIVED, STATS_STORED,
     USER_STATS_VERSION, USER_VERSION, UTILS_VERSION,
 };
 use crate::errors::SteamError;
@@ -164,6 +164,7 @@ impl Session {
 
         match self.wait_for(STATS_RECEIVED, timeout)? {
             RESULT_OK => Ok(()),
+            RESULT_FAIL => Err(SteamError::NoStats),
             result => Err(SteamError::StatsUnavailable { result }),
         }
     }

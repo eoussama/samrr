@@ -230,8 +230,8 @@ impl GameView {
         let done = self.when_done(task, changes.len());
         let connection = self.connection.clone();
 
-        // The way back stays until it was gone.
-        if task != Task::Undo {
+        // The way back stays until it was gone, also while what was stored is still to be read.
+        if task != Task::Undo && self.editor.is_some() {
             self.stored = None;
         }
 
@@ -300,10 +300,18 @@ impl GameView {
 
         match game {
             Ok(game) => {
-                self.stored = done;
+                self.stored = done.or(self.stored.take());
                 self.show(game, cx);
             }
             Err(error) => {
+                // It is done, so nothing of it is left to store, and what is shown is of before.
+                if error.kind == AgentErrorKind::Unread {
+                    self.stored = done;
+                    self.editor = None;
+                    self.fields.clear();
+                    self.refresh(cx);
+                }
+
                 self.error = Some(error);
                 cx.notify();
             }

@@ -28,6 +28,9 @@ pub enum AgentErrorKind {
     /// Steam did not answer. What was asked for may still happen.
     Unanswered,
 
+    /// What was asked for is done, but Steam did not say where the player stands since.
+    Unread,
+
     /// Anything else, which only its message explains.
     Other,
 }
@@ -40,7 +43,11 @@ impl AgentErrorKind {
     #[must_use]
     pub fn needs_a_new_agent(self) -> bool {
         match self {
-            Self::NotInstalled | Self::NotRunning | Self::Unanswered | Self::Other => true,
+            Self::NotInstalled
+            | Self::NotRunning
+            | Self::Unanswered
+            | Self::Unread
+            | Self::Other => true,
             Self::NotOwned | Self::NothingToManage | Self::Refused => false,
         }
     }
@@ -96,14 +103,15 @@ impl From<SteamError> for AgentError {
     fn from(error: SteamError) -> Self {
         let kind = match error {
             SteamError::NotRunning => AgentErrorKind::NotRunning,
-            SteamError::StatsUnavailable { .. } => AgentErrorKind::NotOwned,
+            SteamError::NoStats => AgentErrorKind::NotOwned,
             SteamError::ChangeRefused { .. }
             | SteamError::StoreRefused
             | SteamError::StoreRejected
             | SteamError::StoreFailed { .. }
             | SteamError::ResetRefused => AgentErrorKind::Refused,
             SteamError::TimedOut { .. } => AgentErrorKind::Unanswered,
-            SteamError::Load { .. }
+            SteamError::StatsUnavailable { .. }
+            | SteamError::Load { .. }
             | SteamError::MissingInterface { .. }
             | SteamError::AppMismatch { .. } => AgentErrorKind::Other,
         };

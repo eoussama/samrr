@@ -39,10 +39,14 @@ pub enum SteamError {
         actual: u32,
     },
 
-    /// The client did not give the achievements and statistics of the app.
+    /// The client has no achievements and statistics of the app for the account.
     #[error(
-        "Steam did not give the achievements and statistics of this app (result {result}), which usually means that the account does not own it"
+        "Steam has no achievements and statistics of this app, which usually means that the account does not own it"
     )]
+    NoStats,
+
+    /// The client could not get the achievements and statistics of the app this time.
+    #[error("Steam could not give the achievements and statistics of this app (result {result})")]
     StatsUnavailable {
         /// The result Steam gave.
         result: i32,

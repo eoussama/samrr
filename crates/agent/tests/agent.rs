@@ -511,3 +511,50 @@ fn a_statistic_that_is_no_number_does_not_keep_the_others_away() {
     let ids: Vec<_> = game.stats.iter().map(|stat| stat.id.as_str()).collect();
     assert_eq!(ids, ["Speed"]);
 }
+
+#[test]
+fn what_is_done_is_not_said_to_have_failed() {
+    let steam = FakeSteam::with_options(&apps(), &["leave-after-store"]);
+
+    let error = start(&steam, Some(GAME))
+        .unwrap()
+        .store(change("LOCKED", true))
+        .unwrap_err();
+    assert_eq!(error.kind, AgentErrorKind::Unread);
+    assert!(error.message.contains("done in Steam"), "{error}");
+
+    let mut next = start(&steam, Some(GAME)).unwrap();
+    assert!(next.load().unwrap().achievements[0].unlocked);
+
+    assert_eq!(next.reset(true).unwrap_err().kind, AgentErrorKind::Unread);
+    let after = start(&steam, Some(GAME)).unwrap().load().unwrap();
+    assert_eq!(after.unlocked_count(), 0);
+}
+
+#[test]
+fn says_when_a_refused_change_may_have_left_others_behind() {
+    let steam = FakeSteam::with_options(&apps(), &["leave-when-refused"]);
+    let mut changes = change("LOCKED", true);
+    changes.achievements.push(AchievementChange {
+        id: "UNKNOWN".to_owned(),
+        unlocked: true,
+    });
+
+    let error = start(&steam, Some(GAME))
+        .unwrap()
+        .store(changes)
+        .unwrap_err();
+
+    assert_eq!(error.kind, AgentErrorKind::Unanswered);
+    assert!(error.message.contains("may still be stored"), "{error}");
+}
+
+#[test]
+fn a_steam_that_cannot_say_is_not_one_with_nothing_to_say() {
+    let steam = FakeSteam::with_options(&apps(), &["no-connection"]);
+
+    let error = start(&steam, Some(GAME)).unwrap().load().unwrap_err();
+
+    assert_eq!(error.kind, AgentErrorKind::Other);
+    assert!(error.message.contains("result 3"), "{error}");
+}

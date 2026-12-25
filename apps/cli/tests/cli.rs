@@ -319,6 +319,9 @@ fn prints_nothing_a_terminal_would_act_on() {
     assert_eq!(succeed(&steam, &["games"]), "        10  Lantern[2J Keep\n");
     assert!(succeed(&steam, &["show", "10"]).contains("LAMP  First light: Light a lamp"));
 
+    let refused = fail(&steam, &["unlock", "10", "LAMP\u{1b}[2J"]);
+    assert_eq!(refused, "error: this game has no achievement LAMP[2J\n");
+
     // Written as JSON it is all there, and harmless.
     let games = succeed(&steam, &["games", "--json"]);
     assert!(games.contains(r"Lantern\u001b[2J Keep"));

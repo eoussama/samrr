@@ -594,6 +594,33 @@ fn a_game_goes_on_with_a_steam_that_was_started_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn what_was_stored_can_be_undone_also_when_it_was_not_read_back(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["leave-after-store"]);
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(
+        samrr.game(|game| game.error().map(|error| error.kind)),
+        Some(AgentErrorKind::Unread),
+    );
+    assert_eq!(samrr.game(unstored), 0);
+    assert!(samrr.is_there("game-failure"));
+
+    behave(&root);
+    samrr.click("try-game-again");
+    samrr.wait_for_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
+
+    samrr.click("undo-stored");
+    samrr.wait_for_game(KEEP);
+    assert!(!samrr.is_unlocked_in_steam(0));
+}
+
+#[gpui_kit::test]
 fn what_steam_refuses_is_said_and_kept(cx: &mut TestAppContext) {
     let steam = FakeSteam::with_options(&apps(), &["reject-store"]);
     let mut samrr = Samrr::open_on(cx, steam, computer());

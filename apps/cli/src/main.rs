@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     match run(Arguments::parse().command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            eprintln!("error: {failure}");
+            eprintln!("error: {}", commands::harmless(&failure.to_string()));
 
             ExitCode::FAILURE
         }

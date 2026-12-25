@@ -38,6 +38,9 @@ pub(crate) const STATS_STORED: i32 = 1102;
 /// The result that says all went well.
 pub(crate) const RESULT_OK: i32 = 1;
 
+/// The result of what Steam has nothing to give for.
+pub(crate) const RESULT_FAIL: i32 = 2;
+
 /// The result that says a value went against the limits of its statistic.
 pub(crate) const RESULT_INVALID_PARAM: i32 = 8;
 

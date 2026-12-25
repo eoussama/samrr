@@ -20,7 +20,7 @@ pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, Ag
     match session.receive_stats(STEAM_TIMEOUT) {
         // Steam gives the same answer for a game that is not owned and for one that has nothing
         // to give.
-        Err(SteamError::StatsUnavailable { .. }) if session.owns(app_id) => {
+        Err(SteamError::NoStats) if session.owns(app_id) => {
             return Err(nothing_to_manage());
         }
         received => received?,
@@ -60,14 +60,17 @@ pub(crate) fn store(
 
     if let Err(error) = change(session, changes) {
         // Steam stores what was changed before the one that failed with the next store, or by
-        // itself once the agent ends. Asking for what it has undoes that. The first error is
-        // the one to tell of.
-        let _ = session.receive_stats(STEAM_TIMEOUT);
-
-        return Err(error);
+        // itself once the agent ends. Asking for what it has undoes that.
+        return Err(match session.receive_stats(STEAM_TIMEOUT) {
+            Ok(()) => error,
+            Err(_) => AgentError::new(
+                AgentErrorKind::Unanswered,
+                format!("{error}. What was changed before that may still be stored"),
+            ),
+        });
     }
 
-    load(session, install)
+    read_back(session, install)
 }
 
 /// Set the statistics of the game back to where they started, lock its achievements too when
@@ -81,7 +84,17 @@ pub(crate) fn reset(
     session.receive_stats(STEAM_TIMEOUT)?;
     session.reset(achievements_too, STEAM_TIMEOUT)?;
 
-    load(session, install)
+    read_back(session, install)
+}
+
+/// Tell where the player stands after something that is done, whatever Steam says from here on.
+fn read_back(session: &Session, install: &SteamInstall) -> Result<Game, AgentError> {
+    load(session, install).map_err(|error| {
+        AgentError::new(
+            AgentErrorKind::Unread,
+            format!("this is done in Steam, but where you stand now could not be read: {error}"),
+        )
+    })
 }
 
 /// Make each change, then store them together.

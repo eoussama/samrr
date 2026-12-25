@@ -29,15 +29,17 @@ fn json(value: &impl Serialize) -> Result<String, Failure> {
     Ok(text + "\n")
 }
 
+/// A text without what a terminal would act on, as a game can call things whatever it likes.
+pub(crate) fn harmless(text: &str) -> String {
+    text.replace(|letter: char| letter.is_control() && letter != '\n', "")
+}
+
 /// Print a text. One that is read only in part, as by `head`, is no failure.
-///
-/// What games call things is printed as it is but for what a terminal would act on.
 fn print(text: &str) -> Result<(), Failure> {
     let mut output = io::stdout().lock();
-    let harmless = text.replace(|letter: char| letter.is_control() && letter != '\n', "");
 
     match output
-        .write_all(harmless.as_bytes())
+        .write_all(harmless(text).as_bytes())
         .and_then(|()| output.flush())
     {
         Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error.into()),
