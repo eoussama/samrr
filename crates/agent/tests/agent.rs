@@ -8,9 +8,7 @@ use std::time::Duration;
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
 use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
-use samrr_fake_steam::{
-    FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STORE_TIME, in_own_process,
-};
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STORE_TIME};
 
 /// The game the tests are about.
 const GAME: u32 = 9_000_010;
@@ -451,7 +449,7 @@ fn an_agent_is_gone_once_it_is_let_go_of() {
     let steam = FakeSteam::new(&apps());
 
     // The other tests have agents of their own, so this one counts where there are none.
-    in_own_process(
+    samrr_fake_steam::in_own_process(
         "an_agent_is_gone_once_it_is_let_go_of",
         &steam,
         None,
@@ -483,6 +481,14 @@ fn a_program_starts_itself_as_an_agent() {
     assert!(talked.status.success());
     assert_eq!(String::from_utf8_lossy(&talked.stdout).trim(), "english");
 
+    let refused = Command::new(env!("CARGO_BIN_EXE_samrr-agent"))
+        .arg("talk")
+        .envs(FakeSteam::with_options(&apps(), &["no-pipe"]).environment())
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("Steam"));
+
     // It is one only when it is told to be.
     let neither = run("something else");
     assert!(!neither.status.success());
@@ -493,16 +499,33 @@ fn a_program_starts_itself_as_an_agent() {
 fn waits_for_a_schema_that_steam_still_writes() {
     let steam = FakeSteam::new(&apps());
     let schema = steam.install().schema(GAME);
-    let away = schema.with_extension("away");
-    fs::rename(&schema, &away).unwrap();
+    let whole = fs::read(&schema).unwrap();
+    fs::remove_file(&schema).unwrap();
     let mut agent = start(&steam, Some(GAME)).unwrap();
 
     let writing = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(250));
-        fs::rename(away, schema).unwrap();
+        // It is there at first with only a part of what is to be in it.
+        for length in [whole.len() / 2, whole.len()] {
+            thread::sleep(Duration::from_millis(150));
+            fs::write(&schema, &whole[..length]).unwrap();
+        }
     });
     let game = agent.load().unwrap();
     writing.join().unwrap();
 
     assert_eq!(game.achievements.len(), 4);
+}
+
+#[test]
+fn a_statistic_that_is_no_number_does_not_keep_the_others_away() {
+    let stat = |id: &str, value| FakeStat::new(id, id, FakeStatValue::Float(value));
+    let steam = FakeSteam::new(&[FakeApp::game(GAME, "Lantern Keep")
+        .with_stat(stat("Speed", 1.5))
+        .with_stat(stat("Rate", f32::NAN))
+        .with_stat(stat("Peak", f32::INFINITY))]);
+
+    let game = start(&steam, Some(GAME)).unwrap().load().unwrap();
+
+    let ids: Vec<_> = game.stats.iter().map(|stat| stat.id.as_str()).collect();
+    assert_eq!(ids, ["Speed"]);
 }

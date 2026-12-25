@@ -32,6 +32,20 @@ pub enum AgentErrorKind {
     Other,
 }
 
+impl AgentErrorKind {
+    /// Whether the agent that says so is of no more use, so that only a new one can do better.
+    ///
+    /// An agent is bound to the Steam that ran when it started. Once that one is closed, the
+    /// agent never finds the next.
+    #[must_use]
+    pub fn needs_a_new_agent(self) -> bool {
+        match self {
+            Self::NotInstalled | Self::NotRunning | Self::Unanswered | Self::Other => true,
+            Self::NotOwned | Self::NothingToManage | Self::Refused => false,
+        }
+    }
+}
+
 /// What went wrong between Samrr and Steam, in words a player can read.
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 #[error("{message}")]

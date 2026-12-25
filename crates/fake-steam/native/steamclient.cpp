@@ -65,6 +65,8 @@ struct Stats {
 };
 
 struct State {
+    // Which start of the client this is. Whoever talks to an earlier one gets no answer.
+    std::string start;
     std::set<std::string> options;
     std::set<uint32_t> owned;
     std::map<std::pair<uint32_t, std::string>, std::string> data;
@@ -102,8 +104,8 @@ const char* state_path() {
     return path == nullptr ? "" : path;
 }
 
-void load_state() {
-    g_state = State{};
+State read_state() {
+    State state;
     std::ifstream file(state_path());
     std::string line;
 
@@ -124,34 +126,43 @@ void load_state() {
         }
 
         const std::string& kind = fields[0];
+        if (kind == "start") {
+            state.start = fields[1];
+            continue;
+        }
         if (kind == "option") {
-            g_state.options.insert(fields[1]);
+            state.options.insert(fields[1]);
             continue;
         }
 
         const uint32_t app = static_cast<uint32_t>(std::strtoul(fields[1].c_str(), nullptr, 10));
         if (kind == "app") {
-            g_state.owned.insert(app);
+            state.owned.insert(app);
         } else if (kind == "data" && fields.size() == 4) {
-            g_state.data[{app, fields[2]}] = fields[3];
+            state.data[{app, fields[2]}] = fields[3];
         } else if (kind == "achievement" && fields.size() == 5) {
-            g_state.stats[app].achievements[fields[2]] = Achievement{
+            state.stats[app].achievements[fields[2]] = Achievement{
                 fields[3] == "1",
                 static_cast<uint32_t>(std::strtoul(fields[4].c_str(), nullptr, 10)),
             };
         } else if (kind == "int" && fields.size() == 4) {
-            g_state.stats[app].integers[fields[2]] =
+            state.stats[app].integers[fields[2]] =
                 static_cast<int32_t>(std::strtol(fields[3].c_str(), nullptr, 10));
         } else if (kind == "float" && fields.size() == 4) {
-            g_state.stats[app].floats[fields[2]] = std::strtof(fields[3].c_str(), nullptr);
+            state.stats[app].floats[fields[2]] = std::strtof(fields[3].c_str(), nullptr);
         }
     }
+
+    return state;
 }
 
 void save_state() {
     std::ofstream file(state_path(), std::ios::trunc | std::ios::binary);
     file.precision(9);
 
+    if (!g_state.start.empty()) {
+        file << "start\t" << g_state.start << "\n";
+    }
     for (const auto& option : g_state.options) {
         file << "option\t" << option << "\n";
     }
@@ -279,7 +290,7 @@ public:
     const char* GetAchievementName(uint32_t) override { return ""; }
 
     SteamAPICall RequestUserStats(SteamId user) override {
-        if (user.all() != kAccount || has("deaf")) {
+        if (user.all() != kAccount || has("deaf") || read_state().start != g_state.start) {
             return 0;
         }
         if (has("silent")) {
@@ -408,7 +419,7 @@ public:
 class Client final : public IClient {
 public:
     HSteamPipe CreateSteamPipe() override {
-        load_state();
+        g_state = read_state();
         if (has("noisy")) {
             // The real client prints to whatever loads it, and does not always end the line.
             std::printf("Setting breakpad minidump AppID = %u\nCAppInfoCache", running_app());
@@ -491,7 +502,7 @@ private:
 }  // namespace
 
 EXPORT void* CreateInterface(const char* version, int* result) {
-    load_state();
+    g_state = read_state();
     const bool known = std::strcmp(version, "SteamClient018") == 0 && !has("no-client");
     if (result != nullptr) {
         *result = known ? 0 : 1;

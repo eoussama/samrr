@@ -1,11 +1,13 @@
 //! What an agent does for the game it runs as.
 
 use std::path::Path;
-use std::{fs, io, thread};
+use std::{fs, thread};
 
 use samrr_core::{Achievement, Changes, Game, Stat, StatRules, StatValue};
 use samrr_locate::SteamInstall;
-use samrr_schema::{AchievementDefinition, Limits, StatDefinition, StatKind, read_schema};
+use samrr_schema::{
+    AchievementDefinition, GameSchema, Limits, StatDefinition, StatKind, read_schema,
+};
 use samrr_steam::{Session, SteamError};
 
 use crate::consts::{SCHEMA_ATTEMPTS, SCHEMA_INTERVAL, STEAM_TIMEOUT};
@@ -24,8 +26,7 @@ pub(crate) fn load(session: &Session, install: &SteamInstall) -> Result<Game, Ag
         received => received?,
     }
 
-    let schema = wait_for_file(&install.schema(app_id)).map_err(|_| nothing_to_manage())?;
-    let schema = read_schema(&schema, app_id, &session.language())?;
+    let schema = wait_for_schema(&install.schema(app_id), app_id, &session.language())?;
 
     // What Steam does not know, although the schema defines it, is left out.
     let game = Game {
@@ -114,17 +115,24 @@ fn nothing_to_manage() -> AgentError {
     )
 }
 
-/// Read a file that Steam may still be writing.
-fn wait_for_file(path: &Path) -> io::Result<Vec<u8>> {
+/// Read what the game defines, from a file that Steam may still be writing: it may not be there
+/// yet, or only a part of it.
+fn wait_for_schema(path: &Path, app_id: u32, language: &str) -> Result<GameSchema, AgentError> {
+    let read = || {
+        let bytes = fs::read(path).map_err(|_| nothing_to_manage())?;
+
+        Ok(read_schema(&bytes, app_id, language)?)
+    };
+
     for _ in 1..SCHEMA_ATTEMPTS {
-        if let Ok(bytes) = fs::read(path) {
-            return Ok(bytes);
+        if let Ok(schema) = read() {
+            return Ok(schema);
         }
 
         thread::sleep(SCHEMA_INTERVAL);
     }
 
-    fs::read(path)
+    read()
 }
 
 /// Where the player stands with an achievement, or `None` when Steam does not know it.
@@ -152,7 +160,12 @@ fn stat(session: &Session, definition: StatDefinition) -> Option<Stat> {
             rules(limits, StatValue::Integer),
         ),
         StatKind::Float(limits) | StatKind::AverageRate(limits) => (
-            StatValue::Float(session.float(&definition.id)?),
+            // A game can store what is no number at all, which nothing can be done with.
+            StatValue::Float(
+                session
+                    .float(&definition.id)
+                    .filter(|value| value.is_finite())?,
+            ),
             rules(limits, StatValue::Float),
         ),
     };
