@@ -2,7 +2,7 @@ name: Feature Request
 description: Suggest an idea for this project.
 title: "[Feature]: "
 type: Feature
-labels: [enhancement]
+labels: ["✨ Feature"]
 assignees:
   - eoussama
 body:
