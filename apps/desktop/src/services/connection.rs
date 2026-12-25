@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::{App, Global};
-use samrr_agent::{Agent, AgentError, AgentErrorKind};
+use samrr_agent::{Agent, AgentError};
 
 /// Starts an agent as an app, or as none.
 type Start = dyn Fn(Option<u32>) -> Result<Agent, AgentError> + Send + Sync;
@@ -71,8 +71,7 @@ impl Drop for Link {
 impl Connection {
     /// Ask the agent for something, starting it first when it does not run.
     ///
-    /// An agent that failed in a way nothing is known about is let go of, so that the next
-    /// question starts a fresh one.
+    /// An agent that is of no more use is let go of, so that the next question starts a fresh one.
     fn ask<T>(
         &self,
         question: impl FnOnce(&mut Agent) -> Result<T, AgentError>,
@@ -88,7 +87,7 @@ impl Connection {
 
         if !answer
             .as_ref()
-            .is_err_and(|error| error.kind == AgentErrorKind::Other)
+            .is_err_and(|error| error.kind.needs_a_new_agent())
         {
             *kept = Some(agent);
         }

@@ -209,6 +209,12 @@ impl LibraryView {
         matches!(self.progress, Progress::Loading)
     }
 
+    /// Whether Steam was asked about an app that is not in the library and did not answer yet.
+    #[must_use]
+    pub fn is_asking(&self) -> bool {
+        self.is_asking
+    }
+
     /// Ask Steam for the library, and show it in place of the one there is.
     pub(crate) fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let connection = Connector::global(cx).connect(None);
@@ -360,9 +366,12 @@ impl LibraryView {
             let _ = this.update(cx, |this, cx| {
                 this.is_asking = false;
 
-                match app {
-                    Ok(app) => cx.emit(OpenApp(app)),
-                    Err(error) => this.not_found = Some(error.message.into()),
+                // Something else is searched for by now, or was opened.
+                if this.found.unknown == Some(app_id) {
+                    match app {
+                        Ok(app) => cx.emit(OpenApp(app)),
+                        Err(error) => this.not_found = Some(error.message.into()),
+                    }
                 }
 
                 cx.notify();

@@ -103,6 +103,33 @@ fn opens_an_app_by_its_number_when_the_list_does_not_have_it(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn an_answer_that_comes_too_late_opens_nothing(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    // The answer cannot come before the search is given up again.
+    samrr.write("999");
+    samrr.act(|window, cx| {
+        window.press("enter", cx);
+        window.press("escape", cx);
+    });
+    assert!(
+        samrr
+            .main
+            .read_with(samrr.cx, |main, cx| { main.library().read(cx).is_asking() })
+    );
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_asking());
+
+    assert!(!samrr.is_a_game_open());
+    assert_eq!(
+        samrr.main.read_with(samrr.cx, |main, cx| {
+            main.library().read(cx).not_found().map(str::to_owned)
+        }),
+        None,
+    );
+}
+
+#[gpui_kit::test]
 fn selecting_changes_nothing_and_changing_stores_nothing(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
@@ -327,6 +354,27 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn what_is_on_its_way_to_steam_is_not_said_to_be_discarded(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+
+    samrr.click("back");
+    samrr.click_label("Stay");
+    assert!(samrr.is_a_game_open());
+
+    samrr.click("back");
+    samrr.click_label("Leave");
+    assert!(!samrr.is_a_game_open());
+
+    // It arrives all the same.
+    samrr.open_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
+}
+
+#[gpui_kit::test]
 fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
@@ -495,6 +543,47 @@ fn a_reset_asks_first(cx: &mut TestAppContext) {
     samrr.click_label("Reset and lock all");
     samrr.wait_for_game(KEEP);
     assert!(!samrr.is_unlocked_in_steam(1));
+}
+
+#[gpui_kit::test]
+fn a_reset_that_steam_refuses_keeps_the_changes(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["refuse-store"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+
+    samrr.click("reset");
+    samrr.click_label("Reset statistics");
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.game(|game| game.error().is_some()));
+    assert_eq!(samrr.game(unstored), 1);
+}
+
+#[gpui_kit::test]
+fn a_game_goes_on_with_a_steam_that_was_started_again(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+
+    // The one the agent talks to is gone, and it is told so.
+    let state = root.join("state.txt");
+    let said = fs::read_to_string(&state).unwrap();
+    fs::write(state, format!("start\tanother\n{said}")).unwrap();
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(
+        samrr.game(|game| game.error().map(|error| error.kind)),
+        Some(AgentErrorKind::NotRunning),
+    );
+    assert_eq!(samrr.game(unstored), 1);
+
+    // The next time there is a new agent, and nothing was lost.
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
 }
 
 #[gpui_kit::test]

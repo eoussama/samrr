@@ -23,8 +23,7 @@ use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{
-    Clickable as _, app_picture, ask_first, bone, button, difference_mark, error_title, logo,
-    notice,
+    Clickable as _, app_picture, bone, button, difference_mark, error_title, logo, notice,
 };
 use crate::services::{Files, apply_appearance};
 
@@ -190,31 +189,16 @@ impl MainView {
         }
     }
 
-    /// Ask whether the changes that were not stored can go, and go on when they can.
+    /// Ask whether the game that is open can be left with its changes, and go on when it can.
     fn ask_to_discard(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
         go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
     ) {
-        let (title, explanation) = self.game.as_ref().map_or_default(|game| {
-            let game = game.read(cx);
-
-            (
-                format!("Leave {} without storing?", game.app().name),
-                game.unstored_text(),
-            )
-        });
-
-        ask_first(
-            title,
-            explanation,
-            "Keep editing",
-            "Discard changes",
-            go_on,
-            window,
-            cx,
-        );
+        if let Some(game) = &self.game {
+            game.read(cx).leaving().ask(go_on, window, cx);
+        }
     }
 
     /// Go to the field that searches the library, which is behind the name of the game while

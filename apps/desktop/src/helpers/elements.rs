@@ -165,33 +165,48 @@ fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     .rounded(px(4.))
 }
 
-/// Ask whether something that loses what there is can go ahead, and do it when it can.
-pub(crate) fn ask_first<V: 'static>(
-    title: impl Into<SharedString>,
-    explanation: impl Into<SharedString>,
-    never_mind: &'static str,
-    answer: impl Into<SharedString>,
-    go_on: impl Fn(&mut V, &mut Window, &mut Context<V>) + Clone + 'static,
-    window: &mut Window,
-    cx: &mut Context<V>,
-) {
-    let (title, explanation, answer) = (title.into(), explanation.into(), answer.into());
-    let view = cx.weak_entity();
+/// A question about something that loses what there is.
+pub(crate) struct Question {
+    pub title: String,
 
-    window.open_alert_dialog(cx, move |alert, _, _| {
-        let (view, go_on) = (view.clone(), go_on.clone());
+    /// What is lost.
+    pub explanation: String,
 
-        alert
-            .title(title.clone())
-            .description(explanation.clone())
-            .footer(answers(never_mind, answer.clone()))
-            .on_ok(move |_, window, cx| {
-                // Once the view is gone, so is what was to be done with it.
-                let _ = view.update(cx, |view, cx| go_on(view, window, cx));
+    /// The answer that leaves everything as it is.
+    pub never_mind: &'static str,
 
-                true
-            })
-    });
+    /// The answer that goes on.
+    pub answer: String,
+}
+
+impl Question {
+    /// Ask it, and do what it is about when that is the answer.
+    pub(crate) fn ask<V: 'static>(
+        self,
+        go_on: impl Fn(&mut V, &mut Window, &mut Context<V>) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) {
+        let title = SharedString::from(self.title);
+        let explanation = SharedString::from(self.explanation);
+        let answer = SharedString::from(self.answer);
+        let view = cx.weak_entity();
+
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (view, go_on) = (view.clone(), go_on.clone());
+
+            alert
+                .title(title.clone())
+                .description(explanation.clone())
+                .footer(answers(self.never_mind, answer.clone()))
+                .on_ok(move |_, window, cx| {
+                    // Once the view is gone, so is what was to be done with it.
+                    let _ = view.update(cx, |view, cx| go_on(view, window, cx));
+
+                    true
+                })
+        });
+    }
 }
 
 /// The two answers to a question: to leave everything as it is, which is also what the keys do,

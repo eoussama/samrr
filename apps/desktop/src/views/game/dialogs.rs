@@ -7,7 +7,7 @@ use gpui_kit::{Context, SharedString, Window};
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
-use crate::helpers::{answers, ask_first, count, date};
+use crate::helpers::{Question, answers, count, date};
 
 impl GameView {
     /// Store the changes, when there are any. Locking an achievement loses the day it was
@@ -22,18 +22,21 @@ impl GameView {
             return;
         };
 
-        ask_first(
-            format!(
+        let question = Question {
+            title: format!(
                 "Store {} in {}?",
                 count(editor.change_count(), "change", "changes"),
                 self.app.name,
             ),
-            loss_text(editor),
-            "Cancel",
-            format!(
+            explanation: loss_text(editor),
+            never_mind: "Cancel",
+            answer: format!(
                 "Store and lose {}",
                 count(editor.lock_count(), "date", "dates")
             ),
+        };
+
+        question.ask(
             |this: &mut Self, window, cx| this.start(Task::Store, window, cx),
             window,
             cx,
@@ -41,11 +44,36 @@ impl GameView {
     }
 
     /// How much is lost when the changes go, in words.
-    pub(crate) fn unstored_text(&self) -> String {
+    fn unstored_text(&self) -> String {
         format!(
             "{} not stored in Steam yet.",
             count(self.change_count(), "change is", "changes are")
         )
+    }
+
+    /// What is asked before the game is left with its changes.
+    pub(crate) fn leaving(&self) -> Question {
+        let name = &self.app.name;
+
+        // What Steam was asked to store is stored whether anyone waits for it or not.
+        if self.task == Some(Task::Store) {
+            return Question {
+                title: format!("Leave {name} while Steam stores?"),
+                explanation: format!(
+                    "{} on the way to Steam, which can no longer be taken back.",
+                    count(self.change_count(), "change is", "changes are"),
+                ),
+                never_mind: "Stay",
+                answer: "Leave".to_owned(),
+            };
+        }
+
+        Question {
+            title: format!("Leave {name} without storing?"),
+            explanation: self.unstored_text(),
+            never_mind: "Keep editing",
+            answer: "Discard changes".to_owned(),
+        }
     }
 
     /// Ask Steam again where the player stands, unless it is still asked for something. What was
@@ -56,15 +84,16 @@ impl GameView {
             return;
         }
 
-        ask_first(
-            "Discard changes and reload?",
-            self.unstored_text(),
-            "Cancel",
-            "Discard and reload",
-            |this: &mut Self, window, cx| {
-                this.discard(cx);
-                this.start(Task::Load, window, cx);
-            },
+        let question = Question {
+            title: "Discard changes and reload?".to_owned(),
+            explanation: self.unstored_text(),
+            never_mind: "Cancel",
+            answer: "Discard and reload".to_owned(),
+        };
+
+        // They go once Steam said where the player stands, and stay when it does not.
+        question.ask(
+            |this: &mut Self, window, cx| this.start(Task::Load, window, cx),
             window,
             cx,
         );
@@ -74,6 +103,7 @@ impl GameView {
     /// ticked. Neither can be undone, so ask first.
     pub(super) fn ask_to_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = SharedString::from(format!("Reset {}?", self.app.name));
+        let explanation = SharedString::from(reset_text(self.change_count()));
         let this = cx.weak_entity();
         let ticked = cx.new(|_| false);
 
@@ -84,10 +114,7 @@ impl GameView {
 
             alert
                 .title(title.clone())
-                .description(
-                    "Every statistic goes back to where a new player starts. Steam does this at \
-                     once, and it cannot be undone.",
-                )
+                .description(explanation.clone())
                 .child(
                     Checkbox::new("reset-achievements")
                         .label(
@@ -111,7 +138,6 @@ impl GameView {
                 .on_ok(move |_, window, cx| {
                     // Once the game is closed, there is nothing left to do it to.
                     let _ = this.update(cx, |this, cx| {
-                        this.discard(cx);
                         this.start(Task::Reset { achievements_too }, window, cx);
                     });
 
@@ -119,6 +145,21 @@ impl GameView {
                 })
         });
     }
+}
+
+/// What a reset does, also to the changes that Steam does not have yet.
+fn reset_text(unstored: usize) -> String {
+    let done = "Every statistic goes back to where a new player starts. Steam does this at once, and \
+                it cannot be undone.";
+
+    if unstored == 0 {
+        return done.to_owned();
+    }
+
+    format!(
+        "{done} It also drops {} not stored yet.",
+        count(unstored, "change that is", "changes that are"),
+    )
 }
 
 /// What locking the achievements that are to be locked loses.
@@ -142,4 +183,16 @@ fn loss_text(editor: &Editor) -> String {
     };
 
     format!("{lost} Steam keeps no copy, and unlocking again later sets a new date.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reset_text;
+
+    #[test]
+    fn a_reset_says_what_else_it_drops() {
+        assert!(reset_text(0).ends_with("cannot be undone."));
+        assert!(reset_text(1).ends_with("It also drops 1 change that is not stored yet."));
+        assert!(reset_text(30).ends_with("It also drops 30 changes that are not stored yet."));
+    }
 }
