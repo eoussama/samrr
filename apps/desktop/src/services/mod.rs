@@ -9,7 +9,7 @@ mod settings;
 mod theme;
 
 pub use connection::Connector;
-pub(crate) use connection::{Connection, Unanswered, ask};
+pub(crate) use connection::{Connection, ask};
 pub use files::Files;
 pub(crate) use icons::Icons;
 pub(crate) use image_cache::{DecodedPictures, PictureSource};

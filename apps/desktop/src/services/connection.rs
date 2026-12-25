@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use gpui_kit::{App, AppContext as _, Entity, Global};
+use gpui_kit::{App, Global};
 use samrr_agent::{Agent, AgentError};
 
 /// Starts an agent as an app, or as none.
@@ -102,45 +102,4 @@ pub(crate) async fn ask<T: Send + 'static>(
     question: impl FnOnce(&mut Agent) -> Result<T, AgentError> + Send + 'static,
 ) -> Result<T, AgentError> {
     blocking::unblock(move || connection.ask(question)).await
-}
-
-/// How much Steam was asked to change without an answer so far. That goes on when the game it is
-/// about is closed, but not without the program.
-pub(crate) struct Unanswered(usize);
-
-/// What every view knows of it.
-struct GlobalUnanswered(Entity<Unanswered>);
-
-impl Global for GlobalUnanswered {}
-
-impl Unanswered {
-    /// Start with nothing.
-    pub(crate) fn init(cx: &mut App) {
-        let unanswered = cx.new(|_| Self(0));
-
-        cx.set_global(GlobalUnanswered(unanswered));
-    }
-
-    /// What every view knows of it.
-    pub(crate) fn global(cx: &App) -> Entity<Self> {
-        cx.global::<GlobalUnanswered>().0.clone()
-    }
-
-    /// Whether there is anything.
-    pub(crate) fn is_any(&self) -> bool {
-        self.0 > 0
-    }
-
-    /// Steam is asked to change something.
-    pub(crate) fn begin(cx: &mut App) {
-        Self::global(cx).update(cx, |this, _| this.0 += 1);
-    }
-
-    /// Steam answered, or never will.
-    pub(crate) fn end(cx: &mut App) {
-        Self::global(cx).update(cx, |this, cx| {
-            this.0 -= 1;
-            cx.notify();
-        });
-    }
 }

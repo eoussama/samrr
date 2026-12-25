@@ -53,23 +53,8 @@ impl GameView {
 
     /// What is asked before the game is left with its changes.
     pub(crate) fn leaving(&self) -> Question {
-        let name = &self.app.name;
-
-        // What Steam was asked to store is stored whether anyone waits for it or not.
-        if self.task == Some(Task::Store) {
-            return Question {
-                title: format!("Leave {name} while Steam stores?"),
-                explanation: format!(
-                    "{} on the way to Steam, which can no longer be taken back.",
-                    count(self.change_count(), "change is", "changes are"),
-                ),
-                never_mind: "Stay",
-                answer: "Leave".to_owned(),
-            };
-        }
-
         Question {
-            title: format!("Leave {name} without storing?"),
+            title: format!("Leave {} without storing?", self.app.name),
             explanation: self.unstored_text(),
             never_mind: "Keep editing",
             answer: "Discard changes".to_owned(),

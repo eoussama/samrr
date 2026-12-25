@@ -5,8 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{IndexPath, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{IndexPath, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
@@ -19,7 +18,7 @@ use samrr_library::App;
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
 use crate::helpers::{button, count, error_title, notice};
-use crate::services::{Connection, Connector, Pictures, Unanswered, ask};
+use crate::services::{Connection, Connector, Pictures, ask};
 
 /// Whether the window has room for what can be done without.
 pub(crate) fn is_wide(window: &Window) -> bool {
@@ -64,6 +63,9 @@ pub(super) struct Stored {
 
     /// What takes it back, or nothing when nothing does.
     pub undo: Changes,
+
+    /// Whether all of it was done, and Steam took nothing back.
+    is_whole: bool,
 }
 
 /// The game that is open.
@@ -203,6 +205,16 @@ impl GameView {
         self.task.is_some()
     }
 
+    /// Whether Steam is being asked to change something.
+    pub(crate) fn is_changing(&self) -> bool {
+        self.task.is_some_and(|task| task != Task::Load)
+    }
+
+    /// Whether Steam did all of what it was asked for last.
+    pub(crate) fn went_well(&self) -> bool {
+        self.error.is_none() && self.stored.as_ref().is_none_or(|stored| stored.is_whole)
+    }
+
     /// How many statistics have something written in their field that is not allowed.
     pub(super) fn mistake_count(&self) -> usize {
         self.fields
@@ -246,12 +258,6 @@ impl GameView {
         self.error = None;
         cx.notify();
 
-        let name = self.app.name.clone();
-        let is_change = task != Task::Load;
-        if is_change {
-            Unanswered::begin(cx);
-        }
-
         cx.spawn_in(window, async move |this, cx| {
             let answer = ask(connection, move |agent: &mut Agent| {
                 // What was decided about one account is not done to another that signed in since.
@@ -267,22 +273,8 @@ impl GameView {
             })
             .await;
 
-            let error = answer.as_ref().err().map(|error| error.message.clone());
-            let told = this.update(cx, |this, cx| this.finish(task, answer, cx));
-
-            // Without the window, there is nobody to tell and nothing to wait for.
-            let _ = cx.update(|window, cx| {
-                // The game was closed meanwhile, and what became of it is not to be missed.
-                if let Some(error) = error.filter(|_| is_change && told.is_err()) {
-                    let text = format!("{name}: {error}");
-
-                    window.push_notification(Notification::warning(text), cx);
-                }
-
-                if is_change {
-                    Unanswered::end(cx);
-                }
-            });
+            // When the game was closed meanwhile, there is nobody to tell.
+            let _ = this.update(cx, |this, cx| this.finish(task, answer, cx));
         })
         .detach();
     }
@@ -320,6 +312,7 @@ impl GameView {
         Some(Stored {
             text: text.into(),
             undo,
+            is_whole: taken_back.is_empty(),
         })
     }
 

@@ -23,13 +23,26 @@ use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{app_picture, bone, button, difference_mark, error_title, logo, notice};
-use crate::services::{DecodedPictures, Files, Unanswered, apply_appearance};
+use crate::services::{DecodedPictures, Files, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
 
 /// The address that opens Steam.
 const OPEN_STEAM: &str = "steam://open/main";
+
+/// Where the game that is open is left for.
+#[derive(Debug, Clone)]
+enum Way {
+    /// The library.
+    ToLibrary,
+
+    /// Another game.
+    ToGame(App),
+
+    /// Out of the window.
+    Out,
+}
 
 /// Everything in the window: the library, and the game that is open.
 pub struct MainView {
@@ -39,8 +52,11 @@ pub struct MainView {
     /// Whether another game is being chosen while one is open.
     switching: bool,
 
-    /// Whether the window is to be closed once Steam answered.
-    closing: bool,
+    /// Where to go once Steam answered, when that waits for it.
+    waiting: Option<Way>,
+
+    /// Tells when something of the game that is open changed, for as long as it is.
+    watching: Option<Subscription>,
 
     _subscriptions: Vec<Subscription>,
 }
@@ -52,9 +68,6 @@ impl MainView {
 
         let subscriptions = vec![
             cx.subscribe_in(&library, window, Self::on_open),
-            cx.observe_in(&Unanswered::global(cx), window, |this, _, window, cx| {
-                this.close_when_answered(window, cx);
-            }),
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
             cx.observe_window_bounds(window, |_, _, cx| {
                 DecodedPictures::global(cx).update(cx, DecodedPictures::wait_for_rest);
@@ -76,7 +89,8 @@ impl MainView {
             library,
             game: None,
             switching: false,
-            closing: false,
+            waiting: None,
+            watching: None,
             _subscriptions: subscriptions,
         }
     }
@@ -123,82 +137,33 @@ impl MainView {
             .map_or(0, |game| game.read(cx).change_count())
     }
 
-    /// Open a game, unless it is open already. When the one that is open has changes that
-    /// were not stored, ask first.
+    /// Open a game, unless it is open already.
     fn ask_to_open(&mut self, app: App, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .game
-            .as_ref()
-            .is_some_and(|game| game.read(cx).app().id == app.id)
-        {
-            return;
+        let open = self.game.as_ref().map(|game| game.read(cx).app().id);
+
+        if open != Some(app.id) {
+            self.go(Way::ToGame(app), window, cx);
         }
-
-        self.ask_to_discard(window, cx, move |this, window, cx| {
-            this.open(app.clone(), window, cx);
-        });
     }
 
-    /// Open a game in place of the one that is open, whose agent ends with it.
-    fn open(&mut self, app: App, window: &mut Window, cx: &mut Context<Self>) {
-        let app_id = app.id;
-
-        self.game = Some(cx.new(|cx| GameView::new(app, window, cx)));
-        self.library
-            .update(cx, |library, cx| library.set_open(Some(app_id), cx));
-        cx.notify();
-    }
-
-    /// Go back to the library, and end the agent of the game that is open. When it has changes
-    /// that were not stored, ask first.
+    /// Go back to the library, when a game is open.
     fn ask_to_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.game.is_some() {
-            self.ask_to_discard(window, cx, Self::leave);
+            self.go(Way::ToLibrary, window, cx);
         }
     }
 
-    /// Go back to the library.
-    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.game = None;
-        self.library
-            .update(cx, |library, cx| library.set_open(None, cx));
-        self.stop_switching(window, cx);
-        self.library.read(cx).search_focus(cx).focus(window, cx);
-    }
-
-    /// Whether the window may close. When there are changes that were not stored, ask first.
+    /// Whether the window may close at once. Otherwise it is asked about, or waited for.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        // The program ends with its window, and with it whoever talks to Steam.
-        if Unanswered::global(cx).read(cx).is_any() {
-            if !self.closing {
-                let text = "Samrr closes once Steam has answered.";
-
-                window.push_notification(Notification::info(text), cx);
-            }
-
-            self.closing = true;
-            return false;
-        }
-
-        if self.unstored(cx) == 0 {
+        if self.unstored(cx) == 0 && !self.is_changing(cx) {
             return true;
         }
 
         // What is open makes room, be it the settings or another question, and nothing comes of it.
         window.close_all_dialogs(cx);
-        self.ask_to_discard(window, cx, |_, window, _| window.remove_window());
+        self.go(Way::Out, window, cx);
 
         false
-    }
-
-    /// Close the window that was to be closed while Steam was still asked to change something. When
-    /// it did not, that is there to be seen, with what is still not stored.
-    fn close_when_answered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_answered = !Unanswered::global(cx).read(cx).is_any();
-
-        if is_answered && std::mem::take(&mut self.closing) {
-            self.close(window, cx);
-        }
     }
 
     /// Close the window, once nothing would be lost with it.
@@ -208,18 +173,70 @@ impl MainView {
         }
     }
 
-    /// Go on with what leaves the game that is open. When it has changes that were not stored, ask
-    /// first.
-    fn ask_to_discard(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        go_on: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
-    ) {
-        if self.unstored(cx) == 0 {
-            go_on(self, window, cx);
+    /// Whether Steam is being asked to change the game that is open.
+    fn is_changing(&self, cx: &Context<Self>) -> bool {
+        self.game
+            .as_ref()
+            .is_some_and(|game| game.read(cx).is_changing())
+    }
+
+    /// Leave the game that is open, when one is.
+    ///
+    /// While Steam is still changing it, that waits for the answer: the program is what talks to
+    /// Steam, and what went wrong is said in the game and nowhere else. When it has changes that
+    /// were not stored, ask first.
+    fn go(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_changing(cx) {
+            if self.waiting.replace(way).is_none() {
+                let text = "Samrr goes on once Steam has answered.";
+
+                window.push_notification(Notification::info(text), cx);
+            }
+        } else if self.unstored(cx) == 0 {
+            self.gone(&way, window, cx);
         } else if let Some(game) = &self.game {
-            game.read(cx).leaving().ask(go_on, window, cx);
+            game.read(cx).leaving().ask(
+                move |this: &mut Self, window, cx| this.gone(&way, window, cx),
+                window,
+                cx,
+            );
+        }
+    }
+
+    /// Go where it was to be gone once Steam answered, unless something of it went wrong.
+    fn go_on(&mut self, game: &Entity<GameView>, window: &mut Window, cx: &mut Context<Self>) {
+        if game.read(cx).is_changing() {
+            return;
+        }
+
+        if let Some(way) = self.waiting.take()
+            && game.read(cx).went_well()
+        {
+            self.go(way, window, cx);
+        }
+    }
+
+    /// Leave the game that is open, whose agent ends with it.
+    fn gone(&mut self, way: &Way, window: &mut Window, cx: &mut Context<Self>) {
+        let app = match way {
+            Way::Out => return window.remove_window(),
+            Way::ToGame(app) => Some(app.clone()),
+            Way::ToLibrary => None,
+        };
+        let app_id = app.as_ref().map(|app| app.id);
+
+        self.game = app.map(|app| cx.new(|cx| GameView::new(app, window, cx)));
+        self.watching = self.game.as_ref().map(|game| {
+            cx.observe_in(game, window, |this, game, window, cx| {
+                this.go_on(&game, window, cx);
+            })
+        });
+        self.library
+            .update(cx, |library, cx| library.set_open(app_id, cx));
+        self.stop_switching(window, cx);
+
+        if self.game.is_none() {
+            self.library.read(cx).search_focus(cx).focus(window, cx);
         }
     }
 

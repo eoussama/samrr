@@ -260,16 +260,6 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.notifications(cx).len())
     }
 
-    /// Wait until the window says something in its corner.
-    pub fn wait_for_notification(&mut self) {
-        let started = Instant::now();
-
-        while self.notifications() == 0 {
-            assert!(started.elapsed() < PATIENT, "nothing was said");
-            thread::sleep(Duration::from_millis(5));
-        }
-    }
-
     /// Wait until the window is gone.
     pub fn wait_until_closed(&mut self) {
         let started = Instant::now();
