@@ -1,0 +1,45 @@
+//! An app of the library.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use super::AppKind;
+use crate::errors::AppInfoError;
+
+/// Where the artwork of an app is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Artwork {
+    /// A file the client keeps on this computer.
+    File(PathBuf),
+
+    /// An address on Steam's servers.
+    Url(String),
+}
+
+/// An app of the library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct App {
+    /// The number Steam knows it by.
+    pub id: u32,
+
+    /// What the player reads.
+    pub name: String,
+
+    /// What it is.
+    pub kind: AppKind,
+
+    /// The wide picture that stands for it.
+    pub artwork: Artwork,
+}
+
+/// The apps of the library.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppList {
+    /// Every app that was found, by name.
+    pub apps: Vec<App>,
+
+    /// Why some apps may be missing, when the client's own list of them could not be read.
+    pub incomplete: Option<AppInfoError>,
+}
