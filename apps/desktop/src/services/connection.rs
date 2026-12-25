@@ -1,0 +1,100 @@
+//! Talking to Steam without making the window wait.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use gpui_kit::{App, Global};
+use samrr_agent::{Agent, AgentError, AgentErrorKind, agent_command};
+
+/// Starts an agent as an app, or as none.
+type Start = dyn Fn(Option<u32>) -> Result<Agent, AgentError> + Send + Sync;
+
+/// How agents are started.
+#[derive(Clone)]
+pub struct Connector(Arc<Start>);
+
+impl Global for Connector {}
+
+impl Connector {
+    /// Start agents with `start`, which is given the app each of them runs as.
+    pub fn new(
+        start: impl Fn(Option<u32>) -> Result<Agent, AgentError> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(start))
+    }
+
+    /// A connection to Steam as `app_id`, or as no app. Nothing is started before it is used.
+    pub(crate) fn connect(&self, app_id: Option<u32>) -> Connection {
+        Connection(Arc::new(Link {
+            start: self.0.clone(),
+            app_id,
+            agent: Mutex::new(None),
+        }))
+    }
+
+    /// The connector of the app.
+    pub(crate) fn global(cx: &App) -> &Self {
+        cx.global::<Self>()
+    }
+}
+
+impl Default for Connector {
+    /// Start this very program again as each agent.
+    fn default() -> Self {
+        Self::new(|app_id| {
+            let command = agent_command().map_err(|error| AgentError {
+                kind: AgentErrorKind::Other,
+                message: format!("Samrr cannot find its own program: {error}"),
+            })?;
+
+            Agent::start(command, app_id)
+        })
+    }
+}
+
+/// A connection to Steam as one app, whose agent ends once the last copy of it is dropped.
+#[derive(Clone)]
+pub(crate) struct Connection(Arc<Link>);
+
+/// What the copies of a connection share.
+struct Link {
+    start: Arc<Start>,
+    app_id: Option<u32>,
+    agent: Mutex<Option<Agent>>,
+}
+
+impl Connection {
+    /// Ask the agent for something, starting it first when it does not run.
+    ///
+    /// An agent that failed in a way nothing is known about is let go of, so that the next
+    /// question starts a fresh one.
+    fn ask<T>(
+        &self,
+        question: impl FnOnce(&mut Agent) -> Result<T, AgentError>,
+    ) -> Result<T, AgentError> {
+        let mut kept = self.0.agent.lock().unwrap_or_else(PoisonError::into_inner);
+
+        let mut agent = match kept.take() {
+            Some(agent) => agent,
+            None => (self.0.start)(self.0.app_id)?,
+        };
+
+        let answer = question(&mut agent);
+
+        if !answer
+            .as_ref()
+            .is_err_and(|error| error.kind == AgentErrorKind::Other)
+        {
+            *kept = Some(agent);
+        }
+
+        answer
+    }
+}
+
+/// Ask for something on a thread that may wait, and give the answer when it comes.
+pub(crate) async fn ask<T: Send + 'static>(
+    connection: Connection,
+    question: impl FnOnce(&mut Agent) -> Result<T, AgentError> + Send + 'static,
+) -> Result<T, AgentError> {
+    blocking::unblock(move || connection.ask(question)).await
+}

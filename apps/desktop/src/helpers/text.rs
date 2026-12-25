@@ -1,0 +1,60 @@
+//! Putting things into words.
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use samrr_agent::AgentErrorKind;
+
+/// A number of things, in the singular or the plural.
+pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
+    format!("{number} {}", if number == 1 { one } else { many })
+}
+
+/// The day of a time in seconds since 1970, where the player is.
+pub(crate) fn date(seconds: u32) -> String {
+    date_in(seconds, TimeZone::system())
+}
+
+/// The day of a time in seconds since 1970, in a time zone.
+fn date_in(seconds: u32, zone: TimeZone) -> String {
+    Timestamp::from_second(seconds.into()).map_or_default(|time| {
+        time.to_zoned_datetime(zone)
+            .strftime("%-d %b %Y")
+            .to_string()
+    })
+}
+
+/// What an error comes down to, for whoever reads no further.
+pub(crate) fn error_title(kind: AgentErrorKind) -> &'static str {
+    match kind {
+        AgentErrorKind::NotInstalled => "Steam was not found",
+        AgentErrorKind::NotRunning => "Steam is not running",
+        AgentErrorKind::NotOwned => "This game is not on the account",
+        AgentErrorKind::NothingToManage => "Nothing to manage here",
+        AgentErrorKind::Refused => "Steam did not take the changes",
+        AgentErrorKind::Unanswered => "Steam did not answer",
+        AgentErrorKind::Other => "Something went wrong",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_in_the_singular_and_the_plural() {
+        assert_eq!(count(0, "change", "changes"), "0 changes");
+        assert_eq!(count(1, "change", "changes"), "1 change");
+        assert_eq!(count(2, "change", "changes"), "2 changes");
+    }
+
+    #[test]
+    fn a_day_is_the_one_where_the_player_is() {
+        let new_year = 1_735_689_600;
+
+        assert_eq!(date_in(new_year, TimeZone::UTC), "1 Jan 2025");
+        assert_eq!(
+            date_in(new_year, TimeZone::fixed(jiff::tz::offset(-1))),
+            "31 Dec 2024"
+        );
+    }
+}

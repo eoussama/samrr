@@ -1,0 +1,118 @@
+//! The rows of the library.
+
+use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt, h_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{Context, Entity, SharedString, WeakEntity, Window, div, px};
+use samrr_library::App;
+
+use super::view::LibraryView;
+use crate::helpers::picture_frame;
+use crate::services::Pictures;
+
+/// The apps that are shown, a row for each.
+pub(super) struct LibraryDelegate {
+    /// Every app of the library.
+    pub apps: Vec<App>,
+
+    /// The places of those that are shown.
+    pub shown: Vec<usize>,
+
+    /// The app that is open on the other side.
+    pub open: Option<u32>,
+
+    /// The view the list is in, which says what stands in for the rows when there are none.
+    library: WeakEntity<LibraryView>,
+
+    pictures: Entity<Pictures>,
+}
+
+impl LibraryDelegate {
+    /// The rows of `library`, none so far.
+    pub(super) fn new(library: WeakEntity<LibraryView>, pictures: Entity<Pictures>) -> Self {
+        Self {
+            apps: Vec::new(),
+            shown: Vec::new(),
+            open: None,
+            library,
+            pictures,
+        }
+    }
+
+    /// The app on a row.
+    pub(super) fn app(&self, row: usize) -> Option<&App> {
+        self.apps.get(*self.shown.get(row)?)
+    }
+}
+
+impl ListDelegate for LibraryDelegate {
+    type Item = ListItem;
+
+    fn items_count(&self, _: usize, _: &gpui_kit::App) -> usize {
+        self.shown.len()
+    }
+
+    fn render_item(
+        &mut self,
+        index: IndexPath,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<ListItem> {
+        let app = self.app(index.row)?.clone();
+        let is_open = self.open == Some(app.id);
+        let artwork = self
+            .pictures
+            .update(cx, |pictures, _| pictures.artwork(&app.artwork));
+
+        let row = h_flex()
+            .gap_3()
+            .child(picture_frame(artwork, px(77.), px(36.), cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_sm()
+                    .truncate()
+                    .when(is_open, StyledExt::font_semibold)
+                    .child(SharedString::from(app.name)),
+            );
+
+        Some(
+            ListItem::new(("app", app.id))
+                .h(px(48.))
+                .px_2()
+                .rounded(px(6.))
+                .when(is_open, |item| item.bg(cx.theme().sidebar_accent))
+                .child(row),
+        )
+    }
+
+    fn item_accessibility_label(
+        &self,
+        index: IndexPath,
+        _: &gpui_kit::App,
+    ) -> Option<SharedString> {
+        Some(self.app(index.row)?.name.clone().into())
+    }
+
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> impl IntoElement {
+        div().size_full().children(
+            self.library
+                .upgrade()
+                .map(|library| library.update(cx, |library, cx| library.render_nothing_found(cx))),
+        )
+    }
+
+    fn set_selected_index(
+        &mut self,
+        _: Option<IndexPath>,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) {
+        cx.notify();
+    }
+}
