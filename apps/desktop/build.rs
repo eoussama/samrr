@@ -10,7 +10,7 @@ fn main() -> std::io::Result<()> {
             .set_icon("../../assets/icons/icon.ico")
             .set("ProductName", "Samrr")
             .set("FileDescription", "Samrr")
-            .set("LegalCopyright", "EOussama, Apache-2.0")
+            .set("LegalCopyright", "EOussama, MIT")
             .compile()?;
     }
 
