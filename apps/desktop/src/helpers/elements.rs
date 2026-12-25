@@ -175,3 +175,48 @@ pub(crate) fn notice(
                 .child(explanation.into()),
         )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use gpui_kit::{Context, TestAppContext};
+
+    use super::*;
+
+    /// A view with nothing but a picture in its frame.
+    struct Framed(Picture);
+
+    impl Render for Framed {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            picture_frame(self.0.clone(), px(40.), px(20.), IconName::Trophy, cx)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_frame_pulses_only_while_its_picture_comes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            DecodedPictures::init(cx);
+        });
+        let gone = Picture::Ready(Path::new("there is no such file").into());
+        let quads = [Picture::Coming, Picture::Missing, gone].map(|picture| {
+            let (_, cx) = cx.add_window_view(|_, _| Framed(picture));
+            cx.run_until_parked();
+
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                window.painted_quads().len()
+            })
+        });
+
+        // As much again as the frame pulses in it. An icon is painted in another way.
+        let [coming, missing, gone] = quads;
+        assert_eq!(coming, 2 * missing);
+        assert_eq!(gone, missing);
+
+        assert_eq!(kind_icon(AppKind::Demo), IconName::Gamepad2);
+        assert_eq!(kind_icon(AppKind::Mod), IconName::Puzzle);
+        assert_eq!(kind_icon(AppKind::Software), IconName::AppWindow);
+    }
+}

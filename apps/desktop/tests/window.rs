@@ -717,14 +717,17 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn shows_where_everything_will_be_while_steam_is_asked(cx: &mut TestAppContext) {
-    let mut samrr = Samrr::open(cx);
+    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
     assert!(!samrr.is_there("library-loading"));
 
     samrr.click(("app", KEEP));
     assert!(samrr.is_there("game-loading"));
+    assert!(!samrr.is_there("unlocked-count"));
 
     // What does not depend on the game is there already, and works.
     samrr.click_label("Statistics");
+    assert!(samrr.is_there("stats-loading"));
     samrr.click_label("Achievements");
     assert!(samrr.is_there("changes"));
 
@@ -1325,6 +1328,23 @@ fn a_game_is_chosen_in_the_menu_by_its_rows(cx: &mut TestAppContext) {
     samrr.press("down");
     samrr.press("down");
     samrr.press("enter");
-
     samrr.wait_for_game(TIDE);
+
+    // A press that is let go of beside the row opens nothing, nor do the arrow keys after it.
+    samrr.press("ctrl-k");
+    samrr.act(|window, cx| {
+        let row = window.find(("app", KEEP)).bounds().center();
+
+        window.pointer_move(row, None, cx);
+        window.pointer_down(row, MouseButton::Left, cx);
+        window.pointer_up(point(row.x, px(2.)), MouseButton::Left, cx);
+    });
+    samrr.press("down");
+    assert_eq!(samrr.game(|game| game.app().id), TIDE);
+
+    if !samrr.is_there("search-library") {
+        samrr.press("ctrl-k");
+    }
+    samrr.click(("app", KEEP));
+    samrr.wait_for_game(KEEP);
 }

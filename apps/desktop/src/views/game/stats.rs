@@ -260,6 +260,8 @@ fn render_bones(cx: &gpui_kit::App) -> impl IntoElement {
     let line = cx.theme().border;
 
     v_flex()
+        .id("stats-loading")
+        .test_support()
         .size_full()
         .overflow_hidden()
         .children((0..40).map(|row| {
