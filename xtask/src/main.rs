@@ -11,7 +11,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use package::{Packer, cargo};
+use package::{Packer, cargo, run};
 
 /// One thing the workspace is held to.
 struct Step {
@@ -102,7 +102,7 @@ fn main() -> ExitCode {
     for step in steps {
         println!("\n==> {}: {}", step.name, step.about);
 
-        if !run(step) {
+        if run(cargo().args(step.arguments)).is_err() {
             eprintln!("\nThe {} step failed.", step.name);
 
             return ExitCode::FAILURE;
@@ -110,14 +110,6 @@ fn main() -> ExitCode {
     }
 
     ExitCode::SUCCESS
-}
-
-/// Run a step, and tell whether it succeeded.
-fn run(step: &Step) -> bool {
-    cargo()
-        .args(step.arguments)
-        .status()
-        .is_ok_and(|status| status.success())
 }
 
 /// Say what can be asked for.

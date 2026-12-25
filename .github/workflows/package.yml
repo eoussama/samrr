@@ -29,20 +29,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the toolchain pinned by rust-toolchain.toml.
-      - name: Setup Rust
-        run: rustup toolchain install
+      - name: Prepare
+        uses: ./.github/actions/prepare
 
-      - name: Install Linux Libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
-
-      - name: Setup the Audit and the Licenses
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit,cargo-about
+      # The packages are named after the version in here, and the release after its tag.
+      - name: Compare the Version with the Tag
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: grep -Fqx "version = \"${TAG#v}\"" Cargo.toml
 
       # Nothing is released for a system unless all of it passes there.
       - name: Check

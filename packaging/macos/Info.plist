@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>{version}</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>12.0</string>
+	<string>{oldest}</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key>

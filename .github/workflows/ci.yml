@@ -6,6 +6,8 @@ name: Check
 on:
   push:
     branches: [main, develop]
+    # Nothing in these is built.
+    paths-ignore: ['docs/**', '*.md', 'assets/screenshots/**']
   pull_request:
   workflow_dispatch:
 
@@ -27,7 +29,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
 
-    # What breaks on one platform is told apart from what breaks on both.
+    # What breaks on one platform is told apart from what breaks on all of them.
     strategy:
       fail-fast: false
       matrix:
@@ -41,24 +43,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the toolchain pinned by rust-toolchain.toml.
-      - name: Setup Rust
-        run: rustup toolchain install
-
-      # What the window is drawn with. The tests open it without a screen.
-      - name: Install Linux Libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+      - name: Prepare
+        uses: ./.github/actions/prepare
 
       - name: Cache Dependencies
         uses: Swatinem/rust-cache@v2
-
-      - name: Setup the Audit and the Licenses
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit,cargo-about
 
       - name: Check
         run: cargo xtask check

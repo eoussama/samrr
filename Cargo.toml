@@ -53,6 +53,20 @@ undocumented_unsafe_blocks = "deny"
 [profile.dev.package."*"]
 debug = false
 
+# Every test that opens the window has pictures made ready, which takes most of its time in a
+# build that was not made to be fast.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 strip = "symbols"

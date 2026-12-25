@@ -140,7 +140,9 @@ impl Packer<'_> {
         let about = fs::read_to_string(self.root.join("packaging/macos/Info.plist"))?;
         fs::write(
             contents.join("Info.plist"),
-            about.replace("{version}", env!("CARGO_PKG_VERSION")),
+            about
+                .replace("{version}", env!("CARGO_PKG_VERSION"))
+                .replace("{oldest}", env!("MACOSX_DEPLOYMENT_TARGET")),
         )?;
 
         // The signature covers what is in the app, so nothing is put there after it.
@@ -199,7 +201,7 @@ pub(crate) fn cargo() -> Command {
 }
 
 /// Run a command, and fail when it does.
-fn run(command: &mut Command) -> io::Result<()> {
+pub(crate) fn run(command: &mut Command) -> io::Result<()> {
     let status = command.status()?;
 
     if status.success() {
@@ -259,7 +261,8 @@ mod tests {
         if system == "macos" {
             let about = fs::read_to_string(folder.path().join("Samrr.app/Contents/Info.plist"))?;
             assert!(about.contains(env!("CARGO_PKG_VERSION")));
-            assert!(!about.contains("{version}"));
+            assert!(about.contains(env!("MACOSX_DEPLOYMENT_TARGET")));
+            assert!(!about.contains('{'));
         }
 
         files.sort();
