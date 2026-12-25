@@ -3,7 +3,7 @@
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue};
 
 /// The first number of the made-up games, far from those Steam has given out.
-const FIRST: u32 = 900_000_010;
+const FIRST: u32 = 9_000_010;
 
 /// The names of the games that only fill the library.
 const OTHERS: [&str; 22] = [
