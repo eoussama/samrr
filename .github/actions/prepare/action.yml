@@ -18,6 +18,8 @@ runs:
         sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
 
     - name: Setup the Audit and the Licenses
-      uses: taiki-e/install-action@v2
+      # Not by its name alone, which can be made to mean something else, as this runs in a
+      # release. It is v2.
+      uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e
       with:
         tool: cargo-audit,cargo-about
