@@ -65,7 +65,15 @@ impl PictureStore {
         }
 
         let failed = |error: ureq::Error| PictureError::Download(error.to_string());
-        let mut response = self.agent.get(url).call().map_err(failed)?;
+        let mut response = self
+            .agent
+            .get(url)
+            .config()
+            // What starts out secured is not sent on to a place that is not.
+            .https_only(url.starts_with("https:"))
+            .build()
+            .call()
+            .map_err(failed)?;
         let bytes = response
             .body_mut()
             .with_config()

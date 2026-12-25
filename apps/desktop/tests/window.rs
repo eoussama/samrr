@@ -356,6 +356,8 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn what_is_on_its_way_to_steam_is_not_said_to_be_discarded(cx: &mut TestAppContext) {
     let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let state = steam.install().root().join("state.txt");
+    let before = fs::read_to_string(&state).unwrap();
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
@@ -370,6 +372,7 @@ fn what_is_on_its_way_to_steam_is_not_said_to_be_discarded(cx: &mut TestAppConte
     assert!(!samrr.is_a_game_open());
 
     // It arrives all the same.
+    samrr.wait_until(|_, _| fs::read_to_string(&state).is_ok_and(|now| now != before));
     samrr.open_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));
 }

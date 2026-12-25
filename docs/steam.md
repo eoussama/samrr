@@ -23,6 +23,8 @@ So Samrr starts itself again, as an agent, for each game that is opened, and onc
 
 On a Mac the library is loaded only by a program made for the same chip, or for the same half of a library that is made for both. An app that is signed for Apple to check it also has to ask for `com.apple.security.cs.disable-library-validation`, as the library is signed by Valve and not by whoever signs Samrr. The packages are signed by nobody in particular, and need no such thing.
 
+Flatpak and Snap keep Steam in a sandbox. The library found there is loaded outside of it, as any other is, so what can write to that folder can also run with what Samrr may do. These folders are looked in last.
+
 It exports `CreateInterface`, which gives an interface by the name of its version, and `Steam_BGetCallback` and `Steam_FreeLastCallback`, which hand over what the client has to say.
 
 | Interface         | Version                               | What for                                               |

@@ -303,3 +303,23 @@ fn the_doctor_looks_where_the_system_puts_steam() {
         );
     }
 }
+
+#[test]
+fn prints_nothing_a_terminal_would_act_on() {
+    let steam = FakeSteam::new(
+        &[
+            FakeApp::game(10, "Lantern\u{1b}[2J Keep").with_achievement(FakeAchievement::new(
+                "LAMP",
+                "First\u{7} light",
+                "Light a lamp",
+            )),
+        ],
+    );
+
+    assert_eq!(succeed(&steam, &["games"]), "        10  Lantern[2J Keep\n");
+    assert!(succeed(&steam, &["show", "10"]).contains("LAMP  First light: Light a lamp"));
+
+    // Written as JSON it is all there, and harmless.
+    let games = succeed(&steam, &["games", "--json"]);
+    assert!(games.contains(r"Lantern\u001b[2J Keep"));
+}

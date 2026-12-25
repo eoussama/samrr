@@ -30,11 +30,14 @@ fn json(value: &impl Serialize) -> Result<String, Failure> {
 }
 
 /// Print a text. One that is read only in part, as by `head`, is no failure.
+///
+/// What games call things is printed as it is but for what a terminal would act on.
 fn print(text: &str) -> Result<(), Failure> {
     let mut output = io::stdout().lock();
+    let harmless = text.replace(|letter: char| letter.is_control() && letter != '\n', "");
 
     match output
-        .write_all(text.as_bytes())
+        .write_all(harmless.as_bytes())
         .and_then(|()| output.flush())
     {
         Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error.into()),
