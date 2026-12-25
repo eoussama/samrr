@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::Path;
+use std::process;
 
 use crate::consts::PROBE_FILE;
 use crate::error::StorageError;
@@ -20,12 +21,21 @@ pub(crate) fn is_writable(folder: &Path) -> bool {
     probe(folder).is_ok()
 }
 
-/// Write a file in a folder, and remove it again.
+/// Write a file in a folder, and remove it again. Another Samrr that does the same at the same
+/// time has another name for it.
 fn probe(folder: &Path) -> io::Result<()> {
-    let file = folder.join(PROBE_FILE);
+    let file = folder.join(format!("{PROBE_FILE}-{}", process::id()));
 
-    fs::write(&file, "")?;
+    create(&file)?;
     fs::remove_file(file)
+}
+
+/// Make a file that was not there. One that is left of a time that broke off is removed first, and
+/// so is a link, which would lead elsewhere.
+fn create(path: &Path) -> io::Result<File> {
+    let _ = fs::remove_file(path);
+
+    File::create_new(path)
 }
 
 /// Whether two paths lead to one folder, as when one of them goes through a link.
@@ -87,10 +97,7 @@ pub(crate) fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
 fn put(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let unfinished = path.with_extension("part");
 
-    // One that is there is of a time that broke off, or a link that would lead elsewhere.
-    let _ = fs::remove_file(&unfinished);
-
-    File::create_new(&unfinished)
+    create(&unfinished)
         .and_then(|mut file| write(&mut file))
         .and_then(|()| fs::rename(&unfinished, path))
         .inspect_err(|_| drop(fs::remove_file(&unfinished)))

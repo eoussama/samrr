@@ -16,5 +16,6 @@ pub(crate) const SETTINGS_FILE: &str = "settings.json";
 /// The folder of the pictures that were downloaded.
 pub(crate) const PICTURES_FOLDER: &str = "pictures";
 
-/// A file that is written and removed to find out whether a folder can be written.
+/// What a file is called that is written and removed to find out whether a folder can be written,
+/// followed by the number of the program.
 pub(crate) const PROBE_FILE: &str = ".samrr-probe";

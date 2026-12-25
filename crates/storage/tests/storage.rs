@@ -72,6 +72,12 @@ fn save(storage: &Storage) {
     fs::write(storage.pictures().join("b.jpg"), "b").unwrap();
 }
 
+/// The name of the file that is written to try a folder. Something that has it already, and does
+/// not go, is as if nothing could be written there.
+fn probe() -> String {
+    format!(".samrr-probe-{}", std::process::id())
+}
+
 /// What a file says.
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap()
@@ -418,7 +424,7 @@ fn a_picture_that_does_not_go_along_stays_where_it_was() {
 fn a_folder_that_is_there_is_not_yet_one_that_can_be_written() {
     let computer = Computer::new();
     // What is written to try it is in the way of itself, as if nothing could be.
-    fs::create_dir_all(computer.path("app/samrr-data/.samrr-probe")).unwrap();
+    fs::create_dir_all(computer.path("app/samrr-data").join(probe())).unwrap();
 
     let storage = computer.start();
 
@@ -502,7 +508,7 @@ fn a_choice_that_the_next_start_would_not_find_is_not_made() {
     save(&computer.start().move_to(Place::Folder(first)).unwrap());
 
     // From here on nothing can be written beside the program, where the first choice is.
-    fs::create_dir(computer.path("app/.samrr-probe")).unwrap();
+    fs::create_dir(computer.path("app").join(probe())).unwrap();
     let storage = computer.start();
     assert!(matches!(
         storage.move_to(Place::Folder(second)),
@@ -521,7 +527,11 @@ fn nothing_is_written_through_a_link_that_somebody_left() {
     fs::write(&elsewhere, "not ours").unwrap();
     std::os::unix::fs::symlink(&elsewhere, computer.path("app/note.part")).unwrap();
 
+    std::os::unix::fs::symlink(&elsewhere, computer.path("app").join(probe())).unwrap();
+
     write_whole(&computer.path("app/note.json"), b"ours").unwrap();
+    assert_eq!(computer.start().problem(), None);
+    computer.start().move_to(Place::Profile).unwrap();
 
     assert_eq!(read(&elsewhere), "not ours");
     assert_eq!(read(&computer.path("app/note.json")), "ours");

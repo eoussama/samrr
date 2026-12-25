@@ -1,9 +1,11 @@
 //! The folder pictures are kept in.
 
+use std::fs::{self, File};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use std::{fs, process};
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
@@ -104,7 +106,10 @@ impl PictureStore {
             .join(format!(".{}-{number}.part", process::id()));
 
         fs::create_dir_all(&self.folder)?;
-        fs::write(&unfinished, bytes)
+        // One that is there is of a program that broke off, or a link that would lead elsewhere.
+        let _ = fs::remove_file(&unfinished);
+        File::create_new(&unfinished)
+            .and_then(|mut file| file.write_all(bytes))
             .and_then(|()| fs::rename(&unfinished, path))
             .inspect_err(|_| drop(fs::remove_file(&unfinished)))
     }

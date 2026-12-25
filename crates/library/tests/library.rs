@@ -468,7 +468,10 @@ fn passes_over_an_app_that_reads_badly() {
             2,
             write_binary(&Section::new().with("appinfo", Section::new().with("appid", 2))),
         ),
-        (3, write_binary(&Section::new().with("something else", 3))),
+        (
+            3,
+            write_binary(&Section::new().with("something else", Section::new())),
+        ),
     ] {
         bytes.extend(app_id.to_le_bytes());
         bytes.extend(u32::try_from(40 + body.len()).unwrap().to_le_bytes());
