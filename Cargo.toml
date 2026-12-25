@@ -14,7 +14,9 @@ publish = false
 [workspace.dependencies]
 samrr-keyvalues = { path = "crates/keyvalues" }
 
+tempfile = "3"
 thiserror = "2"
+windows-registry = "0.101"
 
 [workspace.lints.rust]
 missing_docs = "warn"

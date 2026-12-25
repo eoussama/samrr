@@ -1,0 +1,103 @@
+//! Which Steam is chosen among the folders it may be in, and the way to its files.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use samrr_locate::{LocateError, SteamInstall, first_install};
+use tempfile::{TempDir, tempdir};
+
+/// A folder with a Steam in each of `whole`, and only a leftover folder in each of `leftover`.
+fn computer(whole: &[&str], leftover: &[&str]) -> TempDir {
+    let computer = tempdir().unwrap();
+
+    for name in whole {
+        let library = SteamInstall::new(computer.path().join(name))
+            .client_library()
+            .to_path_buf();
+
+        fs::create_dir_all(library.parent().unwrap()).unwrap();
+        fs::write(library, "").unwrap();
+    }
+
+    for name in leftover {
+        fs::create_dir_all(computer.path().join(name)).unwrap();
+    }
+
+    computer
+}
+
+/// The folders `names` of a computer, in order.
+fn roots(computer: &TempDir, names: &[&str]) -> Vec<PathBuf> {
+    names
+        .iter()
+        .map(|name| computer.path().join(name))
+        .collect()
+}
+
+#[test]
+fn takes_the_first_folder_that_has_steam() {
+    let computer = computer(&["second", "third"], &[]);
+
+    let install = first_install(roots(&computer, &["first", "second", "third"]), None).unwrap();
+
+    assert_eq!(install.root(), computer.path().join("second"));
+}
+
+#[test]
+fn passes_over_a_folder_an_uninstalled_steam_left_behind() {
+    let computer = computer(&["second"], &["first"]);
+
+    let install = first_install(roots(&computer, &["first", "second"]), None).unwrap();
+
+    assert_eq!(install.root(), computer.path().join("second"));
+}
+
+#[test]
+fn tells_a_steam_that_is_not_there_from_one_that_is_not_whole() {
+    let computer = computer(&[], &["leftover"]);
+
+    assert_eq!(
+        first_install(roots(&computer, &["a", "b"]), None),
+        Err(LocateError::NotInstalled)
+    );
+    assert_eq!(first_install([], None), Err(LocateError::NotInstalled));
+    assert_eq!(
+        first_install(roots(&computer, &["a", "leftover"]), None),
+        Err(LocateError::MissingClient {
+            root: computer.path().join("leftover")
+        }),
+    );
+}
+
+#[test]
+fn takes_the_client_library_it_is_told_to() {
+    let computer = computer(&[], &["steam"]);
+    let library = computer.path().join("elsewhere");
+    fs::write(&library, "").unwrap();
+
+    let install = first_install(roots(&computer, &["steam"]), Some(&library)).unwrap();
+
+    assert_eq!(install.root(), computer.path().join("steam"));
+    assert_eq!(install.client_library(), library);
+}
+
+#[test]
+fn knows_the_way_to_the_files_of_steam() {
+    let install = SteamInstall::new("steam");
+    let path = |relative: &str| Path::new("steam").join(relative);
+
+    assert_eq!(install.app_info(), path("appcache/appinfo.vdf"));
+    assert_eq!(
+        install.schema(480),
+        path("appcache/stats/UserGameStatsSchema_480.bin")
+    );
+    assert_eq!(install.library_cache(), path("appcache/librarycache"));
+    assert_eq!(
+        install.library_folders(),
+        path("steamapps/libraryfolders.vdf")
+    );
+    assert_eq!(
+        install.local_config(22),
+        path("userdata/22/config/localconfig.vdf")
+    );
+}
