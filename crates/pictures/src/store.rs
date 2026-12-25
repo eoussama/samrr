@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use std::{fs, process};
 
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+
 use crate::error::PictureError;
 
 /// How long a picture may take to download, from the first word to the last byte.
@@ -29,6 +31,7 @@ impl PictureStore {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
+            .tls_config(tls())
             .user_agent(concat!("samrr/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();
@@ -96,6 +99,18 @@ impl PictureStore {
         fs::write(&unfinished, bytes)
             .and_then(|()| fs::rename(&unfinished, path))
             .inspect_err(|_| drop(fs::remove_file(&unfinished)))
+    }
+}
+
+/// The TLS that is part of the system on Windows and macOS, and of this program on Linux.
+fn tls() -> TlsConfig {
+    if cfg!(any(windows, target_vendor = "apple")) {
+        TlsConfig::builder()
+            .provider(TlsProvider::NativeTls)
+            .root_certs(RootCerts::PlatformVerifier)
+            .build()
+    } else {
+        TlsConfig::default()
     }
 }
 
