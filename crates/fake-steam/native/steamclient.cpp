@@ -74,8 +74,20 @@ struct State {
 State g_state;
 Stats g_current;
 bool g_received = false;
-std::deque<std::pair<int, std::vector<uint8_t>>> g_callbacks;
-std::chrono::steady_clock::time_point g_told;
+
+// Something the client says, and when it did.
+struct Callback {
+    int kind;
+    std::vector<uint8_t> bytes;
+    std::chrono::steady_clock::time_point told = std::chrono::steady_clock::now();
+};
+
+std::deque<Callback> g_callbacks;
+
+// What whoever talks to the client holds on to. A real one takes a program that does not let go
+// of these for one that still runs.
+bool g_has_pipe = false;
+bool g_has_user = false;
 bool g_callback_taken = false;
 
 bool has(const char* option) { return g_state.options.count(option) > 0; }
@@ -170,22 +182,25 @@ template <typename T>
 void tell(const T& callback) {
     std::vector<uint8_t> bytes(sizeof(T));
     std::memcpy(bytes.data(), &callback, sizeof(T));
-    g_told = std::chrono::steady_clock::now();
-    g_callbacks.emplace_back(T::kKind, std::move(bytes));
+    g_callbacks.push_back(Callback{T::kKind, std::move(bytes)});
 }
 
 // Say something that breaks off half way, as nothing promises that it does not.
 template <typename T>
 void tell_half(const T& callback) {
     tell(callback);
-    g_callbacks.back().second.resize(sizeof(T) / 2);
+    g_callbacks.back().bytes.resize(sizeof(T) / 2);
 }
 
 class User final : public IUser {
 public:
     HSteamUser GetHSteamUser() override { return kUser; }
     bool BLoggedOn() override { return !has("offline"); }
-    SteamId GetSteamID() override { return SteamId{kAccount}; }
+    SteamId GetSteamID() override { return SteamId{account_}; }
+
+private:
+    // Kept in the object, so that it matters which one is asked.
+    uint64_t account_ = kAccount;
 } g_user;
 
 class UserStats final : public IUserStats {
@@ -281,10 +296,12 @@ public:
 
         // Another game's word comes first, which is not to be taken for this one's, after
         // something else that says nothing.
-        g_callbacks.emplace_back(kSomethingElse, std::vector<uint8_t>{});
+        g_callbacks.push_back(Callback{kSomethingElse, {}});
         tell_half(StatsReceived{game_id(app), kFail, SteamId{kAccount}});
         tell(StatsReceived{game_id(app + 1), kFail, SteamId{kAccount}});
         tell(StatsReceived{game_id(app), owned ? kOk : kFail, SteamId{kAccount}});
+        // The same game is asked about for friends, whose answers are not the player's.
+        tell(StatsReceived{game_id(app), kInvalidParam, SteamId{kAccount + 1}});
         return 1;
     }
 
@@ -349,6 +366,10 @@ public:
     int GetAppData(uint32_t app, const char* key, char* value, int length) override {
         const auto found = g_state.data.find({app, key});
         if (found == g_state.data.end() || length <= 0) {
+            // Nothing promises that the buffer is left alone.
+            if (length > 1) {
+                std::snprintf(value, static_cast<size_t>(length), "?");
+            }
             return 0;
         }
 
@@ -393,17 +414,29 @@ public:
             std::printf("Setting breakpad minidump AppID = %u\nCAppInfoCache", running_app());
             std::fflush(stdout);
         }
-        return has("no-pipe") ? 0 : kPipe;
+        if (has("no-pipe") || g_has_pipe) {
+            return 0;
+        }
+        g_has_pipe = true;
+        return kPipe;
     }
 
-    bool BReleaseSteamPipe(HSteamPipe pipe) override { return pipe == kPipe; }
+    bool BReleaseSteamPipe(HSteamPipe pipe) override {
+        // It is still in use for as long as the user is.
+        g_has_pipe = g_has_pipe && (pipe != kPipe || g_has_user);
+        return !g_has_pipe;
+    }
 
     HSteamUser ConnectToGlobalUser(HSteamPipe pipe) override {
-        return pipe != kPipe || has("no-user") ? 0 : kUser;
+        g_has_user = pipe == kPipe && !has("no-user");
+        return g_has_user ? kUser : 0;
     }
 
     HSteamUser CreateLocalUser(HSteamPipe*, int) override { return 0; }
-    void ReleaseUser(HSteamPipe, HSteamUser) override {}
+    void ReleaseUser(HSteamPipe pipe, HSteamUser user) override {
+        // Letting go of a user there never was leaves the client in a state of its own.
+        g_has_user = pipe != kPipe || user != kUser;
+    }
 
     IUser* GetISteamUser(HSteamUser user, HSteamPipe pipe, const char* version) override {
         return knows(user, pipe, version, "SteamUser012") ? &g_user : nullptr;
@@ -471,12 +504,15 @@ EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamA
     if (pipe != kPipe || g_callbacks.empty() || g_callback_taken) {
         return false;
     }
-    if (has("slow") && std::chrono::steady_clock::now() - g_told < kSlow) {
+    if (has("slow") && std::chrono::steady_clock::now() - g_callbacks.front().told < kSlow) {
         return false;
     }
 
-    auto& [kind, bytes] = g_callbacks.front();
-    *message = CallbackMessage{kUser, kind, bytes.data(), static_cast<int>(bytes.size())};
+    auto& [kind, bytes, told] = g_callbacks.front();
+    // One that says nothing may still claim a length.
+    *message = bytes.empty()
+                   ? CallbackMessage{kUser, kind, nullptr, 4}
+                   : CallbackMessage{kUser, kind, bytes.data(), static_cast<int>(bytes.size())};
     g_callback_taken = true;
     return true;
 }

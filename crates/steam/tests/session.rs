@@ -450,3 +450,67 @@ fn a_session_can_be_printed_without_looking_into_the_client() {
         |session| assert!(format!("{session:?}").contains("Interface(0x")),
     );
 }
+
+#[test]
+fn waits_for_a_client_that_takes_its_time() {
+    with_session(
+        "waits_for_a_client_that_takes_its_time",
+        Some(APP),
+        &["slow"],
+        |session| {
+            assert_eq!(session.receive_stats(PATIENT), Ok(()));
+            assert_eq!(session.store(PATIENT), Ok(()));
+        },
+    );
+}
+
+/// What the fake client is told, which it reads again with every connection.
+fn tell_client(change: impl FnOnce(String) -> String) {
+    let state = std::env::var_os("FAKE_STEAM_STATE").unwrap();
+    let said = std::fs::read_to_string(&state).unwrap();
+
+    std::fs::write(state, change(said)).unwrap();
+}
+
+#[test]
+fn an_answer_to_an_earlier_question_is_not_taken_for_a_later_one() {
+    in_own_process(
+        "an_answer_to_an_earlier_question_is_not_taken_for_a_later_one",
+        &FakeSteam::with_options(&apps(), &["slow"]),
+        Some(APP),
+        |library| {
+            let session = Session::connect(library).unwrap();
+            session.receive_stats(PATIENT).unwrap();
+            assert_eq!(
+                session.store(BRIEF),
+                Err(SteamError::TimedOut { waited: BRIEF })
+            );
+            drop(session);
+
+            // The answer comes once nobody waits for it any more, and says that all went well.
+            std::thread::sleep(Duration::from_millis(500));
+            tell_client(|said| format!("option\treject-store\n{said}"));
+
+            let session = Session::connect(library).unwrap();
+            assert_eq!(session.store(PATIENT), Err(SteamError::StoreRejected));
+        },
+    );
+}
+
+#[test]
+fn lets_go_of_the_client_once_it_is_done() {
+    in_own_process(
+        "lets_go_of_the_client_once_it_is_done",
+        &FakeSteam::with_options(&apps(), &["no-user"]),
+        None,
+        |library| {
+            // With nobody signed in there is no user to let go of, and with somebody there is.
+            assert!(Session::connect(library).is_err());
+            tell_client(|said| said.replace("option\tno-user\n", ""));
+
+            for _ in 0..2 {
+                assert!(Session::connect(library).is_ok());
+            }
+        },
+    );
+}
