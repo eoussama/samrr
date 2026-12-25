@@ -201,19 +201,6 @@ fn lists_the_same_from_the_one_file_older_clients_write() {
 }
 
 #[test]
-fn prefers_the_many_files_over_one_that_was_left_behind() {
-    let steam = FakeSteam::new(&apps());
-    let account = owner(&[10, 20]);
-
-    write(&steam.install().app_info(), [1, 2, 3, 4, 0, 0, 0, 0]);
-
-    let list = list_apps(&library(&steam, &account));
-
-    assert_eq!(list.apps.len(), 2);
-    assert_eq!(list.incomplete, None);
-}
-
-#[test]
 fn a_damaged_file_leaves_the_others_be() {
     let steam = FakeSteam::new(&apps());
     let account = owner(&[10, 20, 30]);
@@ -649,4 +636,21 @@ fn knows_the_kinds_and_the_systems_steam_names() {
         assert_eq!(System::from_steam(system).unwrap().name(), name);
     }
     assert_eq!(System::from_steam("beos"), None);
+}
+
+#[test]
+fn reads_the_old_list_too_while_it_is_there() {
+    let steam = FakeSteam::new(&apps()[..1]);
+    let account = owner(&[10, 20]);
+    let renamed = FakeApp::game(10, "An older name");
+    write(
+        &steam.install().app_info(),
+        app_info_file(AppInfoVersion::V29, &[renamed, apps()[1].clone()]),
+    );
+
+    let list = list_apps(&library(&steam, &account));
+
+    // What the new one says comes first.
+    assert_eq!(names(&list), ["Lantern Keep", "tidebreaker"]);
+    assert_eq!(list.incomplete, None);
 }

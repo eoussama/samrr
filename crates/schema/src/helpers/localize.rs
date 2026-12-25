@@ -26,5 +26,10 @@ pub(crate) fn localized(display: Option<&Section>, key: &str, language: &str) ->
 
 /// Whether a text is one a player can read, rather than empty or the name of a missing one.
 fn is_written(text: &str) -> bool {
-    !text.trim().is_empty() && !text.starts_with('#')
+    // Such a name is one word with letters in it, unlike `#1` or `#1 Fan`.
+    let is_name = text.starts_with('#')
+        && text.contains(char::is_alphabetic)
+        && !text.contains(char::is_whitespace);
+
+    !text.trim().is_empty() && !is_name
 }

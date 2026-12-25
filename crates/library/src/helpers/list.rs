@@ -44,7 +44,10 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
 
     for path in app_info_files(library.install) {
         let read = read_apps(&path, library.account, |app_id, info| {
-            listed.insert(app_id);
+            if !listed.insert(app_id) {
+                return;
+            }
+
             systems.extend(
                 info.at(&["common", "oslist"])
                     .and_then(Value::to_text)
@@ -121,8 +124,9 @@ fn read_apps<A: Account>(
 
 /// Every file in which the client keeps what it knows about its apps.
 ///
-/// Those of a folder when it has them, and the one that older clients write otherwise. That one
-/// is also what is said to be missing when there is nothing at all.
+/// Those of a folder, and after them the one that older clients write. The client removes that one
+/// once it has split it, so where both are there it may not have come to the end. It is also what
+/// is said to be missing when there is nothing at all.
 fn app_info_files(install: &SteamInstall) -> Vec<PathBuf> {
     let mut parts: Vec<_> = fs::read_dir(install.app_info_parts())
         .into_iter()
@@ -131,12 +135,14 @@ fn app_info_files(install: &SteamInstall) -> Vec<PathBuf> {
         .filter(|path| path.extension().is_some_and(|extension| extension == "vdf"))
         .collect();
 
-    if parts.is_empty() {
-        return vec![install.app_info()];
-    }
-
     // A folder is listed in any order, and the same answer is wanted every time.
     parts.sort();
+
+    let whole = install.app_info();
+    if parts.is_empty() || whole.exists() {
+        parts.push(whole);
+    }
+
     parts
 }
 

@@ -343,3 +343,22 @@ fn achievements_are_known_by_the_name_of_their_kind_or_by_its_number() {
         assert_eq!(schema.achievements.len(), 1, "{kind:?}");
     }
 }
+
+#[test]
+fn a_name_that_starts_with_a_number_sign_is_a_name() {
+    let read_name = |name: &str| {
+        let display = Section::new().with("name", name);
+        let bit = Section::new().with("name", "ACH").with("display", display);
+
+        read(Section::new().with("1", achievements([bit]))).achievements[0]
+            .name
+            .clone()
+    };
+
+    assert_eq!(read_name("#1 Fan"), "#1 Fan");
+    assert_eq!(read_name("#1"), "#1");
+    assert_eq!(read_name("Winner #1"), "Winner #1");
+
+    // One that was never filled in is told by the id.
+    assert_eq!(read_name("#ACH_1_NAME"), "ACH");
+}
