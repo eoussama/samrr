@@ -1,0 +1,248 @@
+//! Where everything is.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::{env, fs, io};
+
+use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
+use crate::error::StorageError;
+use crate::files::{is_writable, move_pictures, prepare, remove_empty};
+use crate::homes::Homes;
+use crate::place::Place;
+
+/// Where everything is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Storage {
+    homes: Homes,
+
+    /// The place the player chose.
+    place: Place,
+
+    /// The folders in use, which are those of another place when there is a problem with it.
+    folders: Folders,
+
+    /// Why the place the player chose is not in use, when it is not.
+    problem: Option<StorageError>,
+}
+
+/// The folders of a place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Folders {
+    /// The folder settings are in.
+    settings: PathBuf,
+
+    /// The folder what can be downloaded again is in.
+    cache: PathBuf,
+}
+
+impl Storage {
+    /// Find the place the player chose, and make it ready.
+    ///
+    /// A place that cannot be used now is made up for by the profile of the user, and the
+    /// choice is left as it is: the disk it is on may be back the next time.
+    #[must_use]
+    pub fn open(homes: Homes) -> Self {
+        let place = read_note(&homes);
+
+        let (folders, problem) = match usable(&homes, &place) {
+            Ok(folders) => (folders, None),
+            Err(problem) => {
+                let folders = usable(&homes, &Place::Profile).unwrap_or_else(|_| {
+                    // Even without a profile there is a folder for what does not have to last.
+                    let folder = env::temp_dir().join("samrr");
+
+                    Folders {
+                        settings: folder.clone(),
+                        cache: folder,
+                    }
+                });
+
+                (folders, Some(problem))
+            }
+        };
+
+        Self {
+            homes,
+            place,
+            folders,
+            problem,
+        }
+    }
+
+    /// The place the player chose.
+    #[must_use]
+    pub fn place(&self) -> &Place {
+        &self.place
+    }
+
+    /// Why the place the player chose is not in use, when it is not.
+    #[must_use]
+    pub fn problem(&self) -> Option<&StorageError> {
+        self.problem.as_ref()
+    }
+
+    /// The folder that is in use.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folders.settings
+    }
+
+    /// The file of the settings.
+    #[must_use]
+    pub fn settings(&self) -> PathBuf {
+        self.folders.settings.join(SETTINGS_FILE)
+    }
+
+    /// The folder of the pictures that were downloaded.
+    #[must_use]
+    pub fn pictures(&self) -> PathBuf {
+        self.folders.cache.join(PICTURES_FOLDER)
+    }
+
+    /// Move everything to another place, and remember it.
+    ///
+    /// Nothing may be written to the settings or the pictures meanwhile. This copies files, so
+    /// it can take a while.
+    ///
+    /// # Errors
+    ///
+    /// A [`StorageError`] when the place cannot be used or the choice cannot be saved, with
+    /// everything left where it was.
+    pub fn move_to(&self, place: Place) -> Result<Self, StorageError> {
+        let folders = usable(&self.homes, &place)?;
+        let next = Self {
+            homes: self.homes.clone(),
+            place,
+            folders,
+            problem: None,
+        };
+        let moves = next.folders != self.folders;
+
+        // Everything the next start needs is there before anything here is given up.
+        if moves && self.settings().exists() {
+            fs::copy(self.settings(), next.settings()).map_err(|error| {
+                StorageError::NotWritable {
+                    folder: next.folders.settings.clone(),
+                    reason: error.to_string(),
+                }
+            })?;
+        }
+
+        write_note(&self.homes, &next.place).map_err(|error| StorageError::NotNoted {
+            reason: error.to_string(),
+        })?;
+
+        if moves {
+            move_pictures(&self.pictures(), &next.pictures());
+
+            // The new ones are in use from here on. An old file that stays does no harm.
+            let _ = fs::remove_file(self.settings());
+            remove_empty([
+                self.pictures().as_path(),
+                self.folders.cache.as_path(),
+                self.folders.settings.as_path(),
+            ]);
+        }
+
+        Ok(next)
+    }
+}
+
+/// The folders of a place, once they are there and can be written.
+fn usable(homes: &Homes, place: &Place) -> Result<Folders, StorageError> {
+    let folders = match place {
+        Place::Program => {
+            let folder = homes
+                .program
+                .as_ref()
+                .ok_or(StorageError::Unknown)?
+                .join(DATA_FOLDER);
+
+            Folders {
+                settings: folder.clone(),
+                cache: folder,
+            }
+        }
+        Place::Profile => Folders {
+            settings: homes.config.clone().ok_or(StorageError::Unknown)?,
+            cache: homes.cache.clone().ok_or(StorageError::Unknown)?,
+        },
+        Place::Folder(folder) => {
+            // Making one that is gone would hide that the disk it is on is.
+            if !folder.is_dir() {
+                return Err(StorageError::Missing {
+                    folder: folder.clone(),
+                });
+            }
+
+            let folder = data_folder_in(folder);
+
+            Folders {
+                settings: folder.clone(),
+                cache: folder,
+            }
+        }
+    };
+
+    prepare(&folders.settings)?;
+    prepare(&folders.cache)?;
+
+    Ok(folders)
+}
+
+/// The folder everything is in, in a folder that was chosen: one of its own, so that nothing
+/// is mixed up, or the chosen one itself when it is one that Samrr made before.
+fn data_folder_in(folder: &Path) -> PathBuf {
+    if folder.file_name() == Some(OsStr::new(DATA_FOLDER)) {
+        folder.to_owned()
+    } else {
+        folder.join(DATA_FOLDER)
+    }
+}
+
+/// The place that was chosen, or the first one when none was.
+///
+/// The note in the profile only counts for a program whose own folder cannot be written.
+/// Otherwise the choice made for one copy of Samrr would lead another one away.
+fn read_note(homes: &Homes) -> Place {
+    let read = |note: PathBuf| serde_json::from_slice(&fs::read(note).ok()?).ok();
+
+    let beside = homes
+        .program
+        .as_ref()
+        .and_then(|folder| read(folder.join(NOTE_FILE)));
+
+    beside
+        .or_else(|| {
+            if homes.program.as_deref().is_some_and(is_writable) {
+                return None;
+            }
+
+            read(homes.config.as_ref()?.join(PROFILE_NOTE_FILE))
+        })
+        .unwrap_or_default()
+}
+
+/// Write down the place that was chosen, or remove the note when it is the first one.
+fn write_note(homes: &Homes, place: &Place) -> io::Result<()> {
+    let beside = homes.program.as_ref().filter(|folder| is_writable(folder));
+
+    let note = match (beside, &homes.config) {
+        (Some(folder), _) => folder.join(NOTE_FILE),
+        (None, Some(folder)) => {
+            fs::create_dir_all(folder)?;
+
+            folder.join(PROFILE_NOTE_FILE)
+        }
+        (None, None) => return Err(io::Error::other("there is no folder for it")),
+    };
+
+    if *place == Place::Program {
+        return match fs::remove_file(note) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    }
+
+    fs::write(note, serde_json::to_vec_pretty(place)?)
+}
