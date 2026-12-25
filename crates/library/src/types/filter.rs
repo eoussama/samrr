@@ -7,7 +7,8 @@ use super::AppKind;
 /// Which apps are shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppFilter {
-    /// What is looked for in the name of an app, whatever the case, or its whole number.
+    /// What is looked for in the name of an app, whatever the case, or its whole number, which
+    /// finds it whatever else is shown.
     pub query: String,
 
     /// The kinds that are shown.

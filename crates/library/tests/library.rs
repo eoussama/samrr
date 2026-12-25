@@ -395,6 +395,7 @@ fn reads_the_files_the_apps_are_split_over() {
 
             file.read_all(|_| true)
                 .map(|(app_id, info)| {
+                    let info = info.unwrap();
                     let name = info.at(&["common", "name"]).and_then(Value::as_str);
 
                     (app_id, name.unwrap().to_owned())
@@ -415,13 +416,16 @@ fn reads_the_files_the_apps_are_split_over() {
         .into_iter()
         .flat_map(u32::to_le_bytes)
         .collect();
-    assert_eq!(app_ids(&AppInfoFile::open(&empty).unwrap()), [] as [u32; 0]);
+    let empty = AppInfoFile::open(&empty).unwrap();
+    assert_eq!(app_ids(&empty), [] as [u32; 0]);
+    assert!(empty.is_whole());
 
     // Wherever one ends too soon, it is refused or gives no app, and never more than that.
     let (_, whole) = &parts[0];
     for end in 0..whole.len() - 1 {
         if let Ok(file) = AppInfoFile::open(&whole[..end]) {
             assert_eq!(app_ids(&file), [] as [u32; 0], "cut at {end}");
+            assert!(!file.is_whole(), "cut at {end}");
         }
     }
 }
@@ -430,9 +434,15 @@ fn reads_the_files_the_apps_are_split_over() {
 fn a_file_that_is_cut_short_gives_the_apps_before_the_cut() {
     let bytes = app_info_file(AppInfoVersion::V28, &apps()[..2]);
 
-    let file = AppInfoFile::open(&bytes[..bytes.len() - 30]).unwrap();
+    assert!(AppInfoFile::open(&bytes).unwrap().is_whole());
 
-    assert_eq!(app_ids(&file), [10]);
+    // Within the second app, and right before the number that says there are no more.
+    for (end, apps) in [(30, vec![10]), (4, vec![10, 20])] {
+        let file = AppInfoFile::open(&bytes[..bytes.len() - end]).unwrap();
+
+        assert_eq!(app_ids(&file), apps);
+        assert!(!file.is_whole());
+    }
 }
 
 #[test]
@@ -459,6 +469,7 @@ fn passes_over_an_app_that_reads_badly() {
             2,
             write_binary(&Section::new().with("appinfo", Section::new().with("appid", 2))),
         ),
+        (3, write_binary(&Section::new().with("something else", 3))),
     ] {
         bytes.extend(app_id.to_le_bytes());
         bytes.extend(u32::try_from(40 + body.len()).unwrap().to_le_bytes());
@@ -468,12 +479,60 @@ fn passes_over_an_app_that_reads_badly() {
 
     let file = AppInfoFile::open(&bytes).unwrap();
 
-    assert_eq!(
-        file.read_all(|_| true)
-            .map(|(id, _)| id)
-            .collect::<Vec<_>>(),
-        [2]
-    );
+    let read: Vec<_> = file
+        .read_all(|_| true)
+        .map(|(id, info)| (id, info.is_some()))
+        .collect();
+    assert_eq!(read, [(1, false), (2, true), (3, false)]);
+}
+
+#[test]
+fn says_that_apps_may_be_missing_when_the_list_is_short() {
+    let steam = FakeSteam::new(&apps());
+    let account = owner(&[10, 20, 30, 50]);
+    let part = fs::read_dir(steam.install().app_info_parts())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let mut bytes = fs::read(&part).unwrap();
+    bytes.pop();
+    fs::write(part, bytes).unwrap();
+
+    let list = list_apps(&library(&steam, &account));
+
+    assert_eq!(list.incomplete, Some(AppInfoError::Damaged));
+}
+
+#[test]
+fn a_number_finds_its_app_whatever_is_shown() {
+    let app = |id, kind, manageable| App {
+        id,
+        name: format!("Tidebreaker {id}"),
+        kind,
+        artwork: Artwork::Url(String::new()),
+        manageable,
+        told_apart_by: None,
+    };
+    let apps = [
+        app(10, AppKind::Demo, true),
+        app(20, AppKind::Software, false),
+        app(100, AppKind::Demo, true),
+    ];
+    let look_for = |query: &str| {
+        let filter = AppFilter {
+            query: query.to_owned(),
+            ..AppFilter::default()
+        };
+
+        find_apps(&apps, &filter).places
+    };
+
+    // The number of one is also in the name of another, which stays left out.
+    assert_eq!(look_for("10"), [0]);
+    assert_eq!(look_for("20"), [1]);
+    assert_eq!(look_for("tidebreaker"), [] as [usize; 0]);
 }
 
 #[test]
@@ -529,8 +588,8 @@ fn searches_by_name_by_number_and_by_kind() {
         .places
     };
     assert_eq!(with_all(""), [0, 1, 3]);
-    assert_eq!(with_all("40"), [3]);
-    assert_eq!(found("40", &AppKind::ALL), [] as [usize; 0]);
+    assert_eq!(with_all("test"), [3]);
+    assert_eq!(found("test", &AppKind::ALL), [] as [usize; 0]);
 }
 
 #[test]

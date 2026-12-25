@@ -91,6 +91,8 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
 }
 
 /// Hand each app of a file that the account owns to `take`, with what the client knows about it.
+///
+/// Those that can be read are handed over also when this fails.
 fn read_apps<A: Account>(
     path: &Path,
     account: &A,
@@ -100,11 +102,21 @@ fn read_apps<A: Account>(
         reason: error.to_string(),
     })?;
 
-    for (app_id, info) in AppInfoFile::open(&bytes)?.read_all(|app_id| account.owns(app_id)) {
-        take(app_id, &info);
+    let file = AppInfoFile::open(&bytes)?;
+    let mut is_whole = file.is_whole();
+
+    for (app_id, info) in file.read_all(|app_id| account.owns(app_id)) {
+        match info {
+            Some(info) => take(app_id, &info),
+            None => is_whole = false,
+        }
     }
 
-    Ok(())
+    if is_whole {
+        Ok(())
+    } else {
+        Err(AppInfoError::Damaged)
+    }
 }
 
 /// Every file in which the client keeps what it knows about its apps.

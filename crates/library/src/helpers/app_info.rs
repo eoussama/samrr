@@ -17,12 +17,16 @@ pub struct AppInfoFile<'a> {
 
     /// The table keys are written in, for a file that has one.
     keys: Option<Vec<String>>,
+
+    /// Whether every app the file is to describe is in it.
+    is_whole: bool,
 }
 
 impl<'a> AppInfoFile<'a> {
     /// Open the file whose bytes are `bytes`.
     ///
-    /// A file that is cut short still gives the apps that come before the cut.
+    /// A file that is cut short still gives the apps that come before the cut, and
+    /// [`AppInfoFile::is_whole`] says that it is.
     ///
     /// # Errors
     ///
@@ -51,16 +55,28 @@ impl<'a> AppInfoFile<'a> {
 
         let mut entries = Vec::new();
 
-        while let Some(app_id) = cursor.u32().filter(|app_id| *app_id != 0) {
-            let length = cursor.u32().and_then(|length| usize::try_from(length).ok());
-            let Some(entry) = length.and_then(|length| cursor.take(length)) else {
-                break;
-            };
+        // The last app is followed by the number zero.
+        let is_whole = loop {
+            match cursor.u32() {
+                Some(0) => break true,
+                Some(app_id) => {
+                    let length = cursor.length();
+                    let entry = length.and_then(|length| cursor.take(length));
+                    let Some(body) = entry.and_then(|entry| entry.get(header..)) else {
+                        break false;
+                    };
 
-            entries.extend(entry.get(header..).map(|body| (app_id, body)));
-        }
+                    entries.push((app_id, body));
+                }
+                None => break false,
+            }
+        };
 
-        Ok(Self { entries, keys })
+        Ok(Self {
+            entries,
+            keys,
+            is_whole,
+        })
     }
 
     /// Open one of the files the apps are split over, from what follows its first two numbers.
@@ -102,9 +118,16 @@ impl<'a> AppInfoFile<'a> {
         }
 
         Some(Self {
+            is_whole: entries.len() == apps,
             entries,
             keys: Some(keys),
         })
+    }
+
+    /// Whether every app the file is to describe is in it, and the file is not cut short.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        self.is_whole
     }
 
     /// What the client knows about an app, or `None` when it does not describe it, or not in
@@ -116,15 +139,16 @@ impl<'a> AppInfoFile<'a> {
         self.read_body(body)
     }
 
-    /// What the client knows about each app that `wanted` lets through, in the order of the file.
+    /// What the client knows about each app that `wanted` lets through, in the order of the file,
+    /// or `None` for one that is not described in a way that can be read.
     pub fn read_all<'b>(
         &'b self,
         mut wanted: impl FnMut(u32) -> bool + 'b,
-    ) -> impl Iterator<Item = (u32, Section)> + 'b {
+    ) -> impl Iterator<Item = (u32, Option<Section>)> + 'b {
         self.entries
             .iter()
             .filter(move |(app_id, _)| wanted(*app_id))
-            .filter_map(|(app_id, body)| Some((*app_id, self.read_body(body)?)))
+            .map(|(app_id, body)| (*app_id, self.read_body(body)))
     }
 
     /// Read how an app is described.

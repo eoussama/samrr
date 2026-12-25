@@ -14,14 +14,15 @@ pub fn find_apps(apps: &[App], filter: &AppFilter) -> Found {
     };
 
     for (place, app) in apps.iter().enumerate() {
-        let is_wanted = filter.kinds.contains(&app.kind)
-            && (Some(app.id) == number || app.name.to_lowercase().contains(&query));
+        // A number is of one app, so it is that one that is meant, whatever it is.
+        let is_meant = Some(app.id) == number;
+        let is_named = filter.kinds.contains(&app.kind) && app.name.to_lowercase().contains(&query);
 
-        if is_wanted && !app.manageable {
+        if (is_meant || is_named) && !app.manageable {
             found.unmanageable += 1;
         }
 
-        if is_wanted && (app.manageable || filter.unmanageable) {
+        if is_meant || is_named && (app.manageable || filter.unmanageable) {
             found.places.push(place);
         }
     }
