@@ -430,10 +430,10 @@ public:
         if (has("ends-at-percentages")) {
             std::_Exit(1);
         }
+        // Another request is done before this one is.
+        tell_half(CallCompleted{kPercentagesCall, 1110, 12});
+        tell(CallCompleted{kPercentagesCall + 1, 1110, 12});
         if (!has("silent-percentages")) {
-            // Another request is done before this one is.
-            tell_half(CallCompleted{kPercentagesCall, 1110, 12});
-            tell(CallCompleted{kPercentagesCall + 1, 1110, 12});
             tell(CallCompleted{kPercentagesCall, 1110, 12});
         }
         return kPercentagesCall;

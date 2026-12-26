@@ -103,6 +103,10 @@ fn knows_the_way_to_the_files_of_steam() {
         install.local_config(22),
         path("userdata/22/config/localconfig.vdf")
     );
+    assert_eq!(
+        install.achievement_progress(22),
+        path("userdata/22/config/librarycache/achievement_progress.json")
+    );
 }
 
 #[test]

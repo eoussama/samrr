@@ -2,7 +2,7 @@
 //!
 //! Every test runs in a process of its own, as an app and a Steam are bound to one.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use samrr_fake_steam::{
     FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STATE_ENV, STEAM_ID, STORE_TIME,
@@ -18,6 +18,9 @@ const PATIENT: Duration = Duration::from_secs(5);
 
 /// How long an answer that never comes is waited for.
 const BRIEF: Duration = Duration::from_millis(50);
+
+/// Longer than anything that is answered takes, and short enough to wait for.
+const WAIT: Duration = Duration::from_secs(2);
 
 /// The apps of the account: one that defines something, and one that is not owned.
 fn apps() -> [FakeApp; 2] {
@@ -536,16 +539,46 @@ fn knows_how_many_players_have_an_achievement() {
     });
 }
 
+/// What is said of some achievements in up to two seconds, and how long that took.
+fn percentages_of(session: &Session, ids: &[String]) -> (Vec<Option<f32>>, Duration) {
+    session.receive_stats(PATIENT).unwrap();
+    let started = Instant::now();
+
+    (session.percentages(ids, WAIT), started.elapsed())
+}
+
 #[test]
-fn goes_on_when_nobody_says_how_many_players_have_an_achievement() {
-    let test = "goes_on_when_nobody_says_how_many_players_have_an_achievement";
+fn does_not_wait_once_steam_has_said_all_that_it_knows() {
+    let test = "does_not_wait_once_steam_has_said_all_that_it_knows";
 
-    // One client does not take the request, and never answers the other.
-    for option in ["no-percentages", "silent-percentages"] {
-        with_session(test, Some(APP), &[option], |session| {
-            session.receive_stats(PATIENT).unwrap();
+    with_session(test, Some(APP), &[], |session| {
+        let (said, took) = percentages_of(session, &asked()[1..]);
 
-            assert_eq!(session.percentages(&asked(), BRIEF), [None; 3]);
-        });
-    }
+        assert_eq!(said, [None, None]);
+        assert!(took < WAIT, "{took:?}");
+    });
+}
+
+#[test]
+fn does_not_wait_when_steam_does_not_ask() {
+    let test = "does_not_wait_when_steam_does_not_ask";
+
+    with_session(test, Some(APP), &["no-percentages"], |session| {
+        let (said, took) = percentages_of(session, &asked());
+
+        assert_eq!(said, [None; 3]);
+        assert!(took < WAIT, "{took:?}");
+    });
+}
+
+#[test]
+fn waits_for_an_answer_that_does_not_come_but_not_for_ever() {
+    let test = "waits_for_an_answer_that_does_not_come_but_not_for_ever";
+
+    with_session(test, Some(APP), &["silent-percentages"], |session| {
+        let (said, took) = percentages_of(session, &asked());
+
+        assert_eq!(said, [None; 3]);
+        assert!(took >= WAIT, "{took:?}");
+    });
 }

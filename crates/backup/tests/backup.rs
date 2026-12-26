@@ -166,3 +166,11 @@ fn says_what_is_wrong_with_a_file() {
         "this backup is of Tidebreaker, and not of this game",
     );
 }
+
+#[test]
+fn a_backup_of_a_few_megabytes_is_read() {
+    let written = serde_json::to_string(&backup_of(&game())).unwrap();
+    let (_folder, path) = file_with(&format!("{written}{}", " ".repeat(2 << 20)));
+
+    assert_eq!(Backup::open(&path, APP), Ok(backup_of(&game())));
+}

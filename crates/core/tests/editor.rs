@@ -264,3 +264,43 @@ fn what_steam_did_not_take_is_told_and_left_out() {
     assert!(changes.missing_in(&after).is_empty());
     assert_eq!(changes.missing_in(&Game::default()), changes);
 }
+
+#[test]
+fn what_leads_from_one_time_to_another_is_what_is_different() {
+    let before = editor().game().clone();
+    let mut after = before.clone();
+    after.achievements[0].unlocked = true;
+    after.stats[1].value = StatValue::Float(2.);
+    // What only one of them has is no change.
+    after.achievements.push(achievement("NEW", true, false));
+    after.stats.push(stat("New", StatValue::Integer(1)));
+
+    let changes = Changes::between(&before, &after);
+    assert_eq!(
+        changes,
+        Changes {
+            achievements: vec![AchievementChange {
+                id: "LOCKED".to_owned(),
+                unlocked: true,
+            }],
+            stats: vec![StatChange {
+                id: "Feet".to_owned(),
+                value: StatValue::Float(2.),
+            }],
+        }
+    );
+    assert_eq!(Changes::between(&before, &before), Changes::default());
+
+    // Those about the same things are taken out, whatever they change them to.
+    let others = Changes {
+        achievements: changes.achievements.clone(),
+        stats: Vec::new(),
+    };
+    let rest = Changes {
+        achievements: Vec::new(),
+        stats: changes.stats.clone(),
+    };
+    assert_eq!(changes.without(&others), rest);
+    assert_eq!(changes.without(&rest), others);
+    assert_eq!(changes.without(&Changes::default()), changes);
+}

@@ -772,6 +772,16 @@ fn takes_from_the_progress_what_it_understands() {
 
     write(&progress, "{ broken");
     assert_eq!(progress_of(0), None);
+
+    // Some have grown to many megabytes.
+    write(
+        &progress,
+        format!(
+            r#"{{ "mapCache": [[10, {{ "unlocked": 1, "total": 4 }}]] }}{}"#,
+            " ".repeat(2 << 20)
+        ),
+    );
+    assert_eq!(progress_of(0), Progress::new(1, 4));
 }
 
 #[test]
@@ -819,8 +829,14 @@ fn tells_what_there_is_to_know_about_an_app() {
             .for_systems("windows,macos,beos")
             .about(about),
         FakeApp::game(20, "Plain"),
+        // One that is not out has no date, which is written as none after 1970.
+        FakeApp::game(50, "Not out").about(FakeDetails {
+            released: 0,
+            reviews: 50,
+            ..FakeDetails::default()
+        }),
     ]);
-    let account = owner(&[10, 20, 30]);
+    let account = owner(&[10, 20, 30, 50]);
     let details = |app_id| app_details(&library(&steam, &account), app_id);
 
     assert_eq!(
@@ -838,6 +854,7 @@ fn tells_what_there_is_to_know_about_an_app() {
     assert_eq!(details(20), Some(Details::default()));
     assert_eq!(details(30), Some(Details::default()));
     assert_eq!(details(40), None);
+    assert_eq!(details(50).unwrap().released, None);
 }
 
 #[test]

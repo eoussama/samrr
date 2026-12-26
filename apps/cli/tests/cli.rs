@@ -379,7 +379,9 @@ fn goes_back_to_where_a_backup_was_saved() {
 
     succeed(&steam, &["set-stat", "10", "Lamps", "7"]);
     assert!(succeed(&steam, &["restore", "10", file]).contains("Lamps = 3"));
-    assert!(succeed(&steam, &["restore", "10", file]).contains("nothing to change"));
+    let again = run(&steam, &["restore", "10", file]);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("nothing to change"));
+    assert_eq!(String::from_utf8_lossy(&again.stderr), "");
 
     // What was unlocked since then is locked only when that is sure.
     succeed(&steam, &["unlock", "10", "LAMP"]);

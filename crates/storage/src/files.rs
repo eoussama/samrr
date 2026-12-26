@@ -122,3 +122,21 @@ fn put(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Resu
         .and_then(|()| fs::rename(&unfinished, path))
         .inspect_err(|_| drop(fs::remove_file(&unfinished)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_there_and_does_not_read_is_not_written_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let more = folder.path().join("more");
+
+        // There is nothing to add either, but that is not what goes wrong first.
+        let there = add_lines(&more, folder.path()).unwrap_err();
+        let not_there = add_lines(&more, &folder.path().join("lines")).unwrap_err();
+
+        assert_ne!(there.kind(), io::ErrorKind::NotFound);
+        assert_eq!(not_there.kind(), io::ErrorKind::NotFound);
+    }
+}

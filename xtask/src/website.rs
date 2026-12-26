@@ -400,6 +400,42 @@ mod tests {
     }
 
     #[test]
+    fn every_page_leads_to_itself_in_the_other_languages() {
+        let folder = built();
+        let page = |path: &str| fs::read_to_string(folder.path().join(path)).unwrap();
+
+        let german = page("de/privacy.html");
+        assert_eq!(german.matches("<option value=\"/").count(), LANGUAGES.len(),);
+        assert!(
+            german.contains(
+                "<option value=\"/de/privacy.html\" lang=\"de\" selected>Deutsch</option>"
+            )
+        );
+        assert!(german.contains("<option value=\"/privacy.html\" lang=\"en\">English</option>"));
+        assert_eq!(german.matches(" selected>").count(), 1);
+
+        for (language, address) in [
+            ("en", "https://samrr.ouss.es/privacy.html"),
+            ("ar", "https://samrr.ouss.es/ar/privacy.html"),
+            ("x-default", "https://samrr.ouss.es/privacy.html"),
+        ] {
+            assert!(
+                german.contains(&format!("hreflang=\"{language}\" href=\"{address}\"")),
+                "{language}",
+            );
+        }
+        assert!(
+            page("fr/index.html").contains("hreflang=\"ja\" href=\"https://samrr.ouss.es/ja/\"")
+        );
+
+        // What searches the web is told of every page but the one for what is not there.
+        let map = page("sitemap.txt");
+        assert_eq!(map.lines().count(), LANGUAGES.len() * PAGES.len());
+        assert!(map.lines().any(|line| line == "https://samrr.ouss.es/ko/"));
+        assert!(!map.contains(MISSING.0));
+    }
+
+    #[test]
     fn offers_the_files_of_the_release() {
         let folder = built();
 
@@ -439,6 +475,15 @@ mod tests {
             let words = words(&read_texts(&texts).collect()).unwrap();
             let words: BTreeMap<String, String> = serde_json::from_str(&words).unwrap();
 
+            // What is said nowhere would only make the page larger.
+            for name in words.keys() {
+                let word = name.rsplit_once('.').map_or("", |(word, _)| word);
+
+                assert!(
+                    WORDS.contains(&name.as_str()) || WORDS.contains(&word),
+                    "{language}: {name}",
+                );
+            }
             for word in WORDS {
                 assert!(asked.contains(&word), "{word} is said nowhere");
                 assert!(

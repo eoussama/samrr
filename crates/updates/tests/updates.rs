@@ -65,3 +65,13 @@ fn says_when_it_cannot_tell() {
         Err(UpdateError::Download(_))
     ));
 }
+
+#[test]
+fn a_list_of_a_few_megabytes_is_read() {
+    let list = format!("{}{}", list("0.4.0"), " ".repeat(2 << 20));
+
+    assert_eq!(
+        newer_than("0.3.0", &answer_once(list)),
+        Ok(Some("0.4.0".to_owned())),
+    );
+}
