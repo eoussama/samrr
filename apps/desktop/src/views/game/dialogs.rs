@@ -92,7 +92,7 @@ impl GameView {
             let achievements_too = *ticked.read(cx);
             let ticking = ticked.clone();
 
-            told(alert, title.clone(), explanation.clone())
+            told(alert, title.clone(), explanation.clone(), cx)
                 .child(
                     Checkbox::new("reset-achievements")
                         .label(say("ask.reset.too"))

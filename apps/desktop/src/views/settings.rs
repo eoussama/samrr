@@ -1,17 +1,18 @@
 //! What the player can decide about Samrr itself.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::LazyLock;
 
 use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, WindowExt as _,
-    try_parse_color, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, try_parse_color, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -23,9 +24,9 @@ use samrr_storage::Place;
 use super::disclaimer::DISCLAIMER;
 use super::main_view::DOWNLOAD;
 use crate::helpers::{
-    Clickable as _, button, choice_button, dialog_title, logo, long, spoken, storage_error_text,
+    Clickable as _, button, choice_button, chosen_path, logo, long, open_over, spoken,
 };
-use crate::language::{Directed as _, Language, h_flex, say, say_with};
+use crate::language::{Language, h_flex, say, say_with};
 use crate::services::{
     Appearance, Files, Settings, Updates, VERSION, apply_appearance, apply_language,
 };
@@ -38,19 +39,14 @@ const APPEARANCES: [(Appearance, &str, &str); 3] = [
 ];
 
 /// The languages the window can speak, each by the name it has in itself.
-const LANGUAGES: [(Option<Language>, &str); 11] = {
-    let mut languages = [(None, "settings.system"); 11];
-    let mut place = 0;
+static LANGUAGES: LazyLock<Vec<(Option<Language>, &str)>> = LazyLock::new(|| {
+    let languages = Language::ALL.map(|language| (Some(language), language.name()));
 
-    while place < Language::ALL.len() {
-        let language = Language::ALL[place];
-
-        languages[place + 1] = (Some(language), language.name());
-        place += 1;
-    }
-
-    languages
-};
+    [(None, "settings.system")]
+        .into_iter()
+        .chain(languages)
+        .collect()
+});
 
 /// How wide the settings are.
 const WIDTH: Pixels = px(600.);
@@ -78,14 +74,7 @@ pub(crate) struct SettingsView {
 pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
     let view = cx.new(SettingsView::new);
 
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog
-            .title(dialog_title(say("settings")))
-            .close_button(false)
-            .w(WIDTH)
-            .p(px(20.))
-            .child(view.clone())
-    });
+    open_over(say("settings"), WIDTH, view, window, cx);
 }
 
 impl SettingsView {
@@ -119,33 +108,24 @@ impl SettingsView {
         });
 
         cx.spawn_in(window, async move |this, cx| {
-            // A window that is closed answers nothing, as does one that is told never mind.
-            let chosen = chosen.await.unwrap_or(Ok(None));
+            let answer = chosen
+                .await
+                .map(|chosen| chosen.map(Option::unwrap_or_default));
+
+            let Some(chosen) = chosen_path(answer, "settings.folder.no_picker") else {
+                return;
+            };
 
             // Once the settings are closed, there is nobody to choose anything for.
-            let _ = this.update(cx, |this, cx| this.on_chosen(chosen, cx));
+            let _ = this.update(cx, |this, cx| match chosen {
+                Ok(folder) => this.move_to(Place::Folder(folder), cx),
+                Err(error) => {
+                    this.no_picker = Some(error.into());
+                    cx.notify();
+                }
+            });
         })
         .detach();
-    }
-
-    /// Keep everything in the folder that was chosen, or say why none can be.
-    fn on_chosen(
-        &mut self,
-        chosen: gpui_kit::Result<Option<Vec<PathBuf>>>,
-        cx: &mut Context<Self>,
-    ) {
-        match chosen {
-            Ok(folders) => {
-                if let Some(folder) = folders.and_then(|folders| folders.into_iter().next()) {
-                    self.move_to(Place::Folder(folder), cx);
-                }
-            }
-            Err(error) => {
-                self.no_picker =
-                    Some(say_with("settings.folder.no_picker", &[("error", &error)]).into());
-                cx.notify();
-            }
-        }
     }
 
     /// Whether the window is light or dark: a card for each, with the window drawn on it.
@@ -177,17 +157,17 @@ impl SettingsView {
                 })
                 .when(chosen, |card| card.bg(cx.theme().list_active))
                 .child(match it {
-                    Appearance::Light => window.child(light.draw()),
-                    Appearance::Dark => window.child(dark.draw()),
+                    Appearance::Light => window.child(light.draw(cx)),
+                    Appearance::Dark => window.child(dark.draw(cx)),
                     // Half of each, as it can be either.
-                    Appearance::System => window.relative().child(light.draw()).child(
+                    Appearance::System => window.relative().child(light.draw(cx)).child(
                         div()
                             .id("dark-half")
                             .test_support()
                             .absolute()
                             .top_0()
                             .bottom_0()
-                            .at_end(px(0.))
+                            .inset_e(px(0.), cx)
                             .w(PREVIEW.0 / 2.)
                             .overflow_hidden()
                             .child(
@@ -195,8 +175,8 @@ impl SettingsView {
                                     .id("dark-whole")
                                     .test_support()
                                     .w(PREVIEW.0)
-                                    .space_start(-PREVIEW.0 / 2.)
-                                    .child(dark.draw()),
+                                    .ms(-PREVIEW.0 / 2., cx)
+                                    .child(dark.draw(cx)),
                             ),
                     ),
                 })
@@ -317,7 +297,9 @@ impl SettingsView {
         let over = theme.list_hover;
 
         choice(id, name, chosen, can, cx)
-            .in_a_row()
+            .flex()
+            .flex_row_dir(cx)
+            .items_center()
             .gap_3()
             .px_4()
             .py_1p5()
@@ -362,13 +344,7 @@ impl SettingsView {
             .no_picker
             .clone()
             .or_else(|| files.error_text().map(Into::into))
-            .or_else(|| {
-                let problem = storage.problem()?;
-
-                let why = storage_error_text(problem);
-
-                Some(format!("{why} {}", say("settings.fallback")).into())
-            })
+            .or_else(|| files.problem_text().map(Into::into))
             .filter(|_| !is_moving);
 
         v_flex()
@@ -405,7 +381,7 @@ impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("settings-view")
-            .text_start()
+            .text_start(cx)
             .pt_2()
             .gap_6()
             .child(Self::render_appearance(cx))
@@ -443,7 +419,7 @@ impl Look {
     }
 
     /// The window as it is with a game open: a bar, a table, and what is to change beside it.
-    fn draw(&self) -> Div {
+    fn draw(&self, cx: &App) -> Div {
         let bar = |width: f32, height: f32| div().w(px(width)).h(px(height)).rounded(px(1.5));
 
         v_flex()
@@ -486,7 +462,7 @@ impl Look {
                             .p(px(6.))
                             .justify_between()
                             .bg(self.bar)
-                            .line_start(px(1.))
+                            .border_s(px(1.), cx)
                             .border_color(self.line)
                             .child(bar(24., 3.).bg(self.text))
                             .child(bar(31., 8.).bg(self.button)),
@@ -684,37 +660,4 @@ fn section(name: &'static str, explanation: Option<&'static str>, cx: &App) -> D
 /// A path as a text.
 fn path_text(path: &Path) -> SharedString {
     path.display().to_string().into()
-}
-
-#[cfg(test)]
-mod tests {
-    use gpui_kit::TestAppContext;
-    use samrr_storage::Homes;
-
-    use super::*;
-
-    #[gpui_kit::test]
-    fn says_when_the_system_has_no_way_to_choose_a_folder(cx: &mut TestAppContext) {
-        let folder = tempfile::tempdir().unwrap();
-        let homes = Homes {
-            program: Some(folder.path().to_owned()),
-            ..Homes::default()
-        };
-
-        cx.update(|cx| Files::init(homes, false, cx));
-        let settings = cx.update(|cx| cx.new(SettingsView::new));
-
-        settings.update(cx, |settings, cx| {
-            let error = std::io::Error::other("there is no portal");
-            settings.on_chosen(Err(error.into()), cx);
-            assert_eq!(
-                settings.no_picker.as_deref(),
-                Some("No folder can be chosen: there is no portal"),
-            );
-
-            // Never mind is no error, and moves nothing.
-            settings.on_chosen(Ok(None), cx);
-            assert!(!settings.files.read(cx).is_moving());
-        });
-    }
 }

@@ -4,12 +4,15 @@ use std::ops::Range;
 
 use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
+    AnyElement, Context, Div, ElementId, Pixels, SharedString, TestSupportExt as _, div, px,
+    uniform_list,
 };
 use samrr_library::{Activity, App, AppOrder};
 
@@ -19,7 +22,7 @@ use crate::helpers::{
     app_picture, artwork_height, bone, button, date, difference_mark, difference_text, duration,
     text_bone,
 };
-use crate::language::{Directed as _, h_flex, say, say_with};
+use crate::language::{h_flex, say, say_with};
 use crate::services::Settings;
 
 /// How much room there is on both sides of the page.
@@ -30,6 +33,9 @@ const LEAST: f32 = 190.;
 
 /// How much room there is around a picture, in what is clicked.
 const AROUND: f32 = 8.;
+
+/// How far what is on a picture is from its corner, that room included.
+const CORNER: f32 = AROUND + 6.;
 
 /// How high the name under a picture is.
 const NAME: f32 = 26.;
@@ -155,9 +161,9 @@ impl LibraryView {
     ) -> Option<AnyElement> {
         let app = self.app(place)?.clone();
         let marked = self.marked() == Some(place);
-        let settings = Settings::get(cx);
-        let pinned = settings.pinned.contains(&app.id);
-        let details = details_text(&app.activity, settings.order);
+        let filter = &Settings::get(cx).filter;
+        let pinned = filter.pinned.contains(&app.id);
+        let details = details_text(&app.activity, filter.order);
         let name = SharedString::from(app.name.clone());
         let words = difference_text(&app).map(SharedString::from);
         let theme = cx.theme();
@@ -203,25 +209,15 @@ impl LibraryView {
                     .text_color(cx.theme().muted_foreground)
                     .children(details.map(|text| div().truncate().child(text))),
             )
+            // What is pinned says so. Otherwise it is there for who reaches for it.
             .child(
-                div()
-                    .absolute()
-                    .top(px(AROUND + 6.))
-                    .at_end(px(AROUND + 6.))
-                    // What is pinned says so. Otherwise it is there for who reaches for it.
-                    .when(!pinned && !marked, |corner| {
-                        corner.invisible().group_hover(CARD, Styled::visible)
-                    })
+                corner(pinned || marked)
+                    .inset_e(px(CORNER), cx)
                     .child(render_pin(app.id, &app.name, pinned, cx)),
             )
             .child(
-                div()
-                    .absolute()
-                    .top(px(AROUND + 6.))
-                    .at_start(px(AROUND + 6.))
-                    .when(!marked, |corner| {
-                        corner.invisible().group_hover(CARD, Styled::visible)
-                    })
+                corner(marked)
+                    .inset_s(px(CORNER), cx)
                     .child(render_info(app.clone(), cx)),
             )
             // The name does not always fit, and not everyone knows a mark.
@@ -246,6 +242,19 @@ impl LibraryView {
     }
 }
 
+/// What is in an upper corner of a card, which is only there while the pointer is on the card when
+/// it is not `shown`.
+fn corner(shown: bool) -> Div {
+    div().absolute().top(px(CORNER)).when(!shown, |corner| {
+        corner.invisible().group_hover(CARD, Styled::visible)
+    })
+}
+
+/// A button on the picture of a card.
+fn card_button(id: impl Into<ElementId>, cx: &gpui_kit::App) -> Button {
+    button(id).small().outline().bg(cx.theme().background)
+}
+
 /// The button that shows a game before all others.
 fn render_pin(
     app_id: u32,
@@ -255,10 +264,7 @@ fn render_pin(
 ) -> impl IntoElement {
     let about = say(if pinned { "card.unpin" } else { "card.pin" });
 
-    button(("pin", app_id))
-        .small()
-        .outline()
-        .bg(cx.theme().background)
+    card_button(("pin", app_id), cx)
         .icon(Icon::new(IconName::Pin).when(pinned, |icon| icon.text_color(cx.theme().link)))
         .tooltip(about)
         .accessibility_label(format!("{about}: {name}"))
@@ -271,10 +277,7 @@ fn render_pin(
 
 /// The button that shows what there is to know about a game.
 fn render_info(app: App, cx: &mut Context<LibraryView>) -> impl IntoElement {
-    button(("info", app.id))
-        .small()
-        .outline()
-        .bg(cx.theme().background)
+    card_button(("info", app.id), cx)
         .icon(IconName::Info)
         .tooltip(say("card.about"))
         .accessibility_label(say_with("card.about.name", &[("name", &app.name)]))

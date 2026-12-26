@@ -20,9 +20,10 @@ use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
 use crate::helpers::{
-    Clickable as _, button, choice_button, error_text, error_title, notice, search_field, spoken,
+    Clickable as _, at_length, button, choice_button, error_text, error_title, notice,
+    search_field, spoken,
 };
-use crate::language::{Language, h_flex, say, say_number, say_with, spoken_language};
+use crate::language::{h_flex, say, say_number, say_with};
 use crate::services::{Connector, Pictures, Settings, ask, when_spoken};
 
 /// The orders the games can be in, as they are offered.
@@ -119,7 +120,7 @@ pub struct LibraryView {
     is_asking: bool,
 
     /// Why the app that was looked for by its number was not found.
-    not_found: Option<SharedString>,
+    not_found: Option<AgentError>,
 
     _subscriptions: Vec<Subscription>,
 }
@@ -222,8 +223,8 @@ impl LibraryView {
 
     /// Why the app that was looked for by its number was not found, when it was not.
     #[must_use]
-    pub fn not_found(&self) -> Option<&str> {
-        self.not_found.as_deref()
+    pub fn not_found(&self) -> Option<&AgentError> {
+        self.not_found.as_ref()
     }
 
     /// Whether Steam was asked for the library and did not give it yet.
@@ -303,16 +304,11 @@ impl LibraryView {
 
     /// Find the apps that are searched for, of those that are to be shown.
     fn find(&mut self, cx: &mut Context<Self>) {
-        let settings = Settings::get(cx);
-
         self.found = find_apps(
             &self.apps,
             &AppFilter {
                 query: self.query.clone(),
-                kinds: settings.kinds.clone(),
-                unmanageable: settings.unmanageable,
-                order: settings.order,
-                pinned: settings.pinned.clone(),
+                ..Settings::get(cx).filter.clone()
             },
         );
         self.went_to = None;
@@ -396,7 +392,7 @@ impl LibraryView {
                 if this.found.unknown == Some(app_id) {
                     match app {
                         Ok(app) => cx.emit(OpenApp(app)),
-                        Err(error) => this.not_found = Some(error.message.into()),
+                        Err(error) => this.not_found = Some(error),
                     }
                 }
 
@@ -409,8 +405,8 @@ impl LibraryView {
     /// Show or leave out the apps of a kind, and remember it.
     fn toggle_kind(&mut self, kind: AppKind, cx: &mut Context<Self>) {
         Settings::update(cx, |settings| {
-            if !settings.kinds.remove(&kind) {
-                settings.kinds.insert(kind);
+            if !settings.filter.kinds.remove(&kind) {
+                settings.filter.kinds.insert(kind);
             }
         });
         self.find(cx);
@@ -419,14 +415,14 @@ impl LibraryView {
     /// Show or leave out the apps with no achievements and no statistics, and remember it.
     fn toggle_unmanageable(&mut self, cx: &mut Context<Self>) {
         Settings::update(cx, |settings| {
-            settings.unmanageable = !settings.unmanageable;
+            settings.filter.unmanageable = !settings.filter.unmanageable;
         });
         self.find(cx);
     }
 
     /// Show the apps in another order, and remember it.
     fn sort(&mut self, order: AppOrder, cx: &mut Context<Self>) {
-        Settings::update(cx, |settings| settings.order = order);
+        Settings::update(cx, |settings| settings.filter.order = order);
         self.find(cx);
         self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
@@ -434,8 +430,8 @@ impl LibraryView {
     /// Show an app before all others or no more, and remember it.
     pub(super) fn toggle_pin(&mut self, app_id: u32, cx: &mut Context<Self>) {
         Settings::update(cx, |settings| {
-            if !settings.pinned.remove(&app_id) {
-                settings.pinned.insert(app_id);
+            if !settings.filter.pinned.remove(&app_id) {
+                settings.filter.pinned.insert(app_id);
             }
         });
         self.find(cx);
@@ -476,9 +472,9 @@ impl LibraryView {
         }
 
         let (title, explanation): (&str, SharedString) = match (app_id, &self.not_found) {
-            (_, Some(reason)) => (say("nothing.not_found"), reason.clone()),
+            (_, Some(error)) => (say("nothing.not_found"), error_text(error).into()),
             (Some(_), None) => (say("nothing.unknown"), say("nothing.unknown.text").into()),
-            (None, None) if Settings::get(cx).kinds.is_empty() => {
+            (None, None) if Settings::get(cx).filter.kinds.is_empty() => {
                 (say("nothing.no_kind"), say("nothing.no_kind.text").into())
             }
             (None, None) if unmanageable > 0 => (
@@ -534,7 +530,7 @@ impl LibraryView {
                 .small()
                 .label(say(name))
                 .cursor_pointer()
-                .checked(settings.kinds.contains(&kind))
+                .checked(settings.filter.kinds.contains(&kind))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_kind(kind, cx)))
         });
         let kinds: Vec<_> = kinds.collect();
@@ -554,7 +550,7 @@ impl LibraryView {
                     })
                     .tooltip(say("kind.without.about"))
                     .cursor_pointer()
-                    .checked(settings.unmanageable)
+                    .checked(settings.filter.unmanageable)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
             )
     }
@@ -599,7 +595,7 @@ impl LibraryView {
                                 "library-order",
                                 say("sort.about"),
                                 &ORDERS,
-                                Settings::get(cx).order,
+                                Settings::get(cx).filter.order,
                                 Self::sort,
                                 cx,
                             ))
@@ -628,14 +624,10 @@ impl LibraryView {
 
         let warning = match self.failure() {
             Some(error) => Some((say("library.not_again"), error_text(error).into())),
-            None => self.warning.clone().map(|warning| {
-                let is_english = spoken_language() == Language::English;
-                let text = say("library.missing.text").into();
+            None => self.warning.as_deref().map(|warning| {
+                let why = at_length(warning, "library.missing.text");
 
-                (
-                    say("library.missing"),
-                    if is_english { warning } else { text },
-                )
+                (say("library.missing"), SharedString::from(why))
             }),
         };
 
@@ -689,7 +681,7 @@ impl LibraryView {
 
         if self.layout() == Layout::Menu {
             return if is_coming {
-                render_row_bones().into_any_element()
+                render_row_bones(cx).into_any_element()
             } else {
                 List::new(&self.list).into_any_element()
             };

@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
@@ -16,8 +17,8 @@ use samrr_core::{Stat, StatError, StatRules};
 
 use super::table::{ROW, bones, head, undo_button};
 use super::view::GameView;
-use crate::helpers::{bone, listed, notice, spoken, stat_error_text, text_bone};
-use crate::language::{Directed as _, h_flex, say, say_with};
+use crate::helpers::{bone, notice, spoken, stat_error_text, text_bone};
+use crate::language::{h_flex, say, say_list, say_with};
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -74,7 +75,13 @@ impl GameView {
                 head(cx)
                     .gap_4()
                     .child(div().flex_1().min_w_0().child(say("column.statistic")))
-                    .child(div().flex_none().w(NOW).text_end().child(say("column.now")))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(NOW)
+                            .text_end(cx)
+                            .child(say("column.now")),
+                    )
                     .child(div().flex_none().w(NEW).child(say("column.new")))
                     .child(div().flex_none().w(UNDO)),
             )
@@ -179,7 +186,7 @@ impl GameView {
                     .flex_none()
                     .w(NOW)
                     .text_sm()
-                    .text_end()
+                    .text_end(cx)
                     .truncate()
                     .child(stat.value.to_string()),
             )
@@ -264,7 +271,7 @@ fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
                 h_flex()
                     .flex_none()
                     .w(NOW)
-                    .to_the_end()
+                    .justify_flex_end()
                     .child(bone(px(36.), px(12.))),
             )
             .child(bone(NEW, px(32.)))
@@ -305,7 +312,7 @@ fn rules_text(stat: &Stat) -> String {
         return say("rule.any").to_owned();
     }
 
-    capitalized(&listed(rules))
+    capitalized(&say_list("list.comma", rules))
 }
 
 /// A text with its first letter in upper case.

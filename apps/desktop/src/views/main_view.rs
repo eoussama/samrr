@@ -1,6 +1,7 @@
 //! Everything in the window.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::popover::Popover;
@@ -26,9 +27,9 @@ use crate::actions::{
 };
 use crate::helpers::{
     app_picture, bone, button, difference_mark, error_text, error_title, logo, notice, passing,
-    spoken, storage_error_text,
+    spoken,
 };
-use crate::language::{Directed as _, h_flex, is_from_the_right, say, say_with};
+use crate::language::{h_flex, is_from_the_right, say, say_with};
 use crate::services::{DecodedPictures, Files, Settings, Updates, apply_appearance};
 
 /// How high the bar at the top of the window is.
@@ -328,7 +329,7 @@ impl MainView {
         let (left, actions) = match &self.game {
             Some(game) => (
                 self.render_switcher(game, wide, cx).into_any_element(),
-                Some(game.update(cx, |game, cx| game.render_bar(cx).into_any_element())),
+                game.update(cx, |game, cx| game.render_bar(cx).into_any_element()),
             ),
             None => (
                 h_flex()
@@ -337,16 +338,14 @@ impl MainView {
                     .child(div().text_sm().font_medium().child("Samrr"))
                     .into_any_element(),
                 // That of a game that is open is among what can be done with it.
-                Some(
-                    button("history")
-                        .ghost()
-                        .small()
-                        .icon(IconName::RotateCcwClock)
-                        .tooltip(say("history.about"))
-                        .accessibility_label(say("history"))
-                        .on_click(|_, window, cx| open_history(None, window, cx))
-                        .into_any_element(),
-                ),
+                button("history")
+                    .ghost()
+                    .small()
+                    .icon(IconName::RotateCcwClock)
+                    .tooltip(say("history.about"))
+                    .accessibility_label(say("history"))
+                    .on_click(|_, window, cx| open_history(None, window, cx))
+                    .into_any_element(),
             ),
         };
 
@@ -363,18 +362,14 @@ impl MainView {
                     .justify_between()
                     .child(left)
                     .child(
-                        on_the_bar()
-                            .gap_1()
-                            .space_end(px(8.))
-                            .children(actions)
-                            .child(
-                                button("settings")
-                                    .ghost()
-                                    .small()
-                                    .icon(IconName::Settings)
-                                    .tooltip_with_action(say("settings"), &OpenSettings, None)
-                                    .on_click(|_, window, cx| open_settings(window, cx)),
-                            ),
+                        on_the_bar().gap_1().me(px(8.), cx).child(actions).child(
+                            button("settings")
+                                .ghost()
+                                .small()
+                                .icon(IconName::Settings)
+                                .tooltip_with_action(say("settings"), &OpenSettings, None)
+                                .on_click(|_, window, cx| open_settings(window, cx)),
+                        ),
                     ),
             )
     }
@@ -526,7 +521,7 @@ impl Render for MainView {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .text_start()
+            .text_start(cx)
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx)),
@@ -620,16 +615,16 @@ fn start(window: &Window, cx: &mut Context<MainView>) {
 
     // The window can show something once it is there, which it is not quite.
     cx.defer_in(window, |_, window, cx| {
-        show_disclaimer(
-            |_: &mut MainView, window, cx| Updates::look(tell_of_newer, window, cx),
-            window,
-            cx,
-        );
+        let next = |window: &mut Window, cx: &mut gpui_kit::App| {
+            Updates::look(tell_of_newer, window, cx);
+        };
+
+        show_disclaimer(next, window, cx);
     });
 }
 
 /// Say that there is a newer Samrr, and where.
-fn tell_of_newer(_: &mut MainView, version: &str, window: &mut Window, cx: &mut Context<MainView>) {
+fn tell_of_newer(version: &str, window: &mut Window, cx: &mut gpui_kit::App) {
     let notice = passing(
         NotificationType::Info,
         say_with("newer.out", &[("version", &version)]),
@@ -647,17 +642,15 @@ fn tell_of_newer(_: &mut MainView, version: &str, window: &mut Window, cx: &mut 
 /// is changed meanwhile is not in it when it is back.
 fn warn_of_missing_folder(window: &Window, cx: &mut Context<MainView>) {
     let files = Files::global(cx);
-    let problem = files.read(cx).storage().problem();
+    let files = files.read(cx);
+    let is_missing = matches!(
+        files.storage().problem(),
+        Some(StorageError::Missing { .. })
+    );
 
-    let Some(problem @ StorageError::Missing { .. }) = problem else {
+    let Some(text) = files.problem_text().filter(|_| is_missing) else {
         return;
     };
-
-    let text = format!(
-        "{} {}",
-        storage_error_text(problem),
-        say("settings.fallback")
-    );
 
     // The window can show something once it is there, which it is not quite.
     cx.defer_in(window, move |_, window, cx| {

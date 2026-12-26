@@ -93,15 +93,11 @@ pub(crate) fn reset(app_id: u32, achievements_too: bool, sure: bool) -> Result<(
 
     let mut agent = connect(Some(app_id))?;
     let before = agent.load()?;
-    let after = agent.reset(achievements_too)?;
+    let after = agent.reset(achievements_too)?.game;
+    let changes = Change::by_reset(&before, after.as_ref().ok(), achievements_too);
 
-    write_down(
-        &mut agent,
-        app_id,
-        Deed::Reset,
-        Change::between(&before, &after),
-    );
-    print(&game_text(&after))
+    write_down(&mut agent, app_id, Deed::Reset, changes);
+    print(&game_text(&after?))
 }
 
 /// Store what was changed, and print where the player then stands.
@@ -116,9 +112,7 @@ fn store(agent: &mut Agent, app_id: u32, editor: &Editor) -> Result<(), Failure>
     let outcome = agent.store(changes.clone())?;
     let made = Change::made_by(&changes.without(&outcome.taken_back), editor.game());
 
-    if !made.is_empty() {
-        write_down(agent, app_id, Deed::Stored, made);
-    }
+    write_down(agent, app_id, Deed::Stored, made);
 
     let taken_back = outcome.taken_back.len();
     let count = all - taken_back;
@@ -126,7 +120,7 @@ fn store(agent: &mut Agent, app_id: u32, editor: &Editor) -> Result<(), Failure>
 
     print(&format!(
         "{}\nStored {count} {what}.\n",
-        game_text(&outcome.game)
+        game_text(&outcome.game?)
     ))?;
 
     if taken_back > 0 {

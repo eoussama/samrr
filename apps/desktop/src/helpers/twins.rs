@@ -5,7 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Div, px};
 use samrr_library::{App, Difference, System};
 
-use crate::language::{h_flex, say_with};
+use crate::language::{h_flex, say_list, say_with};
 
 /// The marks of the systems an app is for, or its number, for one that shares its name with
 /// another. They go beside the name.
@@ -31,11 +31,9 @@ pub(crate) fn difference_mark(app: &App, cx: &gpui_kit::App) -> Option<Div> {
 pub(crate) fn difference_text(app: &App) -> Option<String> {
     Some(match app.told_apart_by.as_ref()? {
         Difference::Systems(systems) => {
-            let names = systems.iter().map(|system| system.name().to_owned());
-            let names = names
-                .reduce(|one, other| say_with("list.and", &[("one", &one), ("other", &other)]));
+            let names = say_list("list.and", systems.iter().map(|system| system.name()));
 
-            say_with("twin.systems", &[("systems", &names.unwrap_or_default())])
+            say_with("twin.systems", &[("systems", &names)])
         }
         Difference::Number => say_with("twin.number", &[("number", &app.id)]),
     })
@@ -53,6 +51,8 @@ fn mark_of(system: System) -> &'static [u8] {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use samrr_library::{Activity, App, AppKind, Artwork, Difference, System};
 
     use super::{difference_text, mark_of};
@@ -75,6 +75,7 @@ mod tests {
                 artwork: Artwork::Url(String::new()),
                 manageable: true,
                 activity: Activity::default(),
+                details: Arc::default(),
                 told_apart_by,
             })
         };

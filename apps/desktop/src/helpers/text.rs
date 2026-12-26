@@ -6,7 +6,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_backup::BackupError;
 use samrr_core::StatError;
-use samrr_library::Genre;
+use samrr_library::{Genre, Progress};
 use samrr_storage::StorageError;
 
 use crate::language::{Language, say, say_with, spoken_language};
@@ -25,15 +25,6 @@ pub(crate) fn duration(minutes: u32) -> String {
         }
         _ => say_with("time.hours", &[("number", &hours)]),
     }
-}
-
-/// Several things in one line.
-pub(crate) fn listed<T: Into<String>>(things: impl IntoIterator<Item = T>) -> String {
-    let things = things.into_iter().map(Into::into);
-
-    things
-        .reduce(|one, other| say_with("list.comma", &[("one", &one), ("other", &other)]))
-        .unwrap_or_default()
 }
 
 /// So many of a hundred.
@@ -96,6 +87,14 @@ pub(crate) fn day_of_today() -> String {
     ZonedDateTime::now().strftime("%Y-%m-%d").to_string()
 }
 
+/// How many achievements are unlocked.
+pub(crate) fn progress_text(progress: Progress) -> String {
+    say_with(
+        "progress",
+        &[("unlocked", &progress.unlocked), ("total", &progress.total)],
+    )
+}
+
 /// What an error comes down to, for whoever reads no further.
 pub(crate) fn error_title(kind: AgentErrorKind) -> &'static str {
     say(match kind {
@@ -113,11 +112,9 @@ pub(crate) fn error_title(kind: AgentErrorKind) -> &'static str {
 
 /// What an error is about, and what can be done.
 ///
-/// Whoever finds it says so in English, at length. In another language it is said what kind it is,
-/// and only one of no kind is left as it is.
+/// One of no kind is left as it is.
 pub(crate) fn error_text(error: &AgentError) -> String {
     let text = match error.kind {
-        _ if spoken_language() == Language::English => return error.message.clone(),
         AgentErrorKind::NotInstalled => "trouble.not_installed.text",
         AgentErrorKind::NotRunning => "trouble.not_running.text",
         AgentErrorKind::NotOwned => "trouble.not_owned.text",
@@ -128,7 +125,17 @@ pub(crate) fn error_text(error: &AgentError) -> String {
         AgentErrorKind::NothingToManage | AgentErrorKind::Other => return error.message.clone(),
     };
 
-    say(text).to_owned()
+    at_length(&error.message, text)
+}
+
+/// What went wrong, as whoever found it says it: in English, and at length. In another language, it
+/// is what the text called `text` says.
+pub(crate) fn at_length(message: &str, text: &'static str) -> String {
+    if spoken_language() == Language::English {
+        message.to_owned()
+    } else {
+        say(text).to_owned()
+    }
 }
 
 /// Why a statistic is not set to what was written.

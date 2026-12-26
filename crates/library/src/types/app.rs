@@ -1,10 +1,11 @@
 //! An app of the library.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Activity, AppKind, Difference};
+use super::{Activity, AppKind, Details, Difference};
 use crate::errors::AppInfoError;
 
 /// Where the artwork of an app is.
@@ -40,6 +41,11 @@ pub struct App {
     /// What the player did with it.
     #[serde(default)]
     pub activity: Activity,
+
+    /// What there is to know about it. An app is passed around by who shows it, and this is not
+    /// copied each time.
+    #[serde(default)]
+    pub details: Arc<Details>,
 
     /// What tells it from another app of the same name, when the library has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

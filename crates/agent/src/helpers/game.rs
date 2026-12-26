@@ -60,13 +60,13 @@ pub(crate) fn store(
     session.receive_stats(STEAM_TIMEOUT)?;
 
     match change(session, changes) {
-        Ok(()) => Ok(read_back(session, install)?.into()),
+        Ok(()) => Ok(read_back(session, install).into()),
         // Steam took back what goes against its limits, and stored the rest. Which is which shows
         // in where the player stands since.
         Err(SteamError::StoreRejected) => match load(session, install) {
             Ok(game) => Ok(Outcome {
                 taken_back: changes.missing_in(&game),
-                game,
+                game: Ok(game),
             }),
             Err(error) => Err(AgentError::new(
                 AgentErrorKind::Unanswered,
@@ -85,13 +85,13 @@ pub(crate) fn reset(
     session: &Session,
     install: &SteamInstall,
     achievements_too: bool,
-) -> Result<Game, AgentError> {
+) -> Result<Outcome, AgentError> {
     running_app(session)?;
     session.receive_stats(STEAM_TIMEOUT)?;
 
     match session.reset(achievements_too, STEAM_TIMEOUT) {
         // What Steam did not take shows in where the player then stands.
-        Ok(()) | Err(SteamError::StoreRejected) => read_back(session, install),
+        Ok(()) | Err(SteamError::StoreRejected) => Ok(read_back(session, install).into()),
         Err(error) => Err(take_back(session, error)),
     }
 }

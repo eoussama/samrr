@@ -12,8 +12,8 @@ use super::super::history::open_history;
 use super::super::info::open_info;
 use super::view::{GameView, Task};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, button, menu_row};
-use crate::language::{h_flex, say, say_with};
+use crate::helpers::{Clickable as _, button, menu_row, progress_text, show_in_steam};
+use crate::language::{h_flex, say};
 
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
@@ -27,12 +27,7 @@ impl GameView {
 
     /// The same in words.
     pub(crate) fn progress_text(&self) -> Option<String> {
-        let Progress { unlocked, total } = self.progress()?;
-
-        Some(say_with(
-            "progress",
-            &[("unlocked", &unlocked), ("total", &total)],
-        ))
+        self.progress().map(progress_text)
     }
 
     /// Whether Steam is still asked for the game, and there is nothing of it to show yet.
@@ -42,7 +37,6 @@ impl GameView {
 
     /// Reloading, showing the game in Steam, and what else there is.
     pub(crate) fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let app_id = self.app.id;
         let idle = self.task.is_none();
 
         h_flex()
@@ -59,15 +53,7 @@ impl GameView {
                     .clickable(idle)
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reload(window, cx))),
             )
-            .child(
-                button("show-in-steam")
-                    .ghost()
-                    .small()
-                    .label(say("show_in_steam"))
-                    .on_click(move |_, _, cx| {
-                        cx.open_url(&format!("steam://nav/games/details/{app_id}"));
-                    }),
-            )
+            .child(show_in_steam("show-in-steam", self.app.id).ghost().small())
             .child(self.render_more(cx))
     }
 

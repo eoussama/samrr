@@ -29,15 +29,10 @@ pub(crate) fn init_language(of_system: Option<&str>, cx: &mut App) {
 pub(crate) fn apply_language(cx: &mut App) {
     let of_system = cx.global::<OfSystem>().0;
     let language = Settings::get(cx).language.unwrap_or(of_system);
-    let direction = if language.is_from_the_right() {
-        LayoutDirection::Rtl
-    } else {
-        LayoutDirection::Ltr
-    };
 
     speak(language);
     set_locale(language.code());
-    direction.set_global(cx);
+    LayoutDirection::from_locale(language.code()).set_global(cx);
     fill_menu_bar(cx);
     cx.set_global(Spoken);
     cx.refresh_windows();

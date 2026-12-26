@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use samrr_core::{Changes, Game};
-use samrr_library::{App, Details};
+use samrr_library::App;
 use samrr_steam::{APP_ID_ENV, GAME_ID_ENVS};
 
 use crate::errors::{AgentError, AgentErrorKind};
@@ -111,14 +111,14 @@ impl Agent {
         }
     }
 
-    /// Ask what there is to know about one app by its number.
+    /// Ask what one app is called, which is far less than to have it described.
     ///
     /// # Errors
     ///
     /// An [`AgentError`] when the account does not own it, or the agent ended.
-    pub fn details(&mut self, app_id: u32) -> Result<Details, AgentError> {
-        match self.ask(&Request::Details(app_id)) {
-            Ok(Response::Details(details)) => Ok(details),
+    pub fn app_name(&mut self, app_id: u32) -> Result<String, AgentError> {
+        match self.ask(&Request::Name(app_id)) {
+            Ok(Response::Name(name)) => Ok(name),
             other => Err(unexpected(other)),
         }
     }
@@ -130,6 +130,11 @@ impl Agent {
     ///
     /// An [`AgentError`] when the agent ended.
     pub fn percentages(&mut self, game: &Game) -> Result<Vec<Option<f32>>, AgentError> {
+        // Steam would be asked, and waited for, about nothing.
+        if game.achievements.is_empty() {
+            return Ok(Vec::new());
+        }
+
         let ids = game.achievements.iter().map(|it| it.id.clone()).collect();
 
         match self.ask(&Request::Percentages(ids)) {
@@ -163,7 +168,10 @@ impl Agent {
     /// An [`AgentError`] when the account does not own the game, when the game has nothing to
     /// manage, when Steam does not answer, or when the agent ended.
     pub fn load(&mut self) -> Result<Game, AgentError> {
-        self.game(&Request::Load)
+        match self.ask(&Request::Load) {
+            Ok(Response::Game(game)) => Ok(game),
+            other => Err(unexpected(other)),
+        }
     }
 
     /// Store changes to the game, and tell what came of it. When one is refused, none is stored.
@@ -172,31 +180,26 @@ impl Agent {
     /// # Errors
     ///
     /// An [`AgentError`] when Steam does not take a change or does not answer, or when the
-    /// agent ended. One of the kind [`Unread`](crate::AgentErrorKind::Unread) says that all of
-    /// them are stored, and one of the kind [`Unanswered`](crate::AgentErrorKind::Unanswered)
-    /// that some may be.
+    /// agent ended. One of the kind [`Unanswered`](crate::AgentErrorKind::Unanswered) says that
+    /// some of them may be stored.
     pub fn store(&mut self, changes: Changes) -> Result<Outcome, AgentError> {
-        match self.ask(&Request::Store(changes)) {
-            Ok(Response::Stored(outcome)) => Ok(outcome),
-            other => Err(unexpected(other)),
-        }
+        self.outcome(&Request::Store(changes))
     }
 
     /// Set the statistics of the game back to where they started, lock its achievements too
-    /// when told so, and tell where the player then stands.
+    /// when told so, and tell what came of it.
     ///
     /// # Errors
     ///
-    /// An [`AgentError`] when Steam refuses or does not answer, or when the agent ended. One of
-    /// the kind [`Unread`](crate::AgentErrorKind::Unread) says that it is done all the same.
-    pub fn reset(&mut self, achievements_too: bool) -> Result<Game, AgentError> {
-        self.game(&Request::Reset { achievements_too })
+    /// An [`AgentError`] when Steam refuses or does not answer, or when the agent ended.
+    pub fn reset(&mut self, achievements_too: bool) -> Result<Outcome, AgentError> {
+        self.outcome(&Request::Reset { achievements_too })
     }
 
-    /// Ask for something that is answered with where the player stands.
-    fn game(&mut self, request: &Request) -> Result<Game, AgentError> {
+    /// Ask for something that Steam is to do.
+    fn outcome(&mut self, request: &Request) -> Result<Outcome, AgentError> {
         match self.ask(request) {
-            Ok(Response::Game(game)) => Ok(game),
+            Ok(Response::Done(outcome)) => Ok(outcome),
             other => Err(unexpected(other)),
         }
     }

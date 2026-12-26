@@ -333,9 +333,6 @@ svg {
 .hero .lead {
   grid-row: span 2;
   max-width: 580px;
-}
-
-.hero .lead {
   font-size: clamp(20px, 1.9vw, 24px);
   font-weight: 460;
   line-height: 1.42;

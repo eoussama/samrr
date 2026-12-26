@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -14,8 +15,8 @@ use gpui_kit::{
 };
 use samrr_history::{Change, Deed, Entry};
 
-use crate::helpers::{Question, button, date, dialog_title, moment, notice, passing, spoken};
-use crate::language::{Directed as _, h_flex, say, say_number, say_with};
+use crate::helpers::{Question, button, date, moment, notice, open_over, passing, spoken};
+use crate::language::{h_flex, say, say_number, say_with};
 use crate::services::Record;
 
 /// How wide it is.
@@ -60,14 +61,7 @@ pub(crate) fn open_history(only: Option<&samrr_library::App>, window: &mut Windo
     let only = only.map(|app| app.id);
     let view = cx.new(|cx| HistoryView::new(only, cx));
 
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog
-            .title(dialog_title(title.clone()))
-            .close_button(false)
-            .w(WIDTH)
-            .p(px(20.))
-            .child(view.clone())
-    });
+    open_over(title, WIDTH, view, window, cx);
 }
 
 impl HistoryView {
@@ -175,7 +169,7 @@ impl Render for HistoryView {
 
         v_flex()
             .id("history")
-            .text_start()
+            .text_start(cx)
             .test_support()
             .gap_3()
             .child(div().h(LINE * LINES).child(list))

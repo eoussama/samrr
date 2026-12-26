@@ -22,7 +22,7 @@ pub(crate) fn back_up(app_id: u32, file: &Path) -> Result<(), Failure> {
 
     let mut agent = connect(Some(app_id))?;
     let game = agent.load()?;
-    let name = agent.describe_app(app_id)?.name;
+    let name = agent.app_name(app_id)?;
     let now = Timestamp::now().as_second();
 
     Backup::new(app_id, &name, &game, now).save(file)?;

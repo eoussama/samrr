@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use samrr_fake_steam::{
     ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeDetails, FakeSteam, app_info_file,
@@ -11,8 +12,8 @@ use samrr_fake_steam::{
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
     Account, Activity, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, AppOrder,
-    Artwork, Details, Difference, Genre, Library, Progress, System, achievement_icon_url,
-    app_details, describe_app, find_apps, list_apps, local_artwork,
+    Artwork, Details, Difference, Genre, Library, Progress, System, achievement_icon_url, app_name,
+    describe_app, find_apps, list_apps, local_artwork,
 };
 use tempfile::tempdir;
 
@@ -87,6 +88,7 @@ fn app(id: u32, name: &str, kind: AppKind) -> App {
         artwork: Artwork::Url(String::new()),
         manageable: true,
         activity: Activity::default(),
+        details: Arc::default(),
         told_apart_by: None,
     }
 }
@@ -837,7 +839,8 @@ fn tells_what_there_is_to_know_about_an_app() {
         }),
     ]);
     let account = owner(&[10, 20, 30, 50]);
-    let details = |app_id| app_details(&library(&steam, &account), app_id);
+    let details =
+        |app_id| describe_app(&library(&steam, &account), app_id).map(|app| (*app.details).clone());
 
     assert_eq!(
         details(10),
@@ -855,6 +858,27 @@ fn tells_what_there_is_to_know_about_an_app() {
     assert_eq!(details(30), Some(Details::default()));
     assert_eq!(details(40), None);
     assert_eq!(details(50).unwrap().released, None);
+
+    // Each app of the library has it with it.
+    let list = list_apps(&library(&steam, &account));
+    let app = list.apps.iter().find(|app| app.id == 10).unwrap();
+    assert_eq!(app.details.reviews, Some(92));
+}
+
+#[test]
+fn tells_what_an_app_is_called() {
+    let steam = FakeSteam::new(&[FakeApp::game(20, "Tidebreaker")]);
+    let account = FakeAccount {
+        names: vec![(10, "Lantern Keep"), (30, "Somebody else's")],
+        ..owner(&[10, 20, 40])
+    };
+    let name = |app_id| app_name(&library(&steam, &account), app_id);
+
+    // Steam says so, or else its files do, and one without a name goes by its number.
+    assert_eq!(name(10).as_deref(), Some("Lantern Keep"));
+    assert_eq!(name(20).as_deref(), Some("Tidebreaker"));
+    assert_eq!(name(40).as_deref(), Some("App 40"));
+    assert_eq!(name(30), None);
 }
 
 #[test]
@@ -885,7 +909,9 @@ fn what_an_older_client_wrote_is_told_too() {
         [header, body, vec![0; 4]].concat(),
     );
 
-    let details = app_details(&library(&steam, &account), 10).unwrap();
+    let details = describe_app(&library(&steam, &account), 10)
+        .unwrap()
+        .details;
 
     assert_eq!(details.developers, ["Small House"]);
     assert_eq!(details.publishers, [""; 0]);

@@ -456,6 +456,25 @@ fn lists_what_was_changed() {
 }
 
 #[test]
+fn what_is_done_is_written_down_also_when_it_was_not_read_back() {
+    let steam = FakeSteam::with_options(&apps(), &["leave-after-store"]);
+
+    for change in [
+        ["unlock", "10", "LAMP"].as_slice(),
+        &["reset", "10", "--achievements", "--yes"],
+    ] {
+        assert!(fail(&steam, change).contains("this is done in Steam"));
+    }
+
+    let entries: serde_json::Value =
+        serde_json::from_str(&succeed(&steam, &["history", "--json"])).unwrap();
+    // The day that it had been unlocked is known to nobody else.
+    assert_eq!(entries[0]["deed"], "reset");
+    assert!(entries[0]["changes"][0]["locked"]["unlocked_at"].is_number());
+    assert_eq!(entries[1]["changes"][0]["unlocked"]["id"], "LAMP");
+}
+
+#[test]
 fn lists_what_the_window_took_back() {
     let steam = FakeSteam::new(&apps());
     let data = program(&steam).with_file_name("samrr-data");

@@ -1,5 +1,6 @@
 //! The two sides of the game, and what was stored last.
 
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::*;
@@ -7,7 +8,7 @@ use gpui_kit::{Context, SharedString, TestSupportExt as _, div, px};
 
 use super::view::{GameView, Page, Task};
 use crate::helpers::{Clickable as _, button, spoken};
-use crate::language::{Directed as _, h_flex, say, say_with};
+use crate::language::{h_flex, say, say_with};
 
 impl GameView {
     /// The two sides of the game, each with how much of it is to change.
@@ -66,14 +67,14 @@ impl GameView {
             .gap_3()
             .mx_5()
             .mt_3()
-            .pad_start(px(12.))
-            .pad_end(px(8.))
+            .ps(px(12.), cx)
+            .pe(px(8.), cx)
             .h(px(38.))
             .rounded(px(6.))
             .bg(theme.link.opacity(0.1))
             .text_sm()
             .child(
-                spoken("stored-text", stored.text.clone())
+                spoken("stored-text", stored.text(&self.app.name))
                     .flex_1()
                     .min_w_0()
                     .truncate(),

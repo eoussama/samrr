@@ -7,11 +7,10 @@ use std::thread;
 use std::time::Duration;
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
-use samrr_core::{AchievementChange, Changes, Game, StatChange, StatRules, StatValue};
+use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
 use samrr_fake_steam::{
     FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
 };
-use samrr_library::Details;
 
 /// The game the tests are about.
 const GAME: u32 = 9_000_010;
@@ -112,9 +111,9 @@ fn gives_the_library_without_running_as_a_game() {
     assert_eq!(names, ["Lantern Keep", "Tidebreaker"]);
     assert_eq!(listing.warning, None);
     assert_eq!(agent.describe_app(EMPTY).unwrap().name, "Tidebreaker");
-    assert_eq!(agent.details(EMPTY).unwrap(), Details::default());
+    assert_eq!(agent.app_name(EMPTY).unwrap(), "Tidebreaker");
     assert_eq!(
-        agent.details(FOREIGN).unwrap_err().kind,
+        agent.app_name(FOREIGN).unwrap_err().kind,
         AgentErrorKind::NotOwned,
     );
     assert_eq!(
@@ -201,7 +200,7 @@ fn stores_changes_that_the_next_agent_finds() {
         .unwrap();
 
     assert!(stored.taken_back.is_empty());
-    let stored = stored.game;
+    let stored = stored.game.unwrap();
     assert_eq!(stored.achievements[0].unlocked_at, Some(STORE_TIME));
     assert!(!stored.achievements[3].unlocked);
     assert_eq!(stored.stats[0].value, StatValue::Integer(40));
@@ -229,7 +228,7 @@ fn stores_all_of_the_changes_or_none() {
     assert_eq!(error.to_string(), "Steam refused to change Missing");
 
     // The change that Steam did take must not slip in with a later one.
-    let after = agent.store(change("SECRET", true)).unwrap().game;
+    let after = agent.store(change("SECRET", true)).unwrap().game.unwrap();
 
     assert_eq!(after.achievements[0], before.achievements[0]);
     assert!(after.achievements[1].unlocked);
@@ -247,9 +246,10 @@ fn steam_takes_back_what_goes_against_the_limits_and_stores_the_rest() {
     });
 
     let outcome = agent.store(changes.clone()).unwrap();
+    let after = outcome.game.unwrap();
 
-    assert!(outcome.game.achievements[0].unlocked);
-    assert_eq!(outcome.game.stats, before.stats);
+    assert!(after.achievements[0].unlocked);
+    assert_eq!(after.stats, before.stats);
     assert_eq!(outcome.taken_back.achievements.len(), 0);
     assert_eq!(outcome.taken_back.stats, changes.stats);
 }
@@ -292,11 +292,12 @@ fn resets_the_statistics_alone_or_with_the_achievements() {
     let steam = FakeSteam::new(&apps());
     let mut agent = start(&steam, Some(GAME)).unwrap();
 
-    let stats_only = agent.reset(false).unwrap();
+    let stats_only = agent.reset(false).unwrap().game.unwrap();
 
     assert_eq!(stats_only.stats[0].value, StatValue::Integer(0));
     assert_eq!(stats_only.unlocked_count(), 1);
-    assert_eq!(agent.reset(true).unwrap().unlocked_count(), 0);
+    let all = agent.reset(true).unwrap().game.unwrap();
+    assert_eq!(all.unlocked_count(), 0);
 }
 
 #[test]
@@ -464,8 +465,13 @@ fn says_when_an_agent_stops_working() {
     assert!(pretender(&steam, "exit").list_apps().is_err());
     assert!(
         pretender(&steam, "exit")
-            .percentages(&Game::default())
+            .percentages(&start(&steam, Some(GAME)).unwrap().load().unwrap())
             .is_err()
+    );
+    // Nobody is asked about nothing.
+    assert_eq!(
+        pretender(&steam, "exit").percentages(&samrr_core::Game::default()),
+        Ok(Vec::new()),
     );
     assert!(
         pretender(&steam, "echo '@samrr what'")
@@ -617,6 +623,8 @@ fn what_is_done_is_not_said_to_have_failed() {
     let error = start(&steam, Some(GAME))
         .unwrap()
         .store(change("LOCKED", true))
+        .unwrap()
+        .game
         .unwrap_err();
     assert_eq!(error.kind, AgentErrorKind::Unread);
     assert!(error.message.contains("done in Steam"), "{error}");
@@ -624,7 +632,8 @@ fn what_is_done_is_not_said_to_have_failed() {
     let mut next = start(&steam, Some(GAME)).unwrap();
     assert!(next.load().unwrap().achievements[0].unlocked);
 
-    assert_eq!(next.reset(true).unwrap_err().kind, AgentErrorKind::Unread);
+    let error = next.reset(true).unwrap().game.unwrap_err();
+    assert_eq!(error.kind, AgentErrorKind::Unread);
     let after = start(&steam, Some(GAME)).unwrap().load().unwrap();
     assert_eq!(after.unlocked_count(), 0);
 }

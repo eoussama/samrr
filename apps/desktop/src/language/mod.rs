@@ -8,6 +8,6 @@ mod direction;
 mod known;
 mod texts;
 
-pub(crate) use direction::{Directed, h_flex, is_from_the_right, prose};
+pub(crate) use direction::{h_flex, is_from_the_right, prose};
 pub use known::Language;
-pub(crate) use texts::{say, say_number, say_with, speak, spoken_language};
+pub(crate) use texts::{say, say_list, say_number, say_with, speak, spoken_language};

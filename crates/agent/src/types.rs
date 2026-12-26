@@ -1,7 +1,7 @@
 //! What is said between the two sides.
 
 use samrr_core::{Changes, Game};
-use samrr_library::{App, Details};
+use samrr_library::App;
 use serde::{Deserialize, Serialize};
 
 use crate::errors::AgentError;
@@ -29,19 +29,19 @@ pub struct AppListing {
     pub warning: Option<String>,
 }
 
-/// What came of asking Steam to store something.
+/// What came of something that Steam did.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
-    /// Where the player stands since.
-    pub game: Game,
+    /// Where the player stands since, or why that could not be read. It is done all the same.
+    pub game: Result<Game, AgentError>,
 
     /// The changes that Steam took back, as they go against the limits it knows.
     pub taken_back: Changes,
 }
 
-impl From<Game> for Outcome {
+impl From<Result<Game, AgentError>> for Outcome {
     /// Everything is as it was asked for.
-    fn from(game: Game) -> Self {
+    fn from(game: Result<Game, AgentError>) -> Self {
         Self {
             game,
             taken_back: Changes::default(),
@@ -59,8 +59,8 @@ pub(crate) enum Request {
     /// One app the account owns.
     DescribeApp(u32),
 
-    /// What there is to know about one app the account owns.
-    Details(u32),
+    /// What one app the account owns is called.
+    Name(u32),
 
     /// Where the player stands with the game the agent runs as.
     Load,
@@ -92,17 +92,17 @@ pub(crate) enum Response {
     /// The app that was asked for.
     App(App),
 
-    /// What there is to know about the app that was asked for.
-    Details(Details),
+    /// What the app that was asked for is called.
+    Name(String),
 
     /// How many of a hundred players have each achievement that was asked about, in that order.
     Percentages(Vec<Option<f32>>),
 
-    /// Where the player stands with the game, after whatever was asked for.
+    /// Where the player stands with the game.
     Game(Game),
 
-    /// What came of storing changes.
-    Stored(Outcome),
+    /// What came of storing changes, or of a reset.
+    Done(Outcome),
 
     /// What was asked for did not happen, or could not be told of.
     Failed(AgentError),

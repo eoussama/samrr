@@ -42,7 +42,7 @@ pub(crate) fn tell_apart(apps: &mut [App], systems: &HashMap<u32, String>) {
 }
 
 /// The systems of a list with commas between them, but for those that are not known.
-fn read_systems(list: &str) -> Vec<System> {
+pub(super) fn read_systems(list: &str) -> Vec<System> {
     list.split(',')
         .filter_map(|name| System::from_steam(name.trim()))
         .collect()

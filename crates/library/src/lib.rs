@@ -12,7 +12,7 @@ mod types;
 
 pub use errors::AppInfoError;
 pub use helpers::{
-    AppInfoFile, Library, achievement_icon_url, app_details, describe_app, find_apps, list_apps,
+    AppInfoFile, Library, achievement_icon_url, app_name, describe_app, find_apps, list_apps,
     local_artwork,
 };
 pub use types::{

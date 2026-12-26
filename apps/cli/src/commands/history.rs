@@ -17,17 +17,11 @@ fn shared() -> History {
 /// Write down what was changed. It was done in Steam, so that this fails is no failure of it.
 pub(super) fn write_down(agent: &mut Agent, app_id: u32, deed: Deed, changes: Vec<Change>) {
     let name = agent
-        .describe_app(app_id)
-        .map_or(format!("App {app_id}"), |app| app.name);
-    let entry = Entry {
-        at: Timestamp::now().as_second(),
-        app_id,
-        name,
-        deed,
-        changes,
-    };
+        .app_name(app_id)
+        .unwrap_or_else(|_| format!("App {app_id}"));
+    let entry = Entry::new(Timestamp::now().as_second(), app_id, &name, deed, changes);
 
-    if let Err(error) = shared().add(&entry) {
+    if let Some(Err(error)) = entry.map(|entry| shared().add(&entry)) {
         eprintln!("The history could not be written: {error}");
     }
 }

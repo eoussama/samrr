@@ -5,7 +5,7 @@
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use samrr_core::{Game, StatValue};
+use samrr_core::Game;
 
 /// What a program needs to see to take the text for what it is, and not for one with only the
 /// letters of one language.
@@ -65,7 +65,7 @@ fn table_in(game: &Game, zone: &TimeZone) -> String {
             empty(),
             empty(),
             empty(),
-            number(stat.value),
+            stat.value.to_string(),
         ]
     });
 
@@ -98,11 +98,6 @@ fn text(text: &str) -> String {
     }
 }
 
-/// What a statistic is at as a value.
-fn number(value: StatValue) -> String {
-    value.to_string()
-}
-
 /// A time in seconds since 1970, in a time zone.
 fn time(seconds: u32, zone: &TimeZone) -> String {
     Timestamp::from_second(seconds.into()).map_or_default(|time| {
@@ -114,7 +109,7 @@ fn time(seconds: u32, zone: &TimeZone) -> String {
 
 #[cfg(test)]
 mod tests {
-    use samrr_core::{Achievement, Stat, StatRules};
+    use samrr_core::{Achievement, Stat, StatRules, StatValue};
 
     use super::*;
 

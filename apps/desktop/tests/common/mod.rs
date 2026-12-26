@@ -110,7 +110,7 @@ impl<'a> Samrr<'a> {
 
     /// Open the window on `steam`, as a program of `computer`, and wait until Steam answered.
     pub fn open_on(cx: &'a mut TestAppContext, steam: FakeSteam, computer: TempDir) -> Self {
-        Self::open_asking(cx, steam, computer, None)
+        Self::open_as(cx, steam, computer, None, None)
     }
 
     /// Open the window as before, and have it look for a newer Samrr at an address.
@@ -118,13 +118,18 @@ impl<'a> Samrr<'a> {
         cx: &'a mut TestAppContext,
         steam: FakeSteam,
         computer: TempDir,
-        releases: Option<String>,
+        releases: String,
     ) -> Self {
-        Self::open_asking_in(cx, steam, computer, releases, None)
+        Self::open_as(cx, steam, computer, Some(releases), None)
     }
 
     /// Open the window as before, where the system speaks a language.
-    pub fn open_asking_in(
+    pub fn open_in(cx: &'a mut TestAppContext, language: &str, steam: FakeSteam) -> Self {
+        Self::open_as(cx, steam, computer(), None, Some(language.to_owned()))
+    }
+
+    /// Open the window as all of this says.
+    fn open_as(
         cx: &'a mut TestAppContext,
         steam: FakeSteam,
         computer: TempDir,
@@ -361,15 +366,26 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.notifications(cx).len())
     }
 
-    /// Wait until the window is gone.
-    pub fn wait_until_closed(&mut self) {
+    /// Wait until something is as `ready` says, or say that `what` is.
+    fn wait_for(&mut self, what: &str, ready: impl Fn(&mut Self) -> bool) {
         let started = Instant::now();
 
-        while self.is_open() {
-            assert!(started.elapsed() < PATIENT, "the window stayed open");
-            self.cx.run_until_parked();
+        while !ready(self) {
+            assert!(started.elapsed() < PATIENT, "{what}");
             thread::sleep(Duration::from_millis(5));
+            self.cx.run_until_parked();
         }
+    }
+
+    /// Wait until the window is gone.
+    pub fn wait_until_closed(&mut self) {
+        self.wait_for("the window stayed open", |samrr| !samrr.is_open());
+    }
+
+    /// Choose something from the menu of the game that is open.
+    pub fn choose(&mut self, label: &str) {
+        self.click("more");
+        self.click_label(label);
     }
 
     /// Look at the window until it is as `ready` says.
@@ -520,24 +536,12 @@ impl<'a> Samrr<'a> {
 
     /// Wait until what is called `id` is there.
     pub fn wait_until_there(&mut self, id: &'static str) {
-        let started = Instant::now();
-
-        while !self.is_there(id) {
-            assert!(started.elapsed() < PATIENT, "{id} is not there");
-            thread::sleep(Duration::from_millis(5));
-            self.cx.run_until_parked();
-        }
+        self.wait_for(&format!("{id} is not there"), |samrr| samrr.is_there(id));
     }
 
     /// Wait until the window says so many things in its corner.
     pub fn wait_for_notifications(&mut self, count: usize) {
-        let started = Instant::now();
-
-        while self.notifications() < count {
-            assert!(started.elapsed() < PATIENT, "nothing is said");
-            thread::sleep(Duration::from_millis(5));
-            self.cx.run_until_parked();
-        }
+        self.wait_for("nothing is said", |samrr| samrr.notifications() >= count);
     }
 
     /// Wait until everything Samrr saves is where it is to be.

@@ -10,6 +10,10 @@ use super::Language;
 /// A sign that is not seen, and says that what comes after it runs from right to left.
 pub(super) const FROM_THE_RIGHT: char = '\u{200F}';
 
+/// The signs around what may run the other way than what it stands in. They are not seen either.
+pub(super) const SET_APART: char = '\u{2068}';
+pub(super) const SET_APART_UNTIL: char = '\u{2069}';
+
 /// The texts of a language, by their names.
 type Texts = HashMap<&'static str, &'static str>;
 
@@ -84,6 +88,34 @@ pub(crate) fn say_number(name: &str, number: usize, values: &[(&str, &dyn Displa
     fill(&fill(text, &[("number", &number)]), values)
 }
 
+/// Several things in one line, with between any two of them what the text `name` has there.
+pub(crate) fn say_list<T: AsRef<str>>(
+    name: &'static str,
+    things: impl IntoIterator<Item = T>,
+) -> String {
+    let between = say_with(name, &[("one", &""), ("other", &"")]);
+    let things: Vec<_> = things
+        .into_iter()
+        .map(|thing| set_apart(thing.as_ref()))
+        .collect();
+
+    things.join(&between)
+}
+
+/// Among words from right to left, a name may run the other way. It is set apart, so that it does
+/// not change the order of what is around it. A number does not, and is better left alone, as is
+/// what has names in it that are set apart already.
+fn set_apart(value: &str) -> String {
+    if spoken_language().is_from_the_right()
+        && has_letters_from_the_left(value)
+        && !value.contains(SET_APART)
+    {
+        format!("{SET_APART}{value}{SET_APART_UNTIL}")
+    } else {
+        value.to_owned()
+    }
+}
+
 /// Whether a text has a letter that is read from left to right.
 pub(super) fn has_letters_from_the_left(text: &str) -> bool {
     // Hebrew and Arabic, with all that was added to them later.
@@ -94,11 +126,7 @@ pub(super) fn has_letters_from_the_left(text: &str) -> bool {
 }
 
 /// Fill in what stands in braces.
-///
-/// Among words from right to left, a name may run the other way. It is set apart, so that it does
-/// not change the order of what is around it. A number does not, and is better left alone.
 fn fill(text: &str, values: &[(&str, &dyn Display)]) -> String {
-    let is_from_the_right = spoken_language().is_from_the_right();
     let mut filled = String::with_capacity(text.len());
     let mut rest = text;
 
@@ -111,16 +139,7 @@ fn fill(text: &str, values: &[(&str, &dyn Display)]) -> String {
         };
 
         match values.iter().find(|(it, _)| *it == name) {
-            Some((_, value)) => {
-                let value = value.to_string();
-                let (before, after) = if is_from_the_right && has_letters_from_the_left(&value) {
-                    ("\u{2068}", "\u{2069}")
-                } else {
-                    ("", "")
-                };
-
-                filled.extend([before, &value, after]);
-            }
+            Some((_, value)) => filled += &set_apart(&value.to_string()),
             None => filled.extend(["{", name, "}"]),
         }
 
@@ -130,7 +149,8 @@ fn fill(text: &str, values: &[(&str, &dyn Display)]) -> String {
     filled += rest;
 
     // A line that begins with a number has to be told which way it runs, or the number is lost.
-    if is_from_the_right && filled.starts_with(|letter: char| letter.is_ascii_digit()) {
+    let begins_with_a_number = filled.starts_with(|letter: char| letter.is_ascii_digit());
+    if begins_with_a_number && spoken_language().is_from_the_right() {
         filled.insert(0, FROM_THE_RIGHT);
     }
 
@@ -294,10 +314,18 @@ mod tests {
         assert!(!said.contains('\u{2068}'), "{said}");
         let said = say_with("progress.short", &[("unlocked", &3), ("total", &7)]);
         assert!(said.starts_with("\u{200F}3"), "{said}");
+
+        // The names of a list are, one by one, and not all of it once more.
+        let list = say_list("list.and", ["Mac", "Linux"]);
+        assert_eq!(list, "\u{2068}Mac\u{2069} و\u{2068}Linux\u{2069}");
+        let said = say_with("twin.systems", &[("systems", &list)]);
+        assert_eq!(said.matches('\u{2068}').count(), 2, "{said}");
         speak(Language::English);
         assert_eq!(
             say_with("card.about.name", &[("name", &"Tide")]),
             "About Tide"
         );
+        assert_eq!(say_list("list.comma", ["a", "b", "c"]), "a, b, c");
+        assert_eq!(say_list("list.comma", [""; 0]), "");
     }
 }

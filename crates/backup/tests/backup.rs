@@ -127,20 +127,6 @@ fn what_has_no_way_back_is_left_out() {
 }
 
 #[test]
-fn a_statistic_at_no_number_does_not_spoil_the_rest() {
-    let mut broken = game();
-    broken.stats[1].value = StatValue::Float(f32::NAN);
-    let folder = tempdir().unwrap();
-    let path = folder.path().join("backup.json");
-    backup_of(&broken).save(&path).unwrap();
-
-    let mut editor = Editor::new(Game::default());
-    let restored = Backup::open(&path, APP).unwrap().restore(&mut editor);
-    // Both achievements and the other statistic.
-    assert_eq!(restored.left_out, 3);
-}
-
-#[test]
 fn says_what_is_wrong_with_a_file() {
     let folder = tempdir().unwrap();
     let nowhere = folder.path().join("no/backup.json");

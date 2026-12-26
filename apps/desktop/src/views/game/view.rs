@@ -8,7 +8,7 @@ use gpui_kit::component::list::{ListEvent, ListState};
 use gpui_kit::component::{IndexPath, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
+    AnyElement, Context, Entity, Focusable as _, Subscription, TestSupportExt as _,
     UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{Agent, AgentError, AgentErrorKind, Outcome};
@@ -60,14 +60,45 @@ pub(super) enum Page {
 /// What was done in Steam last, and the way back.
 #[derive(Debug, Clone)]
 pub(super) struct Stored {
-    /// What was done, in words.
-    pub text: SharedString,
+    /// What was done.
+    deed: Deed,
+
+    /// How many changes were made.
+    made: usize,
+
+    /// How many were not made, as Steam took them back.
+    taken_back: usize,
 
     /// What takes it back, or nothing when nothing does.
     pub undo: Changes,
+}
 
-    /// Whether all of it was done, and Steam took nothing back.
-    is_whole: bool,
+impl Stored {
+    /// What came of it, in words, for the game that is called `game`.
+    pub(super) fn text(&self, game: &str) -> String {
+        let done = match self.deed {
+            Deed::Stored => "done.stored",
+            Deed::Undone => "done.undone",
+            Deed::Reset => return say_with("done.reset", &[("game", &game)]),
+        };
+        // Nothing takes the others back.
+        let stay = match self.deed {
+            Deed::Stored => self.made - self.undo.len(),
+            _ => 0,
+        };
+        let parts = [
+            (done, self.made),
+            ("done.stay", stay),
+            ("done.taken_back", self.taken_back),
+        ];
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|(_, number)| *number > 0)
+            .map(|(name, number)| say_number(name, number, &[]))
+            .collect();
+
+        parts.join(" ")
+    }
 }
 
 /// The game that is open.
@@ -219,7 +250,11 @@ impl GameView {
 
     /// Whether Steam did all of what it was asked for last.
     pub(crate) fn went_well(&self) -> bool {
-        self.error.is_none() && self.stored.as_ref().is_none_or(|stored| stored.is_whole)
+        self.error.is_none()
+            && self
+                .stored
+                .as_ref()
+                .is_none_or(|stored| stored.taken_back == 0)
     }
 
     /// How many statistics have something written in their field that is not allowed.
@@ -271,9 +306,9 @@ impl GameView {
                 account.map_or(Ok(()), |account| agent.expect_account(account))?;
 
                 let outcome = match task {
-                    Task::Load => agent.load()?.into(),
+                    Task::Load => Ok(agent.load()?).into(),
                     Task::Store | Task::Undo => agent.store(changes)?,
-                    Task::Reset { achievements_too } => agent.reset(achievements_too)?.into(),
+                    Task::Reset { achievements_too } => agent.reset(achievements_too)?,
                 };
 
                 Ok((outcome, agent.account().steam_id))
@@ -286,88 +321,57 @@ impl GameView {
         .detach();
     }
 
-    /// What is said once Steam did what it was asked for, but for the changes it took back, and the
-    /// way back from there.
-    fn when_done(&mut self, task: Task, taken_back: &Changes) -> Option<Stored> {
-        let (text, undo) = match task {
+    /// Write down what Steam did, and give what is said of it, with the way back from there. Asking
+    /// where the player stands does nothing.
+    fn conclude(
+        &mut self,
+        task: Task,
+        outcome: &Outcome,
+        cx: &mut Context<Self>,
+    ) -> Option<Stored> {
+        let taken_back = &outcome.taken_back;
+        self.edit(|editor| editor.leave_out(taken_back));
+
+        let unread = Editor::new(Game::default());
+        let editor = self.editor.as_ref().unwrap_or(&unread);
+
+        let game = editor.game();
+
+        let (deed, changes, undo) = match task {
             Task::Load => return None,
-            Task::Store => {
-                self.edit(|editor| editor.leave_out(taken_back));
-
-                let undo = self.editor.as_ref().map_or_default(Editor::undo);
-                let changes = self.change_count();
-                let stay = changes - undo.len();
-
-                (
-                    done_text("done.stored", changes, stay, taken_back.len()),
-                    undo,
-                )
-            }
+            Task::Store => (
+                Deed::Stored,
+                Change::made_by(&editor.changes(), game),
+                editor.undo(),
+            ),
             Task::Undo => {
-                let changes = self.stored.as_ref().map_or(0, |stored| stored.undo.len());
-                let undone = changes - taken_back.len();
+                let undo = self.stored.as_ref().map_or_default(|it| it.undo.clone());
 
                 // What was not undone can still be.
                 (
-                    done_text("done.undone", undone, 0, taken_back.len()),
+                    Deed::Undone,
+                    Change::made_by(&undo.without(taken_back), game),
                     taken_back.clone(),
                 )
             }
-            Task::Reset { .. } => (
-                say_with("done.reset", &[("game", &self.app.name)]),
+            Task::Reset { achievements_too } => (
+                Deed::Reset,
+                Change::by_reset(game, outcome.game.as_ref().ok(), achievements_too),
                 Changes::default(),
             ),
         };
-
-        Some(Stored {
-            text: text.into(),
+        let stored = Stored {
+            deed,
+            made: changes.len(),
+            taken_back: taken_back.len(),
             undo,
-            is_whole: taken_back.is_empty(),
-        })
-    }
-
-    /// Write down what Steam was asked to change, once that is done.
-    ///
-    /// `after` is where the player stands since, or nothing when that could not be read.
-    fn write_down(
-        &self,
-        task: Task,
-        taken_back: &Changes,
-        after: Option<&Game>,
-        cx: &mut Context<Self>,
-    ) {
-        let unread = Game::default();
-        let before = self.editor.as_ref().map_or(&unread, Editor::game);
-        let made = |changes: &Changes| Change::made_by(&changes.without(taken_back), before);
-
-        let (deed, changes) = match task {
-            Task::Load => return,
-            Task::Store => (
-                Deed::Stored,
-                made(&self.editor.as_ref().map_or_default(Editor::changes)),
-            ),
-            Task::Undo => (
-                Deed::Undone,
-                made(&self.stored.as_ref().map_or_default(|it| it.undo.clone())),
-            ),
-            Task::Reset { .. } => (
-                Deed::Reset,
-                after.map_or_default(|after| Change::between(before, after)),
-            ),
         };
 
-        // Everything may have been taken back.
-        if !changes.is_empty() || deed == Deed::Reset {
-            let entry = Entry {
-                at: now(),
-                app_id: self.app.id,
-                name: self.app.name.clone(),
-                deed,
-                changes,
-            };
-
+        if let Some(entry) = Entry::new(now(), self.app.id, &self.app.name, deed, changes) {
             Record::add(entry, cx);
         }
+
+        Some(stored)
     }
 
     /// Take in what Steam answered. What went wrong leaves the changes as they are, to be
@@ -382,41 +386,46 @@ impl GameView {
 
         match answer {
             Ok((outcome, account)) => {
-                self.write_down(task, &outcome.taken_back, Some(&outcome.game), cx);
-
-                let done = self.when_done(task, &outcome.taken_back);
+                let done = self.conclude(task, &outcome, cx);
 
                 // What was stored for another account cannot be undone for this one.
                 let before = self.stored.take();
                 self.stored = done.or(before.filter(|_| self.account == Some(account)));
                 self.account = Some(account);
-                self.show(outcome.game, cx);
-                self.ask_rarity(cx);
-            }
-            Err(error) => {
-                // It is done, so nothing of it is left to store, and what is shown is of before.
-                if error.kind == AgentErrorKind::Unread {
-                    self.write_down(task, &Changes::default(), None, cx);
-                    self.stored = self.when_done(task, &Changes::default());
-                    self.editor = None;
-                    self.fields.clear();
-                    self.refresh(cx);
+
+                match outcome.game {
+                    Ok(game) => self.show(game, cx),
+                    Err(error) => self.lose_sight(error, cx),
                 }
 
+                if task == Task::Load {
+                    self.ask_rarity(cx);
+                }
+            }
+            Err(error) => {
                 self.error = Some(error);
                 cx.notify();
             }
         }
     }
 
+    /// Show nothing, as what was shown is of before something was done, and where the player stands
+    /// since could not be read. It is done, so nothing of it is left to store.
+    fn lose_sight(&mut self, error: AgentError, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.error = Some(error);
+        self.fields.clear();
+        // Who could not say it now will not say it later either.
+        self.connection = Connector::global(cx).connect(Some(self.app.id));
+        self.refresh(cx);
+    }
+
     /// Ask how many players have each achievement, unless that is known. It is no task: whoever
     /// waits for nothing else goes on meanwhile, and where nobody knows nothing is said.
     fn ask_rarity(&self, cx: &mut Context<Self>) {
-        let game = self.editor.as_ref().map(|editor| editor.game().clone());
-        let is_open = |game: &Game| {
-            !game.achievements.is_empty() && game.achievements.iter().all(|it| it.rarity.is_none())
-        };
-        let Some(mut game) = game.filter(is_open) else {
+        let is_open = |game: &&Game| game.achievements.iter().all(|it| it.rarity.is_none());
+        let game = self.editor.as_ref().map(Editor::game).filter(is_open);
+        let Some(mut game) = game.cloned() else {
             return;
         };
         let connection = self.connection.clone();
@@ -661,41 +670,44 @@ impl Render for GameView {
     }
 }
 
-/// What came of changes that were stored or undone, as the text `done` says. Some of them `stay`
-/// whatever is done, and some of them Steam took back again.
-fn done_text(done: &str, number: usize, stay: usize, taken_back: usize) -> String {
-    let parts = [
-        (done, number),
-        ("done.stay", stay),
-        ("done.taken_back", taken_back),
-    ];
-    let parts: Vec<_> = parts
-        .into_iter()
-        .filter(|(_, number)| *number > 0)
-        .map(|(name, number)| say_number(name, number, &[]))
-        .collect();
-
-    parts.join(" ")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::done_text;
+    use samrr_core::{StatChange, StatValue};
+
+    use super::*;
 
     #[test]
     fn says_what_came_of_storing() {
+        let text = |deed, made, undo: i32, taken_back| {
+            let stats = (0..undo).map(|value| StatChange {
+                id: value.to_string(),
+                value: StatValue::Integer(value),
+            });
+            let undo = Changes {
+                stats: stats.collect(),
+                ..Changes::default()
+            };
+
+            Stored {
+                deed,
+                made,
+                taken_back,
+                undo,
+            }
+            .text("Lantern Keep")
+        };
+
+        assert_eq!(text(Deed::Stored, 1, 1, 0), "1 change stored in Steam.");
         assert_eq!(
-            done_text("done.stored", 1, 0, 0),
-            "1 change stored in Steam."
-        );
-        assert_eq!(
-            done_text("done.stored", 3, 1, 2),
+            text(Deed::Stored, 3, 2, 2),
             "3 changes stored in Steam. 1 cannot be undone. \
              Steam took back 2 changes, which the game does not allow.",
         );
         assert_eq!(
-            done_text("done.undone", 0, 0, 1),
+            text(Deed::Undone, 0, 1, 1),
             "Steam took back 1 change, which the game does not allow.",
         );
+        assert_eq!(text(Deed::Undone, 2, 0, 0), "2 changes undone in Steam.",);
+        assert!(text(Deed::Reset, 4, 0, 0).contains("Lantern Keep"));
     }
 }

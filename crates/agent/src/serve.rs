@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 use std::{env, thread};
 
-use samrr_library::{Library, app_details, describe_app, list_apps};
+use samrr_library::{Library, app_name, describe_app, list_apps};
 use samrr_locate::{SteamInstall, find_install};
 use samrr_steam::Session;
 
@@ -124,8 +124,8 @@ fn answer(
         Request::DescribeApp(app_id) => describe_app(&library, app_id)
             .map(Response::App)
             .ok_or_else(|| not_owned(app_id)),
-        Request::Details(app_id) => app_details(&library, app_id)
-            .map(Response::Details)
+        Request::Name(app_id) => app_name(&library, app_id)
+            .map(Response::Name)
             .ok_or_else(|| not_owned(app_id)),
         Request::Load => load(session, install).map(Response::Game),
         Request::Percentages(ids) => Ok(Response::Percentages(if session.is_online() {
@@ -134,9 +134,9 @@ fn answer(
             // They come from the servers of Steam, and nobody has to wait for that.
             vec![None; ids.len()]
         })),
-        Request::Store(changes) => store(session, install, &changes).map(Response::Stored),
+        Request::Store(changes) => store(session, install, &changes).map(Response::Done),
         Request::Reset { achievements_too } => {
-            reset(session, install, achievements_too).map(Response::Game)
+            reset(session, install, achievements_too).map(Response::Done)
         }
     }
 }

@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, v_flex};
@@ -16,7 +17,7 @@ use samrr_core::Editor;
 use super::view::{GameView, Task};
 use crate::actions::StoreChanges;
 use crate::helpers::{Clickable as _, button, date, error_text, long, spoken};
-use crate::language::{Directed as _, h_flex, prose, say, say_number, say_with};
+use crate::language::{h_flex, prose, say, say_number, say_with};
 
 /// How wide the pane is.
 const WIDTH: f32 = 280.;
@@ -66,7 +67,7 @@ impl GameView {
             .flex_none()
             .w(px(WIDTH))
             .h_full()
-            .line_start(px(1.))
+            .border_s(px(1.), cx)
             .border_color(theme.border)
             .bg(theme.title_bar)
             .child(
@@ -158,8 +159,8 @@ impl GameView {
         let row = h_flex()
             .w_full()
             .h(px(52.))
-            .pad_start(px(16.))
-            .pad_end(px(12.))
+            .ps(px(16.), cx)
+            .pe(px(12.), cx)
             .gap_2()
             .child(
                 v_flex()

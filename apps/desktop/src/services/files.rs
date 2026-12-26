@@ -75,6 +75,14 @@ impl Files {
         Some(format!("{} {why}", say("settings.not_moved")))
     }
 
+    /// What stands in the way of where everything should be, and that it is somewhere else, or
+    /// nothing when it is there.
+    pub(crate) fn problem_text(&self) -> Option<String> {
+        let why = storage_error_text(self.storage.problem()?);
+
+        Some(format!("{why} {}", say("settings.fallback")))
+    }
+
     /// Move everything to another place, on a thread that may wait.
     ///
     /// It goes on when whoever asked for it is gone, as half of a move is worse than either

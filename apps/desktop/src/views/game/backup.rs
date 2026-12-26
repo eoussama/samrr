@@ -1,28 +1,29 @@
 //! Files of where the player stands with the game: a backup, the way back there, and a table.
 
 use std::fmt::Display;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::{Context, PathPromptOptions, Window};
+use gpui_kit::{App, Context, PathPromptOptions, Window};
 use samrr_backup::{Backup, Restored};
 use samrr_export::table;
 use samrr_storage::write_whole;
 
 use super::view::GameView;
-use crate::helpers::{backup_error_text, date, day_of_today, documents, file_name, now, passing};
+use crate::helpers::{
+    backup_error_text, chosen_path, date, day_of_today, documents, file_name, now, passing,
+};
 use crate::language::{say, say_number, say_with};
 
-/// The file that was chosen, or why the system has no way to ask for one. There is neither when
-/// the answer was never mind, or did not come because the window was closed.
-fn chosen_file<E>(
-    answer: Result<gpui_kit::Result<Option<PathBuf>>, E>,
-) -> Option<Result<PathBuf, String>> {
-    answer
-        .ok()?
-        .map_err(|error| say_with("file.no_picker", &[("error", &error)]))
-        .transpose()
+/// Tell the player what came of something, as the `kind` that it is when it went well.
+fn tell(said: Result<String, String>, kind: NotificationType, window: &mut Window, cx: &mut App) {
+    let notice = match said {
+        Ok(text) => passing(kind, text),
+        Err(error) => passing(NotificationType::Error, error),
+    };
+
+    window.push_notification(notice, cx);
 }
 
 impl GameView {
@@ -69,7 +70,7 @@ impl GameView {
 
     /// Ask where to save something as a file, have `write` do it on a thread that may wait, and say
     /// what came of it. `why` puts into words that it was not.
-    pub(super) fn save_as<E: Send + 'static>(
+    fn save_as<E: Send + 'static>(
         name: &str,
         write: impl FnOnce(&Path) -> Result<(), E> + Send + 'static,
         why: impl FnOnce(&E) -> String + 'static,
@@ -79,7 +80,7 @@ impl GameView {
         let chosen = cx.prompt_for_new_path(&documents(), Some(name));
 
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = chosen_file(chosen.await) else {
+            let Some(chosen) = chosen_path(chosen.await, "file.no_picker") else {
                 return;
             };
 
@@ -89,16 +90,9 @@ impl GameView {
 
             // Once the game is closed, there is nobody to tell.
             let _ = this.update_in(cx, |_, window, cx| {
-                window.push_notification(
-                    match saved {
-                        Ok(path) => passing(
-                            NotificationType::Success,
-                            say_with("file.saved", &[("file", &path.display())]),
-                        ),
-                        Err(error) => passing(NotificationType::Error, error),
-                    },
-                    cx,
-                );
+                let said = saved.map(|path| say_with("file.saved", &[("file", &path.display())]));
+
+                tell(said, NotificationType::Success, window, cx);
             });
         })
         .detach();
@@ -117,8 +111,9 @@ impl GameView {
         cx.spawn_in(window, async move |this, cx| {
             let answer = chosen
                 .await
-                .map(|chosen| chosen.map(|paths| paths.and_then(|paths| paths.into_iter().next())));
-            let Some(chosen) = chosen_file(answer) else {
+                .map(|chosen| chosen.map(Option::unwrap_or_default));
+
+            let Some(chosen) = chosen_path(answer, "file.no_picker") else {
                 return;
             };
 
@@ -131,13 +126,7 @@ impl GameView {
             let _ = this.update_in(cx, |this, window, cx| {
                 let said = backup.and_then(|backup| this.go_back_to(&backup, cx));
 
-                window.push_notification(
-                    match said {
-                        Ok(text) => passing(NotificationType::Info, text),
-                        Err(error) => passing(NotificationType::Error, error),
-                    },
-                    cx,
-                );
+                tell(said, NotificationType::Info, window, cx);
             });
         })
         .detach();
@@ -185,20 +174,6 @@ fn restored_text(restored: Restored, day: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn says_when_the_system_has_no_way_to_choose_a_file() {
-        let answer = |answer| chosen_file::<()>(Ok(answer));
-        let error = std::io::Error::other("there is no portal");
-
-        assert_eq!(
-            answer(Err(error.into())),
-            Some(Err("No file can be chosen: there is no portal".to_owned())),
-        );
-        assert_eq!(answer(Ok(Some("there".into()))), Some(Ok("there".into())));
-        assert_eq!(answer(Ok(None)), None);
-        assert_eq!(chosen_file(Err(())), None);
-    }
 
     #[test]
     fn says_what_came_of_going_back() {

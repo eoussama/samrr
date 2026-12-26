@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use samrr_core::{Changes, Game, StatValue};
+use samrr_core::{AchievementChange, Changes, Game, StatValue};
 use serde::{Deserialize, Serialize};
 
 /// One time that something was changed in Steam.
@@ -22,6 +22,21 @@ pub struct Entry {
 
     /// Everything that was different after it.
     pub changes: Vec<Change>,
+}
+
+impl Entry {
+    /// What was done to a game at a time, or `None` when nothing was: Steam may have taken back all
+    /// of it. A reset is one even where nothing was different after it.
+    #[must_use]
+    pub fn new(at: i64, app_id: u32, name: &str, deed: Deed, changes: Vec<Change>) -> Option<Self> {
+        (!changes.is_empty() || deed == Deed::Reset).then(|| Self {
+            at,
+            app_id,
+            name: name.to_owned(),
+            deed,
+            changes,
+        })
+    }
 }
 
 /// What was done.
@@ -118,15 +133,13 @@ impl Change {
             }
         });
 
-        // One that is at no number at all could not be written.
-        let set = changes.stats.iter().filter(|it| is_number(it.value));
-        let stats = set.map(|change| {
+        let stats = changes.stats.iter().map(|change| {
             let known = stats.get(&change.id);
 
             Self::Set {
                 id: change.id.clone(),
                 name: known.map_or_else(|| change.id.clone(), |it| it.name.clone()),
-                from: known.map(|it| it.value).filter(|value| is_number(*value)),
+                from: known.map(|it| it.value),
                 to: change.value,
             }
         });
@@ -134,14 +147,28 @@ impl Change {
         achievements.chain(stats).collect()
     }
 
-    /// What is different in a game, which was as in `before` and is as in `after`.
+    /// What a reset did to a game, which was as in `before` and is as in `after`.
+    ///
+    /// Where that is not known, what is sure is told: with `achievements_too`, every one that was
+    /// unlocked is locked, and only this knows the days they were unlocked from here on.
     #[must_use]
-    pub fn between(before: &Game, after: &Game) -> Vec<Self> {
-        Self::made_by(&Changes::between(before, after), before)
-    }
-}
+    pub fn by_reset(before: &Game, after: Option<&Game>, achievements_too: bool) -> Vec<Self> {
+        let changes = after.map_or_else(
+            || Changes {
+                achievements: before
+                    .achievements
+                    .iter()
+                    .filter(|it| achievements_too && it.unlocked)
+                    .map(|it| AchievementChange {
+                        id: it.id.clone(),
+                        unlocked: false,
+                    })
+                    .collect(),
+                stats: Vec::new(),
+            },
+            |after| Changes::between(before, after),
+        );
 
-/// Whether a value is a number at all, which can be written.
-fn is_number(value: StatValue) -> bool {
-    !matches!(value, StatValue::Float(value) if !value.is_finite())
+        Self::made_by(&changes, before)
+    }
 }

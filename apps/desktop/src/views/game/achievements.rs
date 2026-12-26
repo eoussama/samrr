@@ -2,6 +2,7 @@
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
@@ -20,7 +21,7 @@ use crate::helpers::{
     Clickable as _, bone, button, choice_button, date, notice, percent, picture_frame,
     search_field, spoken, text_bone,
 };
-use crate::language::{Directed as _, h_flex, say, say_number, say_with};
+use crate::language::{h_flex, say, say_number, say_with};
 use crate::services::{Picture, Pictures};
 
 /// The ways to choose which achievements are shown, in the order they are offered.
@@ -243,7 +244,7 @@ impl GameView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pad_start(px(4.))
+                    .ps(px(4.), cx)
                     .text_sm()
                     .truncate()
                     .text_color(cx.theme().muted_foreground)

@@ -25,11 +25,13 @@ pub enum AppOrder {
     Progress,
 }
 
-/// Which apps are shown, and in what order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which apps are shown, and in what order. What is looked for is not part of what is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppFilter {
     /// What is looked for in the name of an app, whatever the case, or its whole number, which
     /// finds it whatever else is shown.
+    #[serde(skip)]
     pub query: String,
 
     /// The kinds that are shown.

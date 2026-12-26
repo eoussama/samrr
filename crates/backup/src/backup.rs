@@ -80,8 +80,6 @@ impl Backup {
     /// Keep where a player stands with a game.
     #[must_use]
     pub fn new(app_id: u32, name: &str, game: &Game, saved_at: i64) -> Self {
-        let is_number = |value| !matches!(value, StatValue::Float(value) if !value.is_finite());
-
         Self {
             format: FORMAT,
             app_id,
@@ -99,8 +97,6 @@ impl Backup {
             stats: game
                 .stats
                 .iter()
-                // One that is at no number at all could not be written, nor set again.
-                .filter(|stat| is_number(stat.value))
                 .map(|stat| SavedStat {
                     id: stat.id.clone(),
                     value: stat.value,

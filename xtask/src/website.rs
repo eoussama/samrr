@@ -1,6 +1,6 @@
 //! Putting together the website, in every language.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -54,39 +54,6 @@ const MISSING: (&str, &str, &str) = (
 /// says what the real one does.
 const WINDOW_TEXTS: &str = "apps/desktop/texts";
 
-/// The texts of the window that change while the page is looked at. One about a number of things has
-/// a form for each way to count them.
-const WORDS: [&str; 28] = [
-    "achievements.select",
-    "achievements.selected",
-    "after.locked",
-    "after.unlocked",
-    "ask.lose.end",
-    "ask.lose.many",
-    "ask.lose.this.date",
-    "ask.store",
-    "ask.store.go",
-    "changes.dates",
-    "changes.lock.loses",
-    "changes.none",
-    "changes.none.text",
-    "changes.text",
-    "changes.unstored",
-    "done.stored",
-    "done.undone",
-    "locked",
-    "now.unlocked",
-    "progress",
-    "rule.between",
-    "statistics.will",
-    "statistics.wrong",
-    "store",
-    "store.number",
-    "undo.change",
-    "unlock",
-    "wrong.high",
-];
-
 /// The endings of the names of the texts about a number of things.
 const FORMS: [&str; 5] = ["one", "two", "few", "many", "other"];
 
@@ -115,6 +82,7 @@ pub(crate) fn build(root: &Path, folder: Option<&Path>, version: &str) -> io::Re
     let folder = folder.map_or_else(|| root.join(FOLDER), Path::to_path_buf);
     let source = root.join("website");
     let layout = fs::read_to_string(source.join("layout.html"))?;
+    let script = fs::read_to_string(source.join("page.js"))?;
     let mut map = String::new();
 
     for (language, _, direction) in LANGUAGES {
@@ -145,7 +113,7 @@ pub(crate) fn build(root: &Path, folder: Option<&Path>, version: &str) -> io::Re
                 .replace("{home}", &home)
                 .replace("{files}", &files(version))
                 .replace("{version}", version)
-                .replace("{words}", &words(&window)?);
+                .replace("{words}", &words(&script, &window)?);
 
             fs::write(folder.join(&home[1..]).join(name), page)?;
 
@@ -193,14 +161,18 @@ fn say_as_the_window(page: &str, texts: &BTreeMap<&str, &str>) -> String {
     filled
 }
 
-/// The texts in [`WORDS`] by their names, for the page to read.
-fn words(texts: &BTreeMap<&str, &str>) -> io::Result<String> {
-    let is_wanted = |name: &str| {
-        let (word, form) = name.rsplit_once('.').unwrap_or((name, ""));
+/// The texts of the window that the script of the page says, by their names, for it to read.
+///
+/// What stands in quotes there and is the name of a text is taken to be said. A text about a number
+/// of things has a form for each way to count them, and is said by the name before that.
+fn words(script: &str, texts: &BTreeMap<&str, &str>) -> io::Result<String> {
+    let said: BTreeSet<_> = script.split('"').skip(1).step_by(2).collect();
+    let is_said = |name: &str| {
+        let (stem, form) = name.rsplit_once('.').unwrap_or_default();
 
-        WORDS.contains(&name) || FORMS.contains(&form) && WORDS.contains(&word)
+        said.contains(name) || FORMS.contains(&form) && said.contains(stem)
     };
-    let words: BTreeMap<_, _> = texts.iter().filter(|(name, _)| is_wanted(name)).collect();
+    let words: BTreeMap<_, _> = texts.iter().filter(|(name, _)| is_said(name)).collect();
 
     Ok(serde_json::to_string(&words)?)
 }
@@ -460,37 +432,34 @@ mod tests {
     }
 
     #[test]
-    fn the_small_samrr_has_all_that_it_says() {
+    fn the_small_samrr_has_all_that_it_says_and_nothing_else() {
         let script = fs::read_to_string(root().join("website/page.js")).unwrap();
-        let asked: Vec<_> = script
-            .split('"')
+        // Whatever `say` and `count` are given stands right behind them, or is one of two.
+        let asked = script
+            .split("say(")
             .skip(1)
-            .step_by(2)
-            .filter(|text| WORDS.contains(text))
-            .collect();
+            .chain(script.split("count(").skip(1))
+            .filter_map(|rest| rest.split(')').next())
+            .flat_map(|given| given.split('"').skip(1).step_by(2))
+            // The name of a game is one of the things that go into a text.
+            .filter(|text| !text.contains(' '));
+        let asked: BTreeSet<_> = asked.collect();
+        assert!(asked.len() > 20, "{asked:?}");
 
         for (language, _, _) in LANGUAGES {
             let texts = root().join(format!("{WINDOW_TEXTS}/{language}.txt"));
             let texts = fs::read_to_string(texts).unwrap();
-            let words = words(&read_texts(&texts).collect()).unwrap();
+            let words = words(&script, &read_texts(&texts).collect()).unwrap();
             let words: BTreeMap<String, String> = serde_json::from_str(&words).unwrap();
 
-            // What is said nowhere would only make the page larger.
-            for name in words.keys() {
-                let word = name.rsplit_once('.').map_or("", |(word, _)| word);
-
+            for word in &asked {
                 assert!(
-                    WORDS.contains(&name.as_str()) || WORDS.contains(&word),
-                    "{language}: {name}",
-                );
-            }
-            for word in WORDS {
-                assert!(asked.contains(&word), "{word} is said nowhere");
-                assert!(
-                    words.contains_key(word) || words.contains_key(&format!("{word}.other")),
+                    words.contains_key(*word) || words.contains_key(&format!("{word}.other")),
                     "{language}: {word}",
                 );
             }
+            assert!(!words.contains_key("history"), "{language}");
+            assert!(!words.contains_key("library.count.other"), "{language}");
         }
     }
 

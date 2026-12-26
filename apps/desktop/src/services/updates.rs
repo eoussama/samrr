@@ -1,6 +1,6 @@
 //! Whether there is a newer Samrr, which is asked once a day.
 
-use gpui_kit::{App, Context, Global, Window};
+use gpui_kit::{App, Global, Window};
 use samrr_updates::{is_newer, newer_than};
 
 use super::settings::Settings;
@@ -32,12 +32,12 @@ impl Updates {
     }
 
     /// Ask whether there is a newer version, when the player lets Samrr ask and it has not today.
-    /// `tell` is for when there is, with its number. Without an answer nothing is said, and it is asked again the
-    /// next time Samrr opens.
-    pub(crate) fn look<V: 'static>(
-        tell: impl FnOnce(&mut V, &str, &mut Window, &mut Context<V>) + 'static,
+    /// `tell` is for when there is, with its number. Without an answer nothing is said, and it is
+    /// asked again the next time Samrr opens.
+    pub(crate) fn look(
+        tell: impl FnOnce(&str, &mut Window, &mut App) + 'static,
         window: &Window,
-        cx: &mut Context<V>,
+        cx: &App,
     ) {
         let settings = Settings::get(cx);
         let releases = cx.global::<Self>().0.clone();
@@ -48,11 +48,11 @@ impl Updates {
             return;
         };
 
-        cx.spawn_in(window, async move |this, cx| {
+        let looking = window.spawn(cx, async move |cx| {
             let answer = blocking::unblock(move || newer_than(VERSION, &releases)).await;
 
             // Once the window is gone, there is nobody to tell.
-            let _ = this.update_in(cx, |this, window, cx| {
+            let _ = cx.update(|window, cx| {
                 let Ok(newest) = answer else {
                     return;
                 };
@@ -63,11 +63,11 @@ impl Updates {
                 });
 
                 if let Some(newest) = newest {
-                    tell(this, &newest, window, cx);
+                    tell(&newest, window, cx);
                 }
             });
-        })
-        .detach();
+        });
+        looking.detach();
     }
 }
 

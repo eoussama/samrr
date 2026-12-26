@@ -11,7 +11,8 @@ pub enum StatValue {
     /// A whole number.
     Integer(i32),
 
-    /// A number with a fraction.
+    /// A number with a fraction. It is a number: what Steam says is none is left out, and what a
+    /// player writes that is none is refused, before there is one of these.
     Float(f32),
 }
 

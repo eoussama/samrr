@@ -1,5 +1,6 @@
 //! The rows of the library.
 
+use gpui_kit::base::LogicalStyledExt as _;
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, IndexPath, StyledExt, v_flex};
@@ -10,7 +11,7 @@ use super::view::LibraryView;
 use crate::helpers::{
     app_picture, artwork_height, bone, difference_mark, difference_text, text_bone,
 };
-use crate::language::{Directed as _, h_flex};
+use crate::language::h_flex;
 
 /// How wide the picture on a row is.
 const PICTURE: Pixels = px(56.);
@@ -19,17 +20,17 @@ const PICTURE: Pixels = px(56.);
 const ROW: Pixels = px(38.);
 
 /// The rows of a library that is still to come, as many as the menu has room for.
-pub(super) fn render_row_bones() -> impl IntoElement {
+pub(super) fn render_row_bones(cx: &gpui_kit::App) -> impl IntoElement {
     v_flex()
         .id("library-loading")
         .test_support()
         .size_full()
         .overflow_hidden()
-        .children((0..14).map(|row| {
+        .children((0..14).map(move |row| {
             h_flex()
                 .flex_none()
                 .h(ROW)
-                .pad_start(px(8.))
+                .ps(px(8.), cx)
                 .gap_3()
                 .child(bone(PICTURE, artwork_height(PICTURE)))
                 .child(div().flex_1().child(text_bone(row, px(12.))))
@@ -90,9 +91,9 @@ impl ListDelegate for LibraryDelegate {
         Some(
             ListItem::new(("app", app.id))
                 .h(ROW)
-                .pad_start(px(8.))
+                .ps(px(8.), cx)
                 // The scrollbar is drawn over the end of the row.
-                .pad_end(px(12.))
+                .pe(px(12.), cx)
                 .rounded(px(6.))
                 .cursor_pointer()
                 .when(is_marked, |item| item.bg(cx.theme().accent))

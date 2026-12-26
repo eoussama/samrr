@@ -2,7 +2,7 @@
 
 use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
-use gpui_kit::base::ObservedElement;
+use gpui_kit::base::{LogicalStyledExt as _, ObservedElement};
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{AlertDialog, Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
@@ -19,8 +19,11 @@ use gpui_kit::{
 };
 use samrr_library::AppKind;
 
-use crate::language::{Directed as _, h_flex, is_from_the_right, prose, say};
+use crate::language::{h_flex, is_from_the_right, prose, say};
 use crate::services::{DecodedPictures, Picture, PictureSource, Pictures};
+
+/// How much room there is around what is looked at over the window.
+pub(crate) const OVER_PADDING: Pixels = px(20.);
 
 /// Where the keys of a dialog work.
 pub(crate) const DIALOG: &str = "Dialog";
@@ -212,27 +215,47 @@ pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
 
 /// A row of a menu, which says with a hand that it can be clicked.
 pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, _| {
-        div().w_full().child(name).child(
+    PopupMenuItem::element(move |_, cx| {
+        div().w_full().text_start(cx).child(name).child(
             // The menu draws the row around this, so the hand reaches out over all of it.
             div()
                 .absolute()
                 .top(px(-8.))
                 .bottom(px(-8.))
-                .at_start(px(-32.))
-                .at_end(px(-8.))
+                .inset_s(px(-32.), cx)
+                .inset_e(px(-8.), cx)
                 .cursor_pointer(),
         )
     })
     .accessibility_label(name)
 }
 
+/// Show something to look at over the window, so wide and under a title.
+pub(crate) fn open_over<V: Render>(
+    title: impl Into<SharedString>,
+    width: Pixels,
+    view: Entity<V>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let title = title.into();
+
+    window.open_dialog(cx, move |dialog, _, _| {
+        dialog
+            .title(dialog_title(title.clone()))
+            .close_button(false)
+            .w(width)
+            .p(OVER_PADDING)
+            .child(view.clone())
+    });
+}
+
 /// The title of something that is looked at over the window, with the way to close it.
-pub(crate) fn dialog_title(title: impl Into<SharedString>) -> impl IntoElement {
+fn dialog_title(title: SharedString) -> impl IntoElement {
     h_flex()
         .justify_between()
         .gap_3()
-        .child(div().min_w_0().truncate().text_lg().child(title.into()))
+        .child(div().min_w_0().truncate().text_lg().child(title))
         .child(div().child(DialogClose::new().trigger(|button| {
             button
                 .ghost()
@@ -241,6 +264,13 @@ pub(crate) fn dialog_title(title: impl Into<SharedString>) -> impl IntoElement {
                 .tooltip_with_action(say("close"), &Cancel, Some(DIALOG))
                 .cursor_pointer()
         })))
+}
+
+/// The button that shows a game in the library of Steam.
+pub(crate) fn show_in_steam(id: &'static str, app_id: u32) -> Button {
+    button(id)
+        .label(say("show_in_steam"))
+        .on_click(move |_, _, cx| cx.open_url(&format!("steam://nav/games/details/{app_id}")))
 }
 
 /// A question about something that loses what there is.
@@ -270,10 +300,10 @@ impl Question {
         let answer = SharedString::from(self.answer);
         let view = cx.weak_entity();
 
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, go_on) = (view.clone(), go_on.clone());
 
-            told(alert, title.clone(), explanation.clone()).footer(answers(
+            told(alert, title.clone(), explanation.clone(), cx).footer(answers(
                 self.never_mind,
                 answer.clone(),
                 move |window, cx| {
@@ -293,12 +323,13 @@ pub(crate) fn told(
     alert: AlertDialog,
     title: impl Into<SharedString>,
     text: impl Into<SharedString>,
+    cx: &App,
 ) -> AlertDialog {
     let (title, text) = (title.into(), text.into());
 
     if is_from_the_right() {
         alert
-            .title(spoken("alert-title", title).w_full().text_start())
+            .title(spoken("alert-title", title).w_full().text_start(cx))
             .description(long("alert-text", text))
     } else {
         alert.title(title).description(text)

@@ -4,7 +4,7 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Window};
+use gpui_kit::{App, Window};
 
 use crate::helpers::{button, told};
 use crate::language::say;
@@ -14,23 +14,15 @@ use crate::services::Settings;
 pub(crate) const DISCLAIMER: &str = "https://samrr.ouss.es/disclaimer.html";
 
 /// Say what there is to know about the risk, until it is understood, and then do `next`.
-pub(crate) fn show_disclaimer<V: 'static>(
-    next: impl Fn(&mut V, &mut Window, &mut Context<V>) + Clone + 'static,
+pub(crate) fn show_disclaimer(
+    next: impl Fn(&mut Window, &mut App) + Clone + 'static,
     window: &mut Window,
-    cx: &mut Context<V>,
+    cx: &mut App,
 ) {
-    let view = cx.weak_entity();
+    window.open_alert_dialog(cx, move |alert, _, cx| {
+        let next = next.clone();
 
-    window.open_alert_dialog(cx, move |alert, _, _| {
-        let (view, next) = (view.clone(), next.clone());
-        let understood = move |window: &mut Window, cx: &mut App| {
-            Settings::update(cx, |settings| settings.understood = true);
-
-            // Once the window is gone, there is nothing to go on with.
-            let _ = view.update(cx, |view, cx| next(view, window, cx));
-        };
-
-        told(alert, say("risk.title"), say("risk.text"))
+        told(alert, say("risk.title"), say("risk.text"), cx)
             // It goes away when it is understood, and not before.
             .keyboard(false)
             .footer(
@@ -46,7 +38,8 @@ pub(crate) fn show_disclaimer<V: 'static>(
                             .label(say("risk.understood"))
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
-                                understood(window, cx);
+                                Settings::update(cx, |settings| settings.understood = true);
+                                next(window, cx);
                             }),
                     ),
             )

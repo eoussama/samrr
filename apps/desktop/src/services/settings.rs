@@ -1,13 +1,13 @@
 //! What is remembered from one time Samrr is opened to the next.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::{fs, io};
 
 use gpui_kit::{App, Global};
-use samrr_library::{AppFilter, AppKind, AppOrder};
+use samrr_library::AppFilter;
 use samrr_storage::write_whole;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, json};
 
 use crate::language::Language;
 
@@ -36,17 +36,9 @@ pub struct Settings {
     /// The language the window speaks, or `None` for that of the system.
     pub language: Option<Language>,
 
-    /// The kinds of apps the library shows.
-    pub kinds: BTreeSet<AppKind>,
-
-    /// Whether the library shows the apps with no achievements and no statistics too.
-    pub unmanageable: bool,
-
-    /// What the library shows its apps in the order of.
-    pub order: AppOrder,
-
-    /// The apps the library shows before all others.
-    pub pinned: BTreeSet<u32>,
+    /// Which apps the library shows, and in what order.
+    #[serde(flatten)]
+    pub filter: AppFilter,
 
     /// Whether the player was told about the risk, and said that they understand it.
     pub understood: bool,
@@ -63,15 +55,10 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let filter = AppFilter::default();
-
         Self {
             appearance: Appearance::default(),
             language: None,
-            kinds: filter.kinds,
-            unmanageable: filter.unmanageable,
-            order: filter.order,
-            pinned: filter.pinned,
+            filter: AppFilter::default(),
             understood: false,
             updates: true,
             asked_at: 0,
@@ -93,15 +80,26 @@ impl Global for SettingsFile {}
 impl Settings {
     /// Remember what the file at `path` says, or start anew when it says nothing.
     pub(crate) fn load(path: PathBuf, cx: &mut App) {
-        let settings = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let settings = fs::read(&path).map_or_default(|bytes| Self::read(&bytes));
 
         cx.set_global(SettingsFile {
             settings,
             path: Some(path),
         });
+    }
+
+    /// What a file says. Each setting is taken over by itself, so that one that is not understood,
+    /// as a later Samrr may have written it, does not cost the player the others.
+    fn read(file: &[u8]) -> Self {
+        let said: Map<_, _> = serde_json::from_slice(file).unwrap_or_default();
+
+        said.into_iter()
+            .fold(Self::default(), |settings, (name, value)| {
+                let mut all = json!(settings);
+                all[name] = value;
+
+                serde_json::from_value(all).unwrap_or(settings)
+            })
     }
 
     /// Write nothing until there is a file to write to again.
@@ -181,6 +179,34 @@ mod tests {
         });
     }
 
+    #[test]
+    fn one_that_is_not_understood_does_not_cost_the_others() {
+        let settings = Settings::read(
+            br#"{ "appearance": "dark", "language": "klingon", "order": "smell", "later": [1],
+                  "kinds": ["demo"], "pinned": [10], "understood": true, "asked_at": "noon" }"#,
+        );
+
+        let expected = Settings {
+            appearance: Appearance::Dark,
+            understood: true,
+            filter: AppFilter {
+                kinds: [samrr_library::AppKind::Demo].into(),
+                pinned: [10].into(),
+                ..AppFilter::default()
+            },
+            ..Settings::default()
+        };
+        assert_eq!(settings, expected);
+        assert_eq!(
+            Settings::read(json!(expected).to_string().as_bytes()),
+            expected
+        );
+
+        for nothing in ["", "[]", "{ broken"] {
+            assert_eq!(Settings::read(nothing.as_bytes()), Settings::default());
+        }
+    }
+
     #[gpui_kit::test]
     fn a_setting_holds_even_when_it_cannot_be_saved(cx: &mut TestAppContext) {
         let folder = tempdir().unwrap();
@@ -188,9 +214,9 @@ mod tests {
         cx.update(|cx| {
             // A folder is where the file would be.
             Settings::load(folder.path().to_owned(), cx);
-            Settings::update(cx, |settings| settings.unmanageable = true);
+            Settings::update(cx, |settings| settings.filter.unmanageable = true);
 
-            assert!(Settings::get(cx).unmanageable);
+            assert!(Settings::get(cx).filter.unmanageable);
         });
     }
 }

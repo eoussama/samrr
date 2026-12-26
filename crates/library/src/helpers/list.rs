@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use samrr_keyvalues::{Section, Value};
 use samrr_locate::SteamInstall;
@@ -12,6 +13,7 @@ use super::activity::Activities;
 use super::app_info::AppInfoFile;
 use super::artwork::{artwork_url, local_artwork};
 use super::candidates::known_apps;
+use super::details::read_details;
 use super::twins::tell_apart;
 use crate::consts::FALLBACK_LANGUAGE;
 use crate::errors::AppInfoError;
@@ -94,8 +96,21 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
         .or_else(|| describe(library, app_id, None, &activities))
 }
 
+/// What an app the account owns is called, or `None` when it does not own it.
+///
+/// Steam says so without any of its files being read, but for the few apps it has no name for.
+#[must_use]
+pub fn app_name<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option<String> {
+    let name = library
+        .account
+        .app_data(app_id, "name")
+        .filter(|_| library.account.owns(app_id));
+
+    name.or_else(|| Some(describe_app(library, app_id)?.name))
+}
+
 /// What the client knows about an app, when it knows something.
-pub(super) fn app_info(install: &SteamInstall, app_id: u32) -> Option<Section> {
+fn app_info(install: &SteamInstall, app_id: u32) -> Option<Section> {
     app_info_files(install).into_iter().find_map(|path| {
         let bytes = fs::read(path).ok()?;
 
@@ -191,6 +206,7 @@ fn describe<A: Account>(
             || defines_something(library.install, app_id),
         name: name.unwrap_or_else(|| format!("App {app_id}")),
         activity: activities.of(app_id),
+        details: Arc::new(info.map_or_default(read_details)),
         told_apart_by: None,
     })
 }

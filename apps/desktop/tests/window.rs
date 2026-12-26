@@ -145,7 +145,10 @@ fn an_answer_that_comes_too_late_opens_nothing(cx: &mut TestAppContext) {
     assert!(!samrr.is_a_game_open());
     assert_eq!(
         samrr.main.read_with(samrr.cx, |main, cx| {
-            main.library().read(cx).not_found().map(str::to_owned)
+            main.library()
+                .read(cx)
+                .not_found()
+                .map(|error| error.message.clone())
         }),
         None,
     );
@@ -720,8 +723,7 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
 
     // So is a reset that did not happen, with nothing left to store.
     samrr.click_label("Discard all");
-    samrr.click("more");
-    samrr.click_label("Reset…");
+    samrr.choose("Reset…");
     hold(&root);
     samrr.click_label("Reset statistics");
     assert_eq!(samrr.text("changes-title"), "Resetting in Steam…");
@@ -806,14 +808,12 @@ fn a_reset_asks_first(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
 
-    samrr.click("more");
-    samrr.click_label("Reset…");
+    samrr.choose("Reset…");
     samrr.click_label("Reset statistics");
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(1));
 
-    samrr.click("more");
-    samrr.click_label("Reset…");
+    samrr.choose("Reset…");
     samrr.click("reset-achievements");
     samrr.click_label("Reset and lock all");
     samrr.wait_for_game(KEEP);
@@ -827,8 +827,7 @@ fn a_reset_that_steam_refuses_keeps_the_changes(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
 
-    samrr.click("more");
-    samrr.click_label("Reset…");
+    samrr.choose("Reset…");
     samrr.click_label("Reset statistics");
     samrr.wait_for_game(KEEP);
 
@@ -2070,7 +2069,7 @@ fn releases(version: &'static str) -> (String, Arc<AtomicUsize>) {
 fn the_risk_is_told_once_and_nobody_is_asked_anything_before(cx: &mut TestAppContext) {
     let (address, asked) = releases("99.0.0");
     let steam = FakeSteam::new(&apps());
-    let mut samrr = Samrr::open_asking(cx, steam, new_computer(), Some(address));
+    let mut samrr = Samrr::open_asking(cx, steam, new_computer(), address);
     samrr.let_time_pass();
 
     assert!(samrr.says("You use Samrr at your own risk."));
@@ -2117,7 +2116,7 @@ fn the_risk_is_understood_from_the_keyboard_too(cx: &mut TestAppContext) {
 fn tells_of_a_newer_samrr_once_a_day(cx: &mut TestAppContext) {
     let (address, asked) = releases("99.0.0");
     let steam = FakeSteam::new(&apps());
-    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address));
+    let mut samrr = Samrr::open_asking(cx, steam, computer(), address);
     samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
     samrr.let_time_pass();
 
@@ -2156,7 +2155,7 @@ fn does_not_ask_again_the_same_day_nor_when_it_must_not(cx: &mut TestAppContext)
             settings,
         )
         .unwrap();
-        let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer, Some(address));
+        let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer, address);
 
         samrr.let_time_pass();
         assert_eq!(asked.load(Ordering::Relaxed), 0);
@@ -2167,7 +2166,7 @@ fn does_not_ask_again_the_same_day_nor_when_it_must_not(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn says_nothing_when_this_is_the_newest_or_nobody_answers(cx: &mut TestAppContext) {
     let (address, asked) = releases("0.0.1");
-    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), Some(address));
+    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), address);
     samrr.wait_until(|_, cx| Settings::get(cx).asked_at > 0);
     assert_eq!(asked.load(Ordering::Relaxed), 1);
     assert_eq!(samrr.notifications(), 0);
@@ -2178,7 +2177,7 @@ fn says_nothing_when_this_is_the_newest_or_nobody_answers(cx: &mut TestAppContex
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let nowhere = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), Some(nowhere));
+    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), nowhere);
     thread::sleep(Duration::from_millis(300));
     samrr.let_time_pass();
     assert_eq!(samrr.notifications(), 0);
@@ -2189,7 +2188,7 @@ fn says_nothing_when_this_is_the_newest_or_nobody_answers(cx: &mut TestAppContex
 fn all_settings_are_in_sight_in_a_window_of_the_size_it_opens_with(cx: &mut TestAppContext) {
     let (address, _asked) = releases("99.0.0");
     let steam = FakeSteam::new(&apps());
-    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address));
+    let mut samrr = Samrr::open_asking(cx, steam, computer(), address);
     samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
     samrr.click("settings");
     samrr.let_time_pass();
@@ -2213,8 +2212,7 @@ fn a_backup_leads_back_to_where_the_player_stood(cx: &mut TestAppContext) {
 
     // What is not stored yet is not part of it.
     samrr.unlock(&[0]);
-    samrr.click("more");
-    samrr.click_label("Back up…");
+    samrr.choose("Back up…");
     samrr.answer_new_file(Some(file.clone()));
     samrr.wait_until(|_, _| file.is_file());
     samrr.let_time_pass();
@@ -2224,8 +2222,7 @@ fn a_backup_leads_back_to_where_the_player_stood(cx: &mut TestAppContext) {
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));
 
-    samrr.click("more");
-    samrr.click_label("Restore a backup…");
+    samrr.choose("Restore a backup…");
     samrr.answer_folder(Some(file));
     samrr.wait_until(|main, cx| main.game().unwrap().read(cx).change_count() == 1);
     assert_eq!(samrr.notifications(), 2);
@@ -2246,21 +2243,17 @@ fn says_what_stands_in_the_way_of_a_backup(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
 
     // Never mind is an answer too.
-    samrr.click("more");
-    samrr.click_label("Back up…");
+    samrr.choose("Back up…");
     samrr.answer_new_file(None);
-    samrr.click("more");
-    samrr.click_label("Restore a backup…");
+    samrr.choose("Restore a backup…");
     samrr.answer_folder(None);
     assert_eq!(samrr.notifications(), 0);
 
     let nowhere = samrr.computer.path().join("no/keep.json");
-    samrr.click("more");
-    samrr.click_label("Back up…");
+    samrr.choose("Back up…");
     samrr.answer_new_file(Some(nowhere.clone()));
     samrr.wait_for_notifications(1);
-    samrr.click("more");
-    samrr.click_label("Restore a backup…");
+    samrr.choose("Restore a backup…");
     samrr.answer_folder(Some(nowhere));
     samrr.wait_for_notifications(2);
     assert_eq!(samrr.game(unstored), 0);
@@ -2273,14 +2266,12 @@ fn a_backup_is_not_restored_while_steam_is_asked(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
     let file = samrr.computer.path().join("keep.json");
-    samrr.click("more");
-    samrr.click_label("Back up…");
+    samrr.choose("Back up…");
     samrr.answer_new_file(Some(file.clone()));
     samrr.wait_for_notifications(1);
 
     samrr.unlock(&[0]);
-    samrr.click("more");
-    samrr.click_label("Restore a backup…");
+    samrr.choose("Restore a backup…");
     hold(&root);
     samrr.press("ctrl-s");
     assert!(samrr.game(GameView::is_busy));
@@ -2317,8 +2308,7 @@ fn writes_down_what_it_changes_in_steam(cx: &mut TestAppContext) {
     samrr.wait_for_game(KEEP);
     samrr.click("undo-stored");
     samrr.wait_for_game(KEEP);
-    samrr.click("more");
-    samrr.click_label("Reset…");
+    samrr.choose("Reset…");
     samrr.click_label("Reset statistics");
     samrr.wait_for_game(KEEP);
     samrr.click("back");
@@ -2327,8 +2317,7 @@ fn writes_down_what_it_changes_in_steam(cx: &mut TestAppContext) {
     samrr.press("ctrl-s");
     samrr.wait_for_game(TIDE);
 
-    samrr.click("more");
-    samrr.click_label("History");
+    samrr.choose("History");
     assert_eq!(history(&mut samrr, 1), ["Tidebreaker: 1 change stored"]);
     assert!(!samrr.is_there("clear-history"));
     samrr.press("escape");
@@ -2529,27 +2518,22 @@ fn tells_what_there_is_to_know_about_a_game(cx: &mut TestAppContext) {
     samrr.unlock(&[1]);
     samrr.press("ctrl-s");
     samrr.wait_for_game(1);
-    samrr.click("more");
-    samrr.click_label("About this game");
+    samrr.choose("About this game");
     samrr.let_time_pass();
     assert_eq!(samrr.text("achievements"), "2 of 2 unlocked");
     assert!(!samrr.is_there("info-open"));
 }
 
 #[gpui_kit::test]
-fn says_when_there_is_nothing_to_know_about_a_game(cx: &mut TestAppContext) {
-    let steam = FakeSteam::new(&apps());
-    let state = steam.install().root().join("state.txt");
-    let mut samrr = Samrr::open_on(cx, steam, computer());
-    fs::write(&state, "option\tno-user\n").unwrap();
+fn tells_of_a_game_only_what_is_known(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
 
     samrr.act(|window, cx| window.hover(("app", KEEP), cx));
     samrr.click(("info", KEEP));
-    samrr.wait_until_there("info-failure");
 
-    assert_eq!(samrr.text("info-failure"), "Steam is not running.");
     assert_eq!(samrr.text("info.number"), KEEP.to_string());
     assert!(!samrr.is_there("info.developer"));
+    assert!(!samrr.is_there("info.reviews"));
 }
 
 /// A game of whose achievements it is known how many players have them, but for one.
@@ -2614,8 +2598,7 @@ fn a_game_is_exported_as_a_table(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     let file = samrr.computer.path().join("keep.csv");
 
-    samrr.click("more");
-    samrr.click_label("Export as a table…");
+    samrr.choose("Export as a table…");
     samrr.answer_new_file(Some(file.clone()));
     samrr.wait_for_notifications(1);
     let table = fs::read_to_string(file).unwrap();
@@ -2629,20 +2612,14 @@ fn a_game_is_exported_as_a_table(cx: &mut TestAppContext) {
     );
 
     let nowhere = samrr.computer.path().join("no/keep.csv");
-    samrr.click("more");
-    samrr.click_label("Export as a table…");
+    samrr.choose("Export as a table…");
     samrr.answer_new_file(Some(nowhere));
     samrr.wait_for_notifications(2);
 }
 
-/// Open the window on a computer whose system speaks a language.
-fn open_in<'a>(cx: &'a mut TestAppContext, language: &str, steam: FakeSteam) -> Samrr<'a> {
-    Samrr::open_asking_in(cx, steam, computer(), None, Some(language.to_owned()))
-}
-
 #[gpui_kit::test]
 fn speaks_the_language_of_the_system_until_another_is_chosen(cx: &mut TestAppContext) {
-    let mut samrr = open_in(cx, "fr-FR", FakeSteam::new(&apps()));
+    let mut samrr = Samrr::open_in(cx, "fr-FR", FakeSteam::new(&apps()));
     assert_eq!(samrr.text("library-count"), "2 sur 4 applications");
     samrr.click("settings");
     samrr.let_time_pass();
@@ -2671,14 +2648,14 @@ fn a_language_from_the_right_turns_everything_around(cx: &mut TestAppContext) {
 
         left(samrr, one) < left(samrr, other)
     };
-    let mut samrr = open_in(cx, "ar", FakeSteam::new(&apps()));
+    let mut samrr = Samrr::open_in(cx, "ar", FakeSteam::new(&apps()));
     assert!(sides(&mut samrr, "library-order", "search-library"));
     samrr.open_game(KEEP);
     assert!(sides(&mut samrr, "changes", "search-achievements"));
     assert!(sides(&mut samrr, "more", "back"));
     drop(samrr);
 
-    let mut samrr = open_in(cx, "it", FakeSteam::new(&apps()));
+    let mut samrr = Samrr::open_in(cx, "it", FakeSteam::new(&apps()));
     assert!(sides(&mut samrr, "search-library", "library-order"));
     samrr.open_game(KEEP);
     assert!(sides(&mut samrr, "search-achievements", "changes"));
@@ -2688,7 +2665,7 @@ fn a_language_from_the_right_turns_everything_around(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn everything_has_its_place_in_every_language(cx: &mut TestAppContext) {
     for language in Language::ALL {
-        let mut samrr = open_in(cx, language.code(), FakeSteam::new(&apps()));
+        let mut samrr = Samrr::open_in(cx, language.code(), FakeSteam::new(&apps()));
         samrr.resize(900., 540.);
         let inside = |samrr: &mut Samrr<'_>, ids: &[&'static str]| {
             for id in ids {
@@ -2735,7 +2712,7 @@ fn everything_has_its_place_in_every_language(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn asks_and_tells_from_the_right_as_well(cx: &mut TestAppContext) {
-    let mut samrr = open_in(cx, "ar", FakeSteam::new(&apps()));
+    let mut samrr = Samrr::open_in(cx, "ar", FakeSteam::new(&apps()));
     samrr.open_game(KEEP);
     let file = samrr.computer.path().join("keep.json");
 
@@ -2752,8 +2729,7 @@ fn asks_and_tells_from_the_right_as_well(cx: &mut TestAppContext) {
     samrr.click("discard");
 
     // And what is said in passing, at the side where nothing is stored.
-    samrr.click("more");
-    samrr.click_label("نسخ احتياطي…");
+    samrr.choose("نسخ احتياطي…");
     samrr.answer_new_file(Some(file));
     samrr.wait_for_notifications(1);
     samrr.let_time_pass();
@@ -2761,5 +2737,37 @@ fn asks_and_tells_from_the_right_as_well(cx: &mut TestAppContext) {
     assert!(
         said.left() > samrr.find("changes").bounds().right(),
         "{said:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn what_went_wrong_is_said_in_the_language_that_is_spoken(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_in(cx, "de", FakeSteam::new(&apps()));
+
+    samrr.write("999");
+    samrr.press("enter");
+    samrr.wait_until(|main, cx| main.library().read(cx).not_found().is_some());
+
+    assert!(samrr.says("Das angemeldete Konto besitzt es nicht."));
+}
+
+#[gpui_kit::test]
+fn what_was_stored_is_said_in_a_language_that_is_chosen_later(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(samrr.text("stored-text"), "1 change stored in Steam.");
+
+    samrr.click("settings");
+    samrr.click("language");
+    samrr.click_label("Deutsch");
+    samrr.press("escape");
+    samrr.let_time_pass();
+
+    assert_eq!(
+        samrr.text("stored-text"),
+        "1 Änderung in Steam gespeichert."
     );
 }

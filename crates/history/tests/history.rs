@@ -42,7 +42,7 @@ fn entry(at: i64) -> Entry {
 }
 
 #[test]
-fn says_what_is_different_in_a_game() {
+fn says_what_a_reset_did_to_a_game() {
     let before = Game {
         achievements: vec![
             achievement("lamp", true),
@@ -51,9 +51,8 @@ fn says_what_is_different_in_a_game() {
         ],
         stats: vec![
             stat("kills", StatValue::Integer(3)),
-            stat("depth", StatValue::Float(f32::INFINITY)),
+            stat("depth", StatValue::Float(-1.5)),
             stat("same", StatValue::Integer(1)),
-            stat("broken", StatValue::Float(1.)),
         ],
     };
     let after = Game {
@@ -67,11 +66,10 @@ fn says_what_is_different_in_a_game() {
             stat("kills", StatValue::Integer(0)),
             stat("depth", StatValue::Float(0.)),
             stat("same", StatValue::Integer(1)),
-            stat("broken", StatValue::Float(f32::NAN)),
         ],
     };
 
-    let changes = Change::between(&before, &after);
+    let changes = Change::by_reset(&before, Some(&after), false);
 
     assert_eq!(
         changes,
@@ -91,17 +89,37 @@ fn says_what_is_different_in_a_game() {
                 from: Some(StatValue::Integer(3)),
                 to: StatValue::Integer(0),
             },
-            // What it was at is no number.
             Change::Set {
                 id: "depth".to_owned(),
                 name: "The depth".to_owned(),
-                from: None,
+                from: Some(StatValue::Float(-1.5)),
                 to: StatValue::Float(0.),
             },
         ],
     );
     let names: Vec<_> = changes.iter().map(Change::name).collect();
     assert_eq!(names, ["The oath", "The lamp", "The kills", "The depth"]);
+
+    // Where the player stands since is not known, but what was locked is, with its date.
+    let sure = Change::by_reset(&before, None, true);
+    let names: Vec<_> = sure.iter().map(Change::name).collect();
+    assert_eq!(names, ["The lamp", "The same"]);
+    assert_eq!(sure[0], changes[1]);
+    assert_eq!(Change::by_reset(&before, None, false), []);
+}
+
+#[test]
+fn there_is_no_entry_of_nothing_but_of_a_reset() {
+    let entry = |deed, changes| Entry::new(1, 10, "Lantern Keep", deed, changes);
+    let changes = self::entry(1).changes;
+
+    assert_eq!(entry(Deed::Stored, Vec::new()), None);
+    assert_eq!(entry(Deed::Undone, Vec::new()), None);
+    assert_eq!(
+        entry(Deed::Stored, changes.clone()).unwrap().changes,
+        changes
+    );
+    assert_eq!(entry(Deed::Reset, Vec::new()).unwrap().app_id, 10);
 }
 
 #[test]

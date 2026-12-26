@@ -1,24 +1,12 @@
 //! Reading what there is to know about an app.
 
-use samrr_keyvalues::{Section, Value};
+use samrr_keyvalues::Section;
 
-use super::list::{Library, app_info};
-use crate::types::{Account, Details, Genre, System};
+use super::twins::read_systems;
+use crate::types::{Details, Genre};
 
-/// Tell what there is to know about an app the account owns, or `None` when it does not own it.
-///
-/// What the client does not say is left out.
-#[must_use]
-pub fn app_details<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option<Details> {
-    if !library.account.owns(app_id) {
-        return None;
-    }
-
-    Some(app_info(library.install, app_id).map_or_default(|info| read_details(&info)))
-}
-
-/// Read them from what the client knows about an app.
-fn read_details(info: &Section) -> Details {
+/// Read them from what the client knows about an app. What it does not say is left out.
+pub(super) fn read_details(info: &Section) -> Details {
     let empty = Section::new();
     let common = info.section("common").unwrap_or(&empty);
     let number = |key| -> Option<u32> { common.text(key)?.parse().ok() };
@@ -58,9 +46,8 @@ fn read_details(info: &Section) -> Details {
             .filter_map(Genre::from_steam)
             .collect(),
         systems: common
-            .get("oslist")
-            .and_then(Value::to_text)
-            .map_or_default(|list| list.split(',').filter_map(System::from_steam).collect()),
+            .text("oslist")
+            .map_or_default(|list| read_systems(&list)),
         reviews: number("review_percentage")
             .and_then(|percent| percent.try_into().ok())
             .filter(|percent| (1..=100).contains(percent)),
