@@ -57,10 +57,10 @@ It needs a 64-bit system: Windows 10 or later, macOS 12 or later, or a Linux wit
 Samrr is not signed with an account at Apple, so macOS does not open it at first. Either of these lets it, once:
 
 - Open `Samrr.app`, and once it is refused, choose **Open Anyway** in **System Settings > Privacy & Security**. Then move `Samrr.app` to another folder in Finder: until then macOS runs it from a temporary place, and what it saves goes in your user profile.
-- Or run this where you unpacked it, which covers `samrr-cli` too:
+- Or write this in Terminal with a space after it, drag the unpacked folder from Finder into the window, and press Enter. It covers `samrr-cli` too:
 
   ```bash
-  xattr -dr com.apple.quarantine samrr-*-macos
+  xattr -dr com.apple.quarantine
   ```
 
 ## Command line
