@@ -669,6 +669,8 @@ fn path_text(path: &Path) -> SharedString {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use gpui_kit::TestAppContext;
     use samrr_storage::Homes;
     use tempfile::tempdir;
@@ -677,6 +679,8 @@ mod tests {
 
     #[gpui_kit::test]
     fn says_why_no_folder_could_be_chosen_until_one_is(cx: &mut TestAppContext) {
+        // Files are moved outside of what the clock of the test knows about.
+        cx.executor().allow_parking();
         let computer = tempdir().unwrap();
         let program = computer.path().join("app");
         std::fs::create_dir(&program).unwrap();
@@ -696,6 +700,18 @@ mod tests {
             settings.take_folder(Ok(computer.path().to_owned()), cx);
             assert_eq!(settings.no_picker, None);
             assert!(settings.files.read(cx).is_moving());
+        });
+
+        let started = Instant::now();
+        while settings.read_with(cx, |settings, cx| settings.files.read(cx).is_moving()) {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+
+        settings.read_with(cx, |settings, cx| {
+            let folder = Place::Folder(computer.path().to_owned());
+            assert_eq!(*settings.files.read(cx).storage().place(), folder);
         });
     }
 }
