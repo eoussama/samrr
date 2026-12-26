@@ -1,5 +1,6 @@
 //! The achievements of the game.
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
@@ -146,18 +147,22 @@ impl ListDelegate for AchievementsDelegate {
 
         if defined == 0 {
             notice(
+                "no-achievements",
                 IconName::Trophy,
                 "No achievements",
                 "This game only has statistics.",
                 cx,
             )
+            .test_support()
         } else {
             notice(
+                "no-match",
                 IconName::SearchX,
                 "None of them",
                 "No achievement matches what is searched for and what is shown.",
                 cx,
             )
+            .test_support()
         }
     }
 
@@ -198,6 +203,11 @@ impl GameView {
     /// Unlocking and locking those that are selected, and choosing which are shown.
     fn render_achievements_bar(&self, wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let (unlocks, locks) = (self.selected_to(true).len(), self.selected_to(false).len());
+        let (can_unlock, can_lock) = if self.task.is_none() {
+            (unlocks > 0, locks > 0)
+        } else {
+            (false, false)
+        };
         let numbered = |verb: &str, number: usize| match number {
             0 => verb.to_owned(),
             number => format!("{verb} {number}"),
@@ -210,22 +220,22 @@ impl GameView {
             .py_3()
             .child(
                 button("unlock")
-                    .map(|button| if unlocks > 0 { button.info() } else { button })
+                    .map(|button| if can_unlock { button.info() } else { button })
                     .label(numbered("Unlock", unlocks))
-                    .clickable(unlocks > 0 && self.task.is_none())
+                    .clickable(can_unlock)
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(true, cx))),
             )
             .child(
                 button("lock")
                     .map(|button| {
-                        if locks > 0 {
+                        if can_lock {
                             button.danger().outline()
                         } else {
                             button
                         }
                     })
                     .label(numbered("Lock", locks))
-                    .clickable(locks > 0 && self.task.is_none())
+                    .clickable(can_lock)
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(false, cx))),
             )
             .child(
@@ -236,12 +246,8 @@ impl GameView {
                     .text_sm()
                     .truncate()
                     .text_color(cx.theme().muted_foreground)
-                    .child(match self.selected.len() {
-                        // The buttons say how many there are where there is no room for this.
-                        _ if !wide => String::new(),
-                        0 => "Select achievements to change them".to_owned(),
-                        selected => format!("{selected} selected"),
-                    }),
+                    // The buttons say how many there are where there is no room for this.
+                    .children(wide.then(|| selected_text(self.selected.len()))),
             )
             .child(
                 search_field(
@@ -444,6 +450,14 @@ impl GameView {
     }
 }
 
+/// How many achievements are selected, or what that is for.
+fn selected_text(selected: usize) -> String {
+    match selected {
+        0 => "Select achievements to change them".to_owned(),
+        selected => format!("{selected} selected"),
+    }
+}
+
 /// A button that says what is chosen, and offers what else there is.
 fn render_choice<T: Copy + PartialEq + 'static>(
     id: &'static str,
@@ -565,4 +579,15 @@ fn render_now(achievement: &Achievement, wide: bool, cx: &gpui_kit::App) -> Div 
             cell.text_color(cx.theme().muted_foreground)
         })
         .child(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_how_many_are_selected() {
+        assert_eq!(selected_text(0), "Select achievements to change them");
+        assert_eq!(selected_text(2), "2 selected");
+    }
 }

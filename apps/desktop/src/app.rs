@@ -182,6 +182,13 @@ mod tests {
         assert_eq!(bounds.size, size(px(1180.), px(760.)));
         assert_eq!(options.window_min_size, Some(size(px(900.), px(540.))));
         assert_eq!(options.app_id.as_deref(), Some(APP_ID));
+
+        // It has a bar of its own, with the buttons of a Mac in the middle of its height.
+        assert_eq!(options.window_decorations, Some(WindowDecorations::Client));
+        assert_eq!(
+            options.titlebar.unwrap().traffic_light_position,
+            Some(point(px(12.), px(16.)))
+        );
         assert_eq!(options.icon.unwrap().dimensions(), (256, 256));
     }
 

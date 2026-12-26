@@ -417,7 +417,11 @@ impl MainView {
                     .text_color(cx.theme().muted_foreground)
                     .child(progress)
                     .into_any_element(),
-                None if is_loading => bone(px(110.), px(12.)).into_any_element(),
+                None if is_loading => div()
+                    .id("unlocked-count-loading")
+                    .test_support()
+                    .child(bone(px(110.), px(12.)))
+                    .into_any_element(),
                 None => div().into_any_element(),
             })
     }
@@ -432,30 +436,35 @@ impl MainView {
             _ => error.message.clone(),
         };
 
-        notice(IconName::Unplug, error_title(error.kind), explanation, cx)
-            .id("failure")
-            .test_support()
-            .child(
-                h_flex()
-                    .mt_4()
-                    .gap_2()
-                    .when(error.kind == AgentErrorKind::NotRunning, |this| {
-                        this.child(
-                            button("open-steam")
-                                .label("Open Steam")
-                                .on_click(|_, _, cx| cx.open_url(OPEN_STEAM)),
-                        )
-                    })
-                    .child(
-                        button("try-again")
-                            .primary()
-                            .label("Try again")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.library
-                                    .update(cx, |library, cx| library.load(window, cx));
-                            })),
-                    ),
-            )
+        notice(
+            "failure",
+            IconName::Unplug,
+            error_title(error.kind),
+            explanation,
+            cx,
+        )
+        .test_support()
+        .child(
+            h_flex()
+                .mt_4()
+                .gap_2()
+                .when(error.kind == AgentErrorKind::NotRunning, |this| {
+                    this.child(
+                        button("open-steam")
+                            .label("Open Steam")
+                            .on_click(|_, _, cx| cx.open_url(OPEN_STEAM)),
+                    )
+                })
+                .child(
+                    button("try-again")
+                        .primary()
+                        .label("Try again")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.library
+                                .update(cx, |library, cx| library.load(window, cx));
+                        })),
+                ),
+        )
     }
 }
 

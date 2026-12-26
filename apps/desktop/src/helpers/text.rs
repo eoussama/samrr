@@ -54,6 +54,7 @@ mod tests {
         let new_year = 1_735_689_600;
 
         assert_eq!(date_in(new_year, TimeZone::UTC), "1 Jan 2025");
+        assert!(date(new_year + 7 * 86_400).ends_with("Jan 2025"));
         assert_eq!(
             date_in(new_year, TimeZone::fixed(jiff::tz::offset(-1))),
             "31 Dec 2024"

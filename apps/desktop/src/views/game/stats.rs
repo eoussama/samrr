@@ -46,11 +46,15 @@ impl GameView {
             .map_or(0, |editor| editor.game().stats.len());
 
         if stats == 0 && !self.is_loading() {
-            return notice(
-                IconName::ChartNoAxesColumn,
-                "No statistics",
-                "This game only has achievements.",
-                cx,
+            return div().size_full().child(
+                notice(
+                    "no-stats",
+                    IconName::ChartNoAxesColumn,
+                    "No statistics",
+                    "This game only has achievements.",
+                    cx,
+                )
+                .test_support(),
             );
         }
 

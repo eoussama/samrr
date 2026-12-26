@@ -170,13 +170,22 @@ impl SettingsView {
                     // Half of each, as it can be either.
                     Appearance::System => window.relative().child(light.draw()).child(
                         div()
+                            .id("dark-half")
+                            .test_support()
                             .absolute()
                             .top_0()
                             .bottom_0()
                             .right_0()
                             .w(PREVIEW.0 / 2.)
                             .overflow_hidden()
-                            .child(div().ml(-PREVIEW.0 / 2.).child(dark.draw())),
+                            .child(
+                                div()
+                                    .id("dark-whole")
+                                    .test_support()
+                                    .w(PREVIEW.0)
+                                    .ml(-PREVIEW.0 / 2.)
+                                    .child(dark.draw()),
+                            ),
                     ),
                 })
                 .child(
@@ -195,7 +204,7 @@ impl SettingsView {
                 .test_support()
         });
 
-        section("Appearance", "", cx).child(h_flex().gap_3().children(cards))
+        section("Appearance", None, cx).child(h_flex().gap_3().children(cards))
     }
 
     /// Where everything is kept, and where else it can be.
@@ -207,7 +216,7 @@ impl SettingsView {
 
         section(
             "Files",
-            "Where Samrr keeps its settings and the pictures it downloads.",
+            Some("Where Samrr keeps its settings and the pictures it downloads."),
             cx,
         )
         .child(
@@ -317,6 +326,11 @@ impl SettingsView {
         let files = self.files.read(cx);
         let storage = files.storage();
         let is_moving = files.is_moving();
+        let state = if is_moving {
+            "Moving everything…".into()
+        } else {
+            path_text(storage.folder())
+        };
 
         let wrong: Option<SharedString> = self
             .no_picker
@@ -350,11 +364,16 @@ impl SettingsView {
                     } else {
                         Icon::new(IconName::Folder).xsmall().into_any_element()
                     })
-                    .child(div().flex_1().min_w_0().child(if is_moving {
-                        "Moving everything…".into()
-                    } else {
-                        path_text(storage.folder())
-                    })),
+                    .child(
+                        div()
+                            .id("files-state")
+                            .role(Role::Status)
+                            .aria_label(state.clone())
+                            .test_support()
+                            .flex_1()
+                            .min_w_0()
+                            .child(state),
+                    ),
             )
     }
 }
@@ -459,7 +478,7 @@ fn render_about(cx: &App) -> impl IntoElement {
             .on_click(move |_, _, cx| cx.open_url(address))
     };
 
-    section("About", "", cx).child(
+    section("About", None, cx).child(
         group(cx).child(
             h_flex()
                 .gap_3()
@@ -572,20 +591,19 @@ fn group(cx: &App) -> Div {
 }
 
 /// A part of the settings, under its name.
-fn section(name: &'static str, explanation: &'static str, cx: &App) -> Div {
+fn section(name: &'static str, explanation: Option<&'static str>, cx: &App) -> Div {
     v_flex()
         .gap_3()
-        .child(v_flex().child(div().font_semibold().child(name)).when(
-            !explanation.is_empty(),
-            |it| {
-                it.child(
+        .child(
+            v_flex()
+                .child(div().font_semibold().child(name))
+                .children(explanation.map(|explanation| {
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child(explanation),
-                )
-            },
-        ))
+                        .child(explanation)
+                })),
+        )
 }
 
 /// A path as a text.

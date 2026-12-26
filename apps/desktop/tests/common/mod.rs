@@ -10,11 +10,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ElementId, Entity, InteractiveElement as _, IntoElement,
-    Modifiers, ParentElement as _, Render, ScrollDelta, Styled as _, Task, TestAppContext, Window,
-    WindowOptions, div, point, px, size,
+    AnyWindowHandle, App, AppContext as _, Background, ElementId, Entity, Hsla,
+    InteractiveElement as _, IntoElement, Modifiers, ParentElement as _, Render, ScrollDelta,
+    Styled as _, Task, TestAppContext, Window, WindowOptions, div, point, px, size,
 };
 use samrr_agent::Agent;
 use samrr_desktop::{Connector, Files, GameView, MainView, Setup, open_main_window, setup};
@@ -229,6 +229,34 @@ impl<'a> Samrr<'a> {
     /// Whether what is called `id` is in the window.
     pub fn is_there(&mut self, id: impl Into<ElementId>) -> bool {
         self.act(|window, _| window.try_find(id).is_some())
+    }
+
+    /// What is called `id`, as somebody who does not see the window is told about it.
+    pub fn find(&mut self, id: impl Into<ElementId>) -> ElementSnapshot {
+        self.act(|window, _| window.find(id))
+    }
+
+    /// What is said by `label`, in the same way.
+    pub fn find_label(&mut self, label: &str) -> ElementSnapshot {
+        use gpui_kit::test::TestQueryExt as _;
+
+        self.act(|window, _| window.find_by_label(label))
+    }
+
+    /// The colors of the surfaces and the borders that what is called `id` is drawn with.
+    pub fn colors(&mut self, id: impl Into<ElementId>) -> Vec<(Background, Hsla)> {
+        self.act(|window, _| {
+            // What is drawn is brought to whole pixels of the screen, so it may reach over a bit.
+            let place = window.find(id).bounds().dilate(px(1.));
+            let place = place.scale(window.scale_factor());
+
+            window
+                .painted_quads()
+                .into_iter()
+                .filter(|quad| quad.bounds.is_contained_within(&place))
+                .map(|quad| (quad.background, quad.border_color))
+                .collect()
+        })
     }
 
     /// Click what is said by `label`, such as an answer of a dialog or an item of a menu.

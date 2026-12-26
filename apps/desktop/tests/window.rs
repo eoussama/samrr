@@ -7,7 +7,7 @@ use std::path::Path;
 
 use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer};
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
@@ -76,6 +76,7 @@ fn the_achievements_are_searched_and_chosen_by_status(cx: &mut TestAppContext) {
     samrr.press("ctrl-f");
     samrr.write("nothing like it");
     assert!(!samrr.is_there(("achievement", 0_usize)));
+    assert!(samrr.is_there("no-match"));
 
     samrr.press("ctrl-a");
     samrr.press("backspace");
@@ -83,6 +84,14 @@ fn the_achievements_are_searched_and_chosen_by_status(cx: &mut TestAppContext) {
     samrr.click_label("Unlocked");
     assert!(samrr.is_there(("achievement", 1_usize)));
     assert!(!samrr.is_there(("achievement", 0_usize)));
+    // The button says what is chosen, and so does the menu.
+    let status = samrr.find("status");
+    assert_eq!(status.label(), Some("Which are shown: Unlocked"));
+    samrr.click("status");
+    let chosen: Vec<_> = ["All", "Unlocked", "Locked"]
+        .map(|name| samrr.find_label(name).checked())
+        .into();
+    assert_eq!(chosen, [None, Some(true), None]);
 }
 
 #[gpui_kit::test]
@@ -153,6 +162,58 @@ fn selecting_changes_nothing_and_changing_stores_nothing(cx: &mut TestAppContext
     assert!(samrr.is_unlocked_in_steam(0));
     assert!(samrr.is_unlocked_in_steam(2));
     assert_eq!(samrr.game(unstored), 0);
+}
+
+/// Whether unlocking and locking can be clicked, and whether the box over the achievements is
+/// checked, half checked, or cannot be.
+fn state(samrr: &mut Samrr) -> [bool; 5] {
+    let shown = samrr.find("select-shown");
+
+    [
+        samrr.find("unlock").disabled() != Some(true),
+        samrr.find("lock").disabled() != Some(true),
+        shown.checked() == Some(true),
+        shown.indeterminate() == Some(true),
+        shown.disabled() == Some(true),
+    ]
+}
+
+#[gpui_kit::test]
+fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+
+    let is_said = |samrr: &mut Samrr, label: &str| {
+        samrr.act(|window, _| window.try_find_by_label(label).is_some())
+    };
+
+    assert_eq!(state(&mut samrr), [false, false, false, false, false]);
+    assert!(is_said(&mut samrr, "First light, locked"));
+    assert!(is_said(&mut samrr, "Done, unlocked"));
+
+    samrr.select(&[0]);
+    assert_eq!(state(&mut samrr), [true, false, false, true, false]);
+    assert!(is_said(&mut samrr, "First light, locked, selected"));
+
+    samrr.select(&[1]);
+    assert_eq!(state(&mut samrr), [true, true, false, true, false]);
+
+    // The last one is protected, so these are all of them.
+    samrr.select(&[2]);
+    assert_eq!(state(&mut samrr), [true, true, true, false, false]);
+
+    // While Steam is asked, nothing is.
+    samrr.press("ctrl-r");
+    assert!(samrr.game(GameView::is_busy));
+    let busy = state(&mut samrr);
+    assert_eq!([busy[0], busy[1], busy[4]], [false, false, true]);
+    samrr.wait_for_game(KEEP);
+
+    // There is nothing to select where nothing is shown.
+    samrr.press("ctrl-f");
+    samrr.write("nothing like it");
+    assert_eq!(state(&mut samrr), [false, false, false, false, true]);
 }
 
 #[gpui_kit::test]
@@ -975,6 +1036,9 @@ fn keeps_everything_in_a_folder_that_is_chosen(cx: &mut TestAppContext) {
             .read("stuff/samrr-data/settings.json")
             .contains("dark")
     );
+    // It is chosen already, and has a button of its own for another one.
+    samrr.click("place-folder");
+    assert!(!samrr.cx.did_prompt_for_paths());
 }
 
 #[gpui_kit::test]
@@ -1006,6 +1070,7 @@ fn does_without_a_folder_whose_disk_is_not_there(cx: &mut TestAppContext) {
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
     // What says so slides in over the title bar, and settles below it.
     samrr.let_time_pass();
+    assert_eq!(samrr.notifications(), 1);
     samrr.click("settings");
     assert!(samrr.is_there("files-problem"));
     assert!(samrr.read("app/samrr-location.json").contains("/no/disk"));
@@ -1062,6 +1127,7 @@ fn shows_where_everything_will_be_while_steam_is_asked(cx: &mut TestAppContext) 
     samrr.click(("app", KEEP));
     assert!(samrr.is_there("game-loading"));
     assert!(!samrr.is_there("unlocked-count"));
+    assert!(samrr.is_there("unlocked-count-loading"));
 
     // What does not depend on the game is there already, and works.
     samrr.click_label("Statistics");
@@ -1082,7 +1148,20 @@ fn the_window_is_as_light_or_dark_as_the_card_that_is_chosen(cx: &mut TestAppCon
         samrr.click(card);
 
         assert_eq!(samrr.act(|_, cx| cx.theme().is_dark()), dark, "{card}");
+
+        // The colors are those of Samrr, and only this card is chosen.
+        let name = if dark { "Samrr Dark" } else { "Samrr Light" };
+        assert_eq!(samrr.act(|_, cx| cx.theme().theme_name().clone()), name);
+        for other in ["appearance-system", "appearance-dark", "appearance-light"] {
+            assert_eq!(samrr.find(other).checked(), Some(other == card), "{other}");
+        }
     }
+
+    // Either half of the window on the first card is one of the other two.
+    let half = samrr.find("dark-half").bounds();
+    let whole = samrr.find("dark-whole").bounds();
+    assert_eq!(half.size.width, whole.size.width / 2.);
+    assert_eq!(whole.right(), half.right());
 }
 
 #[gpui_kit::test]
@@ -1265,12 +1344,15 @@ fn a_game_with_one_side_says_so_on_the_other(cx: &mut TestAppContext) {
     assert!(samrr.is_there(("stat-value", 0_usize)));
     samrr.click_label("Achievements");
     assert!(!samrr.is_there(("achievement", 0_usize)));
+    assert!(samrr.is_there("no-achievements"));
+    assert!(!samrr.is_there("unlocked-count-loading"));
 
     samrr.switch_to(TIDE);
     samrr.wait_for_game(TIDE);
     assert!(samrr.is_there(("achievement", 0_usize)));
     samrr.click_label("Statistics");
     assert!(!samrr.is_there(("stat-value", 0_usize)));
+    assert!(samrr.is_there("no-stats"));
 }
 
 #[gpui_kit::test]
@@ -1428,6 +1510,8 @@ fn a_library_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext)
     let mut samrr = Samrr::open_on(cx, steam, computer());
     assert!(samrr.is_there("failure"));
 
+    let failure = samrr.find("failure");
+    assert!(failure.label().unwrap().contains("Start it, sign in"));
     samrr.click("open-steam");
     assert_eq!(samrr.opened().as_deref(), Some("steam://open/main"));
 
@@ -1665,6 +1749,31 @@ fn the_folder_can_be_changed_again(cx: &mut TestAppContext) {
     samrr.answer_folder(Some(second));
     samrr.wait_until_moved();
     assert!(samrr.exists("second/samrr-data"));
+}
+
+#[gpui_kit::test]
+fn a_place_that_can_be_chosen_looks_like_it(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("settings");
+    samrr.let_time_pass();
+    let folder = samrr.computer.path().join("app/samrr-data");
+    let state = samrr.find("files-state");
+    assert_eq!(state.label(), folder.to_str());
+
+    // The pointer changes how another place looks, and not the one that is chosen.
+    for (place, chosen) in [("place-program", true), ("place-profile", false)] {
+        samrr.act(|window, cx| window.hover("version", cx));
+        let before = samrr.colors(place);
+        assert_eq!(samrr.find(place).checked(), Some(chosen));
+
+        samrr.act(|window, cx| window.hover(place, cx));
+        assert_eq!(samrr.colors(place) == before, chosen, "{place}");
+    }
+
+    // What can be chosen has its full colors.
+    let border = samrr.act(|_, cx| cx.theme().border);
+    let colors = samrr.colors("place-profile");
+    assert!(colors.iter().any(|(_, color)| *color == border));
 }
 
 #[gpui_kit::test]

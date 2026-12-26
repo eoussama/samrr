@@ -407,12 +407,12 @@ impl LibraryView {
 
         if let Some(error) = self.failure().filter(|_| !self.has_apps()) {
             return notice(
+                "library-failure",
                 IconName::Unplug,
                 error_title(error.kind),
                 error.message.clone(),
                 cx,
             )
-            .id("library-failure")
             .test_support()
             .into_any_element();
         }
@@ -445,7 +445,7 @@ impl LibraryView {
             ),
         };
 
-        notice(IconName::SearchX, title, explanation, cx)
+        notice("no-app", IconName::SearchX, title, explanation, cx)
             .when(app_id.is_none() && unmanageable > 0, |this| {
                 this.child(
                     button("show-unmanageable")

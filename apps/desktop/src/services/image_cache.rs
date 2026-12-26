@@ -452,7 +452,30 @@ mod tests {
 
         // As many as are on the page there, with a row that is half out of sight on both ends.
         assert!(most(5120., 2880.) > 24 * 23);
+        assert_eq!(most(5120., 2880.), 2 * 27 * 24);
         assert!(most(7680., 4320.) > 36 * 33);
+    }
+
+    #[test]
+    fn a_length_takes_as_many_pixels_as_the_screen_has_for_it() {
+        assert_eq!(on_screen(px(20.), 1.5), 30);
+        assert_eq!(on_screen(px(0.2), 1.), 1);
+    }
+
+    #[test]
+    fn what_is_half_seen_through_keeps_its_color() {
+        let picture = RgbaImage::from_pixel(40, 40, Rgba([200, 100, 50, 128]));
+
+        let resized = resize(&picture.into(), 10, 10);
+
+        for (is, was) in resized
+            .get_pixel(5, 5)
+            .0
+            .into_iter()
+            .zip([50, 100, 200, 128])
+        {
+            assert!(u8::abs_diff(is, was) <= 2, "{is} was {was}");
+        }
     }
 
     #[test]

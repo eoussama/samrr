@@ -513,8 +513,14 @@ impl GameView {
             _ => (IconName::TriangleAlert, error.message.clone()),
         };
 
-        let failure = notice(icon, error_title(error.kind), explanation, cx)
-            .id("game-failure")
+        let failure =
+            notice(
+                "game-failure",
+                icon,
+                error_title(error.kind),
+                explanation,
+                cx,
+            )
             .test_support()
             .when(error.kind != AgentErrorKind::NothingToManage, |this| {
                 this.child(button("try-game-again").mt_4().label("Try again").on_click(

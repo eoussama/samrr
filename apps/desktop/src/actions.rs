@@ -62,3 +62,23 @@ pub(crate) fn fill_menu_bar(cx: &App) {
         MenuItem::action("Quit Samrr", Quit),
     ])]);
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn a_mac_has_a_menu_for_the_settings_and_to_quit(cx: &mut TestAppContext) {
+        let menus = cx.update(|cx| {
+            fill_menu_bar(cx);
+
+            cx.get_menus().unwrap()
+        });
+
+        assert_eq!(menus.len(), 1);
+        assert_eq!(menus[0].name, "Samrr");
+        assert_eq!(menus[0].items.len(), 3);
+    }
+}

@@ -1,5 +1,6 @@
 //! Pieces of the window that more than one view has.
 
+use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, DialogClose, DialogFooter};
@@ -11,8 +12,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString, Window,
-    div, img, px, relative,
+    App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString, Stateful,
+    Window, div, img, px, relative,
 };
 use samrr_library::AppKind;
 
@@ -95,7 +96,7 @@ pub(crate) fn picture_frame(
             .justify_center()
             .child(
                 Icon::new(instead)
-                    .size((height * 0.34).max(px(12.)))
+                    .size(stand_in_size(height))
                     .text_color(color),
             )
             .into_any_element()
@@ -114,6 +115,11 @@ pub(crate) fn picture_frame(
         Picture::Coming => frame.child(bone(width, height)),
         Picture::Missing => frame.child(stand_in()),
     }
+}
+
+/// How large the icon is that stands in for a picture of a height.
+fn stand_in_size(height: Pixels) -> Pixels {
+    (height * 0.34).max(px(12.))
 }
 
 /// What stands in for the picture of an app that has none.
@@ -137,9 +143,14 @@ pub(crate) fn bone(width: impl Into<Length>, height: Pixels) -> Skeleton {
 /// A line of text that is still to come, in a row. Each row has one of another length, as the
 /// texts will.
 pub(crate) fn text_bone(row: usize, height: Pixels) -> Skeleton {
+    bone(relative(text_length(row)), height)
+}
+
+/// How much of its place the text of a row takes, as a part of one.
+fn text_length(row: usize) -> f32 {
     const LENGTHS: [f32; 7] = [0.52, 0.7, 0.44, 0.62, 0.8, 0.5, 0.66];
 
-    bone(relative(LENGTHS[row % LENGTHS.len()]), height)
+    LENGTHS[row % LENGTHS.len()]
 }
 
 /// The logo of Samrr.
@@ -238,12 +249,18 @@ pub(crate) fn answers(
 
 /// Something to say in the middle of an empty place: an icon, what it is, and what to do.
 pub(crate) fn notice(
+    id: &'static str,
     icon: IconName,
     title: impl Into<SharedString>,
     explanation: impl Into<SharedString>,
     cx: &App,
-) -> Div {
+) -> Stateful<Div> {
+    let (title, explanation) = (title.into(), explanation.into());
+
     v_flex()
+        .id(id)
+        .role(Role::Status)
+        .aria_label(format!("{title}: {explanation}"))
         .size_full()
         .items_center()
         .justify_center()
@@ -254,20 +271,14 @@ pub(crate) fn notice(
                 .large()
                 .text_color(cx.theme().muted_foreground),
         )
-        .child(
-            div()
-                .mt_2()
-                .font_semibold()
-                .text_center()
-                .child(title.into()),
-        )
+        .child(div().mt_2().font_semibold().text_center().child(title))
         .child(
             div()
                 .max_w(px(420.))
                 .text_sm()
                 .text_center()
                 .text_color(cx.theme().muted_foreground)
-                .child(explanation.into()),
+                .child(explanation),
         )
 }
 
@@ -310,8 +321,22 @@ mod tests {
         assert_eq!(coming, 2 * missing);
         assert_eq!(gone, missing);
 
+        assert_eq!(stand_in_size(px(100.)), px(34.));
+        assert_eq!(stand_in_size(px(20.)), px(12.));
         assert_eq!(kind_icon(AppKind::Demo), IconName::Gamepad2);
         assert_eq!(kind_icon(AppKind::Mod), IconName::Puzzle);
         assert_eq!(kind_icon(AppKind::Software), IconName::AppWindow);
+    }
+
+    #[test]
+    fn a_picture_is_as_high_as_the_store_cuts_it() {
+        assert_eq!(artwork_height(px(460.)), px(215.));
+        assert_eq!(artwork_height(px(231.)), px(108.));
+    }
+
+    #[test]
+    fn the_texts_to_come_are_of_different_lengths() {
+        assert_ne!(text_length(0).to_bits(), text_length(1).to_bits());
+        assert_eq!(text_length(1).to_bits(), text_length(8).to_bits());
     }
 }
