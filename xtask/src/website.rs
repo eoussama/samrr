@@ -97,6 +97,20 @@ mod tests {
             assert!(page.contains(&format!("<title>{title}</title>")), "{name}");
             assert!(!page.contains('{'), "{name} has something left to fill in");
 
+            // Who made it and where to write to are linked wherever they stand.
+            for (text, address) in [
+                ("Oussama Essamadi", "https://ouss.es"),
+                ("hi@ouss.es", "https://to.ouss.es/mail"),
+            ] {
+                let link = format!("<a href=\"{address}\">{text}</a>");
+
+                assert_eq!(
+                    page.matches(text).count(),
+                    page.matches(&link).count(),
+                    "{name}: {text}",
+                );
+            }
+
             // What every page has to lead to.
             for link in [
                 "/disclaimer.html",
