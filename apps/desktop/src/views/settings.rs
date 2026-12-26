@@ -8,6 +8,7 @@ use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, WindowExt as _,
     try_parse_color, v_flex,
@@ -355,6 +356,7 @@ impl SettingsView {
         } else {
             path_text(storage.folder())
         };
+        let whole = state.clone();
 
         let wrong: Option<SharedString> = self
             .no_picker
@@ -384,7 +386,17 @@ impl SettingsView {
                     } else {
                         Icon::new(IconName::Folder).xsmall().into_any_element()
                     })
-                    .child(spoken("files-state", state).flex_1().min_w_0()),
+                    .child(
+                        // A long path does not push out of sight what comes below.
+                        spoken("files-state", state)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_ellipsis_middle()
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(whole.clone()).build(window, cx)
+                            }),
+                    ),
             )
     }
 }

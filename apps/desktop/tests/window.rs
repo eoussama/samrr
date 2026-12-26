@@ -1941,6 +1941,7 @@ fn a_place_that_can_be_chosen_looks_like_it(cx: &mut TestAppContext) {
     samrr.let_time_pass();
     let folder = samrr.computer.path().join("app").join("samrr-data");
     assert_eq!(samrr.text("files-state"), folder.to_str().unwrap());
+    assert!(samrr.hover("files-state"));
 
     // The pointer changes how another place looks, and not the one that is chosen.
     for (place, chosen) in [("place-program", true), ("place-profile", false)] {
