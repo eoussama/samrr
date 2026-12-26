@@ -42,7 +42,7 @@ pub(crate) fn open_info(
     let name = SharedString::from(app.name.clone());
     let view = cx.new(|_| InfoView { app, library });
 
-    open_over(name, WIDTH, view, window, cx);
+    open_over(move || name.clone(), WIDTH, view, window, cx);
 }
 
 impl InfoView {

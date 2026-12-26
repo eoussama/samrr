@@ -128,7 +128,7 @@ fn progress_file(apps: &[FakeApp]) -> String {
             .filter(|it| it.unlocked_at.is_some());
 
         format!(
-            r#"[{0},{{"appid":{0},"unlocked":{1},"total":{2},"all_unlocked":false}}]"#,
+            r#"[{0},{{"appid":{0},"unlocked":{1},"total":{2},"all_unlocked":false,"cache_time":1700000000}}]"#,
             app.id,
             unlocked.count(),
             app.achievements.len(),

@@ -100,6 +100,7 @@ fn played(id: u32, name: &str, minutes: u32, last: Option<u32>, progress: (u32, 
             minutes: Some(minutes),
             last_played: last,
             progress: Progress::new(progress.0, progress.1),
+            progress_at: None,
         },
         ..app(id, name, AppKind::Game)
     }
@@ -743,6 +744,7 @@ fn says_what_was_played_and_how_much_of_it_is_unlocked() {
     assert_eq!(keep.minutes, Some(90));
     assert_eq!(keep.last_played, Some(1_700_000_000));
     assert_eq!(keep.progress, Progress::new(1, 2));
+    assert_eq!(keep.progress_at, Some(1_700_000_000));
     // It has no achievements, of which none are unlocked.
     let never = list.apps[1].activity;
     assert_eq!((never.last_played, never.progress), (None, None));
@@ -769,7 +771,7 @@ fn takes_from_the_progress_what_it_understands() {
     write(
         &progress,
         r#"{ "nVersion": 9, "mapCache": [
-            [10, { "unlocked": 9, "total": 4, "sets": [1] }],
+            [10, { "unlocked": 9, "total": 4, "sets": [1], "cache_time": "noon" }],
             ["10", null], "what", [20, { "unlocked": -1, "total": 4 }]
         ] }"#,
     );

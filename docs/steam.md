@@ -68,7 +68,7 @@ An interface is a C++ object whose methods are called through a table, by their 
 | `appcache/librarycache/`                            | Pictures           | Artwork, before it is downloaded, and which apps have any         |
 | `steamapps/libraryfolders.vdf`                      | Text KeyValues     | What is installed                                                 |
 | `userdata/<account>/config/localconfig.vdf`         | Text KeyValues     | What was played, for how long, and when last                      |
-| `userdata/<account>/config/librarycache/achievement_progress.json` | JSON | How many achievements of a game are unlocked, as the client saw it last |
+| `userdata/<account>/config/librarycache/achievement_progress.json` | JSON | How many achievements of a game are unlocked, and when the client asked for that last (`cache_time`) |
 
 No interface lists what an account owns. Samrr asks about every app the first files describe, and keeps those that are owned. `librarycache`, `libraryfolders.vdf` and `localconfig.vdf` make up for them when they cannot be read, though not for every app, and the library then says that some may be missing.
 

@@ -74,7 +74,7 @@ pub(crate) struct SettingsView {
 pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
     let view = cx.new(SettingsView::new);
 
-    open_over(say("settings"), WIDTH, view, window, cx);
+    open_over(|| say("settings").into(), WIDTH, view, window, cx);
 }
 
 impl SettingsView {

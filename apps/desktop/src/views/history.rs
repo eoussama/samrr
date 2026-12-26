@@ -61,7 +61,7 @@ pub(crate) fn open_history(only: Option<&samrr_library::App>, window: &mut Windo
     let only = only.map(|app| app.id);
     let view = cx.new(|cx| HistoryView::new(only, cx));
 
-    open_over(title, WIDTH, view, window, cx);
+    open_over(move || title.clone(), WIDTH, view, window, cx);
 }
 
 impl HistoryView {

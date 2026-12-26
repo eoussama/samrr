@@ -324,6 +324,7 @@ mod tests {
             minutes: Some(90),
             last_played: Some(1_735_689_600 + 7 * 86_400),
             progress: Progress::new(11, 28),
+            progress_at: None,
         };
         let told = |order| details_text(&played, order);
 

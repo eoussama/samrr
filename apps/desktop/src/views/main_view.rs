@@ -276,12 +276,12 @@ impl MainView {
         let learned = self.game.as_ref().and_then(|game| {
             let game = game.read(cx);
 
-            Some((game.app().id, game.progress()?, game.account()?))
+            Some((game.app().id, game.progress()?, game.read_for()?))
         });
 
-        if let Some((app_id, progress, account)) = learned {
+        if let Some((app_id, progress, (account, at))) = learned {
             self.library.update(cx, |library, cx| {
-                library.learn(app_id, progress, account, cx);
+                library.learn(app_id, progress, account, at, cx);
             });
         }
 

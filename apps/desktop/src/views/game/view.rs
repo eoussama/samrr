@@ -113,6 +113,9 @@ pub struct GameView {
     /// The account the game was read for.
     account: Option<u64>,
 
+    /// When it was read last, in seconds since 1970.
+    read_at: u64,
+
     /// What Steam is being asked for, when it is.
     pub(super) task: Option<Task>,
 
@@ -191,6 +194,7 @@ impl GameView {
             connection,
             editor: None,
             account: None,
+            read_at: 0,
             task: None,
             error: None,
             page: Page::default(),
@@ -218,9 +222,9 @@ impl GameView {
         &self.app
     }
 
-    /// The account the game was read for, once it was.
-    pub(crate) fn account(&self) -> Option<u64> {
-        self.account
+    /// The account the game was read for, and when that was last, once it was.
+    pub(crate) fn read_for(&self) -> Option<(u64, u64)> {
+        Some((self.account?, self.read_at))
     }
 
     /// The game with what is to change, or `None` while there is none to show: until Steam gave it,
@@ -465,6 +469,7 @@ impl GameView {
         }
 
         self.editor = Some(Editor::new(game));
+        self.read_at = now().unsigned_abs();
         self.fields.clear();
         self.selected.clear();
         self.refresh(cx);

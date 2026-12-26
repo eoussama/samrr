@@ -39,11 +39,15 @@ enum ProgressEntry {
     Other(IgnoredAny),
 }
 
-/// How many achievements there are, and how many of them are unlocked.
+/// How many achievements there are, how many of them are unlocked, and when the client asked.
 #[derive(Deserialize)]
 struct Counts {
     unlocked: u32,
     total: u32,
+
+    /// It can be done without, so it may be anything.
+    #[serde(default)]
+    cache_time: serde_json::Value,
 }
 
 impl Activities {
@@ -62,8 +66,11 @@ impl Activities {
             })
             .collect();
 
-        for (app_id, progress) in read_progress(&install.achievement_progress(account_id)) {
-            activities.entry(app_id).or_default().progress = Some(progress);
+        for (app_id, progress, at) in read_progress(&install.achievement_progress(account_id)) {
+            let activity = activities.entry(app_id).or_default();
+
+            activity.progress = Some(progress);
+            activity.progress_at = at;
         }
 
         Self(activities)
@@ -94,11 +101,12 @@ fn played(app: &Value) -> Activity {
         minutes: number("Playtime"),
         last_played: number("LastPlayed").filter(|time| *time > LONG_AGO),
         progress: None,
+        progress_at: None,
     }
 }
 
-/// How many achievements are unlocked in each game that has some.
-fn read_progress(path: &Path) -> Vec<(u32, Progress)> {
+/// How many achievements are unlocked in each game that has some, and when that was so.
+fn read_progress(path: &Path) -> Vec<(u32, Progress, Option<u64>)> {
     let mut bytes = Vec::new();
     let read = File::open(path).and_then(|file| file.take(LARGEST).read_to_end(&mut bytes));
 
@@ -109,9 +117,11 @@ fn read_progress(path: &Path) -> Vec<(u32, Progress)> {
     file.map_or_default(|file| file.apps)
         .into_iter()
         .filter_map(|entry| match entry {
-            ProgressEntry::Known(app_id, Counts { unlocked, total }) => {
-                Some((app_id, Progress::new(unlocked, total)?))
-            }
+            ProgressEntry::Known(app_id, counts) => Some((
+                app_id,
+                Progress::new(counts.unlocked, counts.total)?,
+                counts.cache_time.as_u64(),
+            )),
             ProgressEntry::Other(_) => None,
         })
         .collect()

@@ -2459,14 +2459,19 @@ fn knows_the_progress_of_a_game_that_was_open(cx: &mut TestAppContext) {
     samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
     assert_eq!(samrr.shown(), ["Bell", "Cobalt", "Amber"]);
 
-    // Once they say something else of it, that is newer.
+    // What they say of it was so before, until Steam asked again.
     let said = fs::read_to_string(&filed).unwrap();
-    let newer = said.replace(
-        r#""mapCache":["#,
-        r#""mapCache":[[2,{"unlocked":0,"total":4}],"#,
-    );
-    assert_ne!(newer, said);
-    fs::write(&filed, newer).unwrap();
+    let said_at = |time: u64| {
+        let entry = format!(r#""mapCache":[[2,{{"unlocked":0,"total":4,"cache_time":{time}}}],"#);
+
+        said.replace(r#""mapCache":["#, &entry)
+    };
+    assert_ne!(said_at(1), said);
+    fs::write(&filed, said_at(1_700_000_001)).unwrap();
+    samrr.press("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert_eq!(samrr.shown(), ["Bell", "Cobalt", "Amber"]);
+    fs::write(&filed, said_at(4_000_000_000)).unwrap();
     samrr.press("ctrl-r");
     samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
     assert_eq!(samrr.shown(), ["Cobalt", "Amber", "Bell"]);
@@ -2666,6 +2671,7 @@ fn speaks_the_language_of_the_system_until_another_is_chosen(cx: &mut TestAppCon
     samrr.click("language");
     samrr.click_label("Deutsch");
     samrr.let_time_pass();
+    assert_eq!(samrr.text("dialog-title"), "Einstellungen");
     assert_eq!(samrr.text("library-count"), "2 von 4 Apps");
     assert!(
         samrr

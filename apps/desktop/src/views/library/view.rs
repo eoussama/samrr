@@ -94,8 +94,8 @@ struct Learned {
     /// The account that is so.
     account: u64,
 
-    /// What the files of Steam said then. Once they say something else, that is newer.
-    filed: Option<Progress>,
+    /// When Steam said so, in seconds since 1970.
+    at: u64,
 }
 
 /// The library of the account.
@@ -457,50 +457,42 @@ impl LibraryView {
         self.find(cx);
     }
 
-    /// Take in how many achievements of an app an account has unlocked. Steam says so of a game that
-    /// is open, and writes it down for its own library only later.
+    /// Take in how many achievements of an app an account had unlocked at a time. Steam says so of a
+    /// game that is open, and writes it down for its own library only later.
     pub(crate) fn learn(
         &mut self,
         app_id: u32,
         progress: Progress,
         account: u64,
+        at: u64,
         cx: &mut Context<Self>,
     ) {
-        if self.account == Some(account)
-            && let Some(app) = self.apps.iter_mut().find(|app| app.id == app_id)
-        {
-            let before = self.learned.get(&app_id);
-            let learned = Learned {
-                progress,
-                account,
-                filed: before.map_or(app.activity.progress, |before| before.filed),
-            };
+        let learned = Learned {
+            progress,
+            account,
+            at,
+        };
 
-            app.activity.progress = Some(progress);
-            self.learned.insert(app_id, learned);
-        }
-
+        self.learned.insert(app_id, learned);
+        self.apply_learned();
         self.find(cx);
     }
 
-    /// Put what was learned of games that were open in place of what the files say, where they still
-    /// say of the same account what they said then.
+    /// Put what was learned of games that were open in place of what the files say, where that is
+    /// older. What was learned of another account is not true of this one.
     fn apply_learned(&mut self) {
         let account = self.account;
         self.learned
             .retain(|_, learned| Some(learned.account) == account);
 
         for app in &mut self.apps {
-            let learned = self.learned.get(&app.id).copied();
+            let activity = &mut app.activity;
+            let learned = self
+                .learned
+                .get(&app.id)
+                .filter(|learned| activity.progress_at.is_none_or(|at| at <= learned.at));
 
-            match learned {
-                Some(learned) if learned.filed == app.activity.progress => {
-                    app.activity.progress = Some(learned.progress);
-                }
-                _ => {
-                    self.learned.remove(&app.id);
-                }
-            }
+            activity.progress = learned.map(|it| it.progress).or(activity.progress);
         }
     }
 

@@ -238,19 +238,18 @@ pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
     .accessibility_label(name)
 }
 
-/// Show something to look at over the window, so wide and under a title.
+/// Show something to look at over the window, so wide and under a title. That is asked for each time
+/// it is drawn, as another language may be chosen meanwhile.
 pub(crate) fn open_over<V: Render>(
-    title: impl Into<SharedString>,
+    title: impl Fn() -> SharedString + 'static,
     width: Pixels,
     view: Entity<V>,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let title = title.into();
-
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
-            .title(dialog_title(title.clone()))
+            .title(dialog_title(title()))
             .close_button(false)
             .w(width)
             .p(OVER_PADDING)
@@ -263,7 +262,7 @@ fn dialog_title(title: SharedString) -> impl IntoElement {
     h_flex()
         .justify_between()
         .gap_3()
-        .child(div().min_w_0().truncate().text_lg().child(title))
+        .child(spoken("dialog-title", title).min_w_0().truncate().text_lg())
         .child(div().child(DialogClose::new().trigger(|button| {
             button
                 .ghost()

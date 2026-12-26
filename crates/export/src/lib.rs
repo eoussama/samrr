@@ -83,17 +83,18 @@ fn table_in(game: &Game, zone: &TimeZone) -> String {
 ///
 /// A table program takes one that begins with certain signs for something to work out, which would
 /// let a game make it do things. With an apostrophe before it, it is a text. Where commas are for
-/// fractions, such a program begins a new value at each semicolon too.
+/// fractions, such a program separates at semicolons instead, and takes a quote or a new line in the
+/// middle of this one for the end of a value too.
 fn text(text: &str) -> String {
     let text = text.replace(|letter: char| letter.is_control() && letter != '\n', "");
-    let parts = text.split(';').map(|part| {
+    let parts = text.split_inclusive([';', '\n', '"']).map(|part| {
         if part.trim_start().starts_with(['=', '+', '-', '@']) {
             format!("'{part}")
         } else {
             part.to_owned()
         }
     });
-    let text = parts.collect::<Vec<_>>().join(";");
+    let text: String = parts.collect();
 
     if text.contains([',', '"', '\n']) {
         format!("\"{}\"", text.replace('"', "\"\""))
@@ -170,6 +171,8 @@ mod tests {
 
         assert_eq!(text("\u{1}\t=A1\r"), "'=A1");
         assert_eq!(text("x;=A1; -2;y"), "x;'=A1;' -2;y");
+        assert_eq!(text("x\n=A1\ny"), "\"x\n'=A1\ny\"");
+        assert_eq!(text("x;\"=A1"), "\"x;\"\"'=A1\"");
         assert_eq!(text("two\nlines"), "\"two\nlines\"");
         assert_eq!(text("A-1"), "A-1");
     }

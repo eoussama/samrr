@@ -16,6 +16,10 @@ pub struct Activity {
     /// How many of its achievements are unlocked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
+
+    /// When the client asked for that, in seconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_at: Option<u64>,
 }
 
 /// How many achievements of an app are unlocked.
