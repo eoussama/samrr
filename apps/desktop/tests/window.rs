@@ -581,6 +581,46 @@ fn the_library_is_where_it_was_after_a_game(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn what_is_found_is_in_sight_also_after_scrolling(cx: &mut TestAppContext) {
+    let games = (1..=200).map(|id| {
+        FakeApp::game(id, &format!("Game {id:03}"))
+            .with_achievement(FakeAchievement::new("A", "One", ""))
+    });
+    let steam = FakeSteam::new(&games.collect::<Vec<_>>());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    // On the page, and behind the name of a game.
+    for _ in 0..2 {
+        for _ in 0..30 {
+            samrr.press("down");
+        }
+        assert!(!samrr.is_there(("app", 1_u32)));
+
+        samrr.write("0");
+        assert!(is_marked(&mut samrr, 1));
+
+        samrr.press("escape");
+        samrr.click(("app", 1_u32));
+        samrr.wait_for_game(1);
+        samrr.press("ctrl-k");
+    }
+}
+
+#[gpui_kit::test]
+fn the_arrow_keys_go_where_they_point_from_the_right_too(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_in(cx, "ar", FakeSteam::new(&apps()));
+    samrr.press("down");
+    assert!(is_marked(&mut samrr, KEEP));
+    let [keep, tide] = [KEEP, TIDE].map(|id| samrr.find(("app", id)).bounds());
+    assert!(tide.right() <= keep.left());
+
+    samrr.press("left");
+    assert!(is_marked(&mut samrr, TIDE));
+    samrr.press("right");
+    assert!(is_marked(&mut samrr, KEEP));
+}
+
+#[gpui_kit::test]
 fn the_bar_says_whose_window_it_is_where_nothing_else_does(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 

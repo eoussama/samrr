@@ -23,7 +23,7 @@ use crate::helpers::{
     Clickable as _, at_length, button, choice_button, error_text, error_title, notice,
     search_field, spoken,
 };
-use crate::language::{h_flex, say, say_number, say_with};
+use crate::language::{h_flex, is_from_the_right, say, say_number, say_with};
 use crate::services::{Connector, Pictures, Settings, ask, when_spoken};
 
 /// The orders the games can be in, as they are offered.
@@ -72,6 +72,16 @@ enum Way {
 }
 
 impl Way {
+    /// The way of the key to the `right`, or of the one to the left. A row that begins at the right
+    /// is gone through the other way around.
+    fn to_the_side(right: bool) -> Self {
+        if right == is_from_the_right() {
+            Self::Left
+        } else {
+            Self::Right
+        }
+    }
+
     /// The place this way from another, of those up to `last` with some beside each other.
     /// Where there is none, it is the one it was.
     fn from(self, place: usize, last: usize, columns: usize) -> usize {
@@ -395,6 +405,12 @@ impl LibraryView {
             }
         } else if let InputEvent::Change = event {
             self.search_again(cx);
+
+            // The first is the one that Enter opens, so it is in sight.
+            self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.list.update(cx, |list, cx| {
+                list.scroll_to_item(IndexPath::new(0), ScrollStrategy::Top, window, cx);
+            });
         }
     }
 
@@ -803,13 +819,13 @@ impl Render for LibraryView {
             }))
             .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
                 if this.goes_sideways() {
-                    this.go(Way::Right, window, cx);
+                    this.go(Way::to_the_side(true), window, cx);
                     cx.stop_propagation();
                 }
             }))
             .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
                 if this.goes_sideways() {
-                    this.go(Way::Left, window, cx);
+                    this.go(Way::to_the_side(false), window, cx);
                     cx.stop_propagation();
                 }
             }))
