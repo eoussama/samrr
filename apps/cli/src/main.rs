@@ -32,7 +32,12 @@ fn main() -> ExitCode {
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         Command::Doctor => commands::doctor(),
-        Command::Games { search, all, json } => commands::games(search, all, json),
+        Command::Games {
+            search,
+            all,
+            sort,
+            json,
+        } => commands::games(search, all, sort, json),
         Command::Show { app_id, json } => commands::show(app_id, json),
         Command::Unlock(which) => commands::change(&which, true, true),
         Command::Lock { which, yes } => commands::change(&which, false, yes),

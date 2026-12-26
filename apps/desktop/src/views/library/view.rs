@@ -1,5 +1,7 @@
 //! The library: finding a game, and opening it.
 
+use std::collections::HashMap;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
@@ -12,13 +14,23 @@ use gpui_kit::{
     SharedString, Subscription, TestSupportExt as _, UniformListScrollHandle, Window, div, px,
 };
 use samrr_agent::{AgentError, AppListing};
-use samrr_library::{App, AppFilter, AppKind, Found, find_apps};
+use samrr_library::{App, AppFilter, AppKind, AppOrder, Found, Progress, find_apps};
 
 use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, button, count, error_title, notice, search_field, spoken};
+use crate::helpers::{
+    Clickable as _, button, choice_button, count, error_title, notice, search_field, spoken,
+};
 use crate::services::{Connector, Pictures, Settings, ask};
+
+/// The orders the games can be in, as they are offered.
+const ORDERS: [(AppOrder, &str); 4] = [
+    (AppOrder::Name, "By name"),
+    (AppOrder::LastPlayed, "Last played"),
+    (AppOrder::Played, "Most played"),
+    (AppOrder::Progress, "Most complete"),
+];
 
 /// Tells that an app is to be opened.
 #[derive(Debug, Clone)]
@@ -26,7 +38,7 @@ pub(crate) struct OpenApp(pub App);
 
 /// How far the library is.
 #[derive(Debug, Default)]
-enum Progress {
+enum Stage {
     /// Steam was asked for it.
     #[default]
     Loading,
@@ -74,10 +86,13 @@ impl Way {
 
 /// The library of the account.
 pub struct LibraryView {
-    progress: Progress,
+    stage: Stage,
 
     /// Every app of the library.
     apps: Vec<App>,
+
+    /// How many achievements are unlocked in the games that were open.
+    learned: HashMap<u32, Progress>,
 
     /// What is searched for.
     query: String,
@@ -133,8 +148,9 @@ impl LibraryView {
         ];
 
         let mut this = Self {
-            progress: Progress::Loading,
+            stage: Stage::Loading,
             apps: Vec::new(),
+            learned: HashMap::new(),
             query: String::new(),
             found: Found::default(),
             open: None,
@@ -187,9 +203,9 @@ impl LibraryView {
     /// Why Steam did not give the library, when it did not.
     #[must_use]
     pub fn failure(&self) -> Option<&AgentError> {
-        match &self.progress {
-            Progress::Failed(error) => Some(error),
-            Progress::Loading | Progress::Ready => None,
+        match &self.stage {
+            Stage::Failed(error) => Some(error),
+            Stage::Loading | Stage::Ready => None,
         }
     }
 
@@ -207,7 +223,7 @@ impl LibraryView {
     /// Whether Steam was asked for the library and did not give it yet.
     #[must_use]
     pub fn is_loading(&self) -> bool {
-        matches!(self.progress, Progress::Loading)
+        matches!(self.stage, Stage::Loading)
     }
 
     /// Whether Steam was asked about an app that is not in the library and did not answer yet.
@@ -221,7 +237,7 @@ impl LibraryView {
         let connection = Connector::global(cx).connect(None);
 
         Pictures::global(cx).update(cx, |pictures, _| pictures.retry());
-        self.progress = Progress::Loading;
+        self.stage = Stage::Loading;
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -237,12 +253,13 @@ impl LibraryView {
     fn show(&mut self, listing: Result<AppListing, AgentError>, cx: &mut Context<Self>) {
         match listing {
             Ok(listing) => {
-                self.progress = Progress::Ready;
+                self.stage = Stage::Ready;
                 self.warning = listing.warning.map(Into::into);
                 self.apps = listing.apps;
+                self.apply_learned();
                 self.find(cx);
             }
-            Err(error) => self.progress = Progress::Failed(error),
+            Err(error) => self.stage = Stage::Failed(error),
         }
 
         cx.notify();
@@ -288,6 +305,8 @@ impl LibraryView {
                 query: self.query.clone(),
                 kinds: settings.kinds.clone(),
                 unmanageable: settings.unmanageable,
+                order: settings.order,
+                pinned: settings.pinned.clone(),
             },
         );
         self.went_to = None;
@@ -399,6 +418,40 @@ impl LibraryView {
         self.find(cx);
     }
 
+    /// Show the apps in another order, and remember it.
+    fn sort(&mut self, order: AppOrder, cx: &mut Context<Self>) {
+        Settings::update(cx, |settings| settings.order = order);
+        self.find(cx);
+        self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    /// Show an app before all others or no more, and remember it.
+    pub(super) fn toggle_pin(&mut self, app_id: u32, cx: &mut Context<Self>) {
+        Settings::update(cx, |settings| {
+            if !settings.pinned.remove(&app_id) {
+                settings.pinned.insert(app_id);
+            }
+        });
+        self.find(cx);
+    }
+
+    /// Take in how many achievements of an app are unlocked. Steam says so of a game that is open,
+    /// and writes it down for its own library only later.
+    pub(crate) fn learn(&mut self, app_id: u32, progress: Progress, cx: &mut Context<Self>) {
+        self.learned.insert(app_id, progress);
+        self.apply_learned();
+        self.find(cx);
+    }
+
+    /// Put what was learned of games that were open in place of what the files say.
+    fn apply_learned(&mut self) {
+        for app in &mut self.apps {
+            let learned = self.learned.get(&app.id).copied();
+
+            app.activity.progress = learned.or(app.activity.progress);
+        }
+    }
+
     /// What stands in for the games when there are none to show.
     pub(super) fn render_nothing_found(&self, cx: &mut Context<Self>) -> AnyElement {
         let app_id = self.found.unknown;
@@ -479,7 +532,7 @@ impl LibraryView {
     }
 
     /// What is shown: the kinds, and whether those there is nothing to do in are too.
-    fn render_kinds(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_kinds(&self, cx: &mut Context<Self>) -> Div {
         let settings = Settings::get(cx).clone();
         let kinds = AppKind::ALL.into_iter().map(|kind| {
             let name = kind_name(kind);
@@ -494,7 +547,7 @@ impl LibraryView {
         let kinds: Vec<_> = kinds.collect();
 
         h_flex()
-            .flex_none()
+            .min_w_0()
             .flex_wrap()
             .gap_x_4()
             .gap_y_2()
@@ -538,10 +591,22 @@ impl LibraryView {
                     .gap_5()
                     .px(SIDE)
                     .py_3()
-                    .child(search.flex_1().min_w(px(160.)).max_w(px(320.)))
-                    .child(self.render_kinds(cx))
-                    .child(div().flex_1())
-                    .child(self.render_reload(cx)),
+                    .child(search.w(px(258.)).min_w(px(190.)))
+                    .child(self.render_kinds(cx).flex_1())
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap_1()
+                            .child(choice_button(
+                                "library-order",
+                                "What the games are in the order of",
+                                &ORDERS,
+                                Settings::get(cx).order,
+                                Self::sort,
+                                cx,
+                            ))
+                            .child(self.render_reload(cx)),
+                    ),
             ),
             Layout::Menu => header.child(
                 v_flex()

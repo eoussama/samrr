@@ -6623,6 +6623,7 @@ dependencies = [
  "samrr-locate",
  "samrr-schema",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.24",
 ]

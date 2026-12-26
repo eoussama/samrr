@@ -8,7 +8,7 @@ use samrr_locate::{CLIENT_ENV, ROOT_ENV, SteamInstall};
 use tempfile::TempDir;
 
 use super::{FakeApp, FakeStatValue};
-use crate::consts::{CLIENT_LIBRARY, STATE_ENV};
+use crate::consts::{ACCOUNT_ID, CLIENT_LIBRARY, STATE_ENV};
 use crate::helpers::{app_info_parts, schema_file};
 
 /// A Steam folder and the client library that answers for it.
@@ -65,6 +65,11 @@ impl FakeSteam {
             write(&install.schema(app.id), schema_file(app))?;
         }
 
+        write(&install.local_config(ACCOUNT_ID), played_file(apps))?;
+        write(
+            &install.achievement_progress(ACCOUNT_ID),
+            progress_file(apps),
+        )?;
         write(&root.join("state.txt"), state_file(apps, options))?;
 
         Ok(Self {
@@ -94,6 +99,44 @@ impl FakeSteam {
 fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     path.parent().map_or(Ok(()), fs::create_dir_all)?;
     fs::write(path, bytes)
+}
+
+/// When and for how long each app was played, as the client writes it.
+fn played_file(apps: &[FakeApp]) -> String {
+    let played = apps.iter().filter_map(|app| {
+        let (minutes, last) = app.played?;
+        let id = app.id;
+
+        Some(format!(
+            "\"{id}\" {{ \"LastPlayed\" \"{last}\" \"Playtime\" \"{minutes}\" }}\n"
+        ))
+    });
+
+    format!(
+        "\"UserLocalConfigStore\" {{ \"Software\" {{ \"Valve\" {{ \"Steam\" {{ \"apps\" {{\n{}\
+         }} }} }} }} }}\n",
+        played.collect::<String>(),
+    )
+}
+
+/// How many achievements of each app that was played are unlocked, as the client writes it.
+fn progress_file(apps: &[FakeApp]) -> String {
+    let progress = apps.iter().filter(|app| app.played.is_some()).map(|app| {
+        let unlocked = app
+            .achievements
+            .iter()
+            .filter(|it| it.unlocked_at.is_some());
+
+        format!(
+            r#"[{0},{{"appid":{0},"unlocked":{1},"total":{2},"all_unlocked":false}}]"#,
+            app.id,
+            unlocked.count(),
+            app.achievements.len(),
+        )
+    });
+    let progress: Vec<_> = progress.collect();
+
+    format!(r#"{{"nVersion":4,"mapCache":[{}]}}"#, progress.join(","))
 }
 
 /// What the client library is told, in the form it reads.

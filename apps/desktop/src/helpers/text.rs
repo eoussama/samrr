@@ -9,6 +9,18 @@ pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
     format!("{number} {}", if number == 1 { one } else { many })
 }
 
+/// How long something was played, as far as anyone cares: in hours, once there are some.
+pub(crate) fn duration(minutes: u32) -> String {
+    let hours = minutes / 60;
+
+    match (hours, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        // Half an hour matters while there are few.
+        (1..10, minutes) if minutes >= 6 => format!("{hours}.{} h", minutes / 6),
+        _ => format!("{hours} h"),
+    }
+}
+
 /// The day of a time in seconds since 1970, where the player is.
 pub(crate) fn date(seconds: impl Into<i64>) -> String {
     written(seconds.into(), "%-d %b %Y", TimeZone::system())
@@ -59,6 +71,18 @@ mod tests {
         assert_eq!(count(0, "change", "changes"), "0 changes");
         assert_eq!(count(1, "change", "changes"), "1 change");
         assert_eq!(count(2, "change", "changes"), "2 changes");
+    }
+
+    #[test]
+    fn a_time_that_was_played_is_in_hours_once_there_are_some() {
+        let told = [0, 59, 60, 65, 66, 119, 599, 600, 690].map(duration);
+
+        assert_eq!(
+            told,
+            [
+                "0 min", "59 min", "1 h", "1 h", "1.1 h", "1.9 h", "9.9 h", "10 h", "11 h"
+            ],
+        );
     }
 
     #[test]

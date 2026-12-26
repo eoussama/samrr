@@ -49,7 +49,7 @@ fn mark_of(system: System) -> &'static [u8] {
 
 #[cfg(test)]
 mod tests {
-    use samrr_library::{App, AppKind, Artwork, Difference, System};
+    use samrr_library::{Activity, App, AppKind, Artwork, Difference, System};
 
     use super::{difference_text, mark_of};
 
@@ -70,6 +70,7 @@ mod tests {
                 kind: AppKind::Game,
                 artwork: Artwork::Url(String::new()),
                 manageable: true,
+                activity: Activity::default(),
                 told_apart_by,
             })
         };

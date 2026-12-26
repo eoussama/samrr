@@ -10,8 +10,9 @@ use samrr_fake_steam::{
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
-    Account, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, Artwork, Difference,
-    Library, System, achievement_icon_url, describe_app, find_apps, list_apps, local_artwork,
+    Account, Activity, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, AppOrder,
+    Artwork, Difference, Library, Progress, System, achievement_icon_url, describe_app, find_apps,
+    list_apps, local_artwork,
 };
 use tempfile::tempdir;
 
@@ -85,7 +86,20 @@ fn app(id: u32, name: &str, kind: AppKind) -> App {
         kind,
         artwork: Artwork::Url(String::new()),
         manageable: true,
+        activity: Activity::default(),
         told_apart_by: None,
+    }
+}
+
+/// An app that was played.
+fn played(id: u32, name: &str, minutes: u32, last: Option<u32>, progress: (u32, u32)) -> App {
+    App {
+        activity: Activity {
+            minutes: Some(minutes),
+            last_played: last,
+            progress: Progress::new(progress.0, progress.1),
+        },
+        ..app(id, name, AppKind::Game)
     }
 }
 
@@ -599,6 +613,7 @@ fn searches_by_name_by_number_and_by_kind() {
                 query: query.to_owned(),
                 kinds: kinds.iter().copied().collect(),
                 unmanageable: false,
+                ..AppFilter::default()
             },
         )
         .places
@@ -704,4 +719,87 @@ fn reads_the_old_list_too_while_it_is_there() {
     // What the new one says comes first.
     assert_eq!(names(&list), ["Lantern Keep", "tidebreaker"]);
     assert_eq!(list.incomplete, None);
+}
+
+#[test]
+fn says_what_was_played_and_how_much_of_it_is_unlocked() {
+    let steam = FakeSteam::new(&[
+        FakeApp::game(10, "Lantern Keep")
+            .played(90, 1_700_000_000)
+            .with_achievement(FakeAchievement::new("A", "A", "").unlocked(1))
+            .with_achievement(FakeAchievement::new("B", "B", "")),
+        FakeApp::game(20, "Never started").played(0, 0),
+        FakeApp::game(30, "Unknown"),
+    ]);
+    let account = owner(&[10, 20, 30]);
+
+    let list = list_apps(&library(&steam, &account));
+
+    let keep = list.apps[0].activity;
+    assert_eq!(keep.minutes, Some(90));
+    assert_eq!(keep.last_played, Some(1_700_000_000));
+    assert_eq!(keep.progress, Progress::new(1, 2));
+    // It has no achievements, of which none are unlocked.
+    let never = list.apps[1].activity;
+    assert_eq!((never.last_played, never.progress), (None, None));
+    assert_eq!(list.apps[2].activity, Activity::default());
+
+    let asked = describe_app(&library(&steam, &account), 10).unwrap();
+    assert_eq!(asked.activity, keep);
+}
+
+#[test]
+fn takes_from_the_progress_what_it_understands() {
+    let steam = FakeSteam::new(&[FakeApp::game(10, "Lantern Keep"), FakeApp::game(20, "Tide")]);
+    let account = owner(&[10, 20]);
+    let progress = steam.install().achievement_progress(ACCOUNT_ID);
+    let progress_of = |place: usize| {
+        let list = list_apps(&library(&steam, &account));
+
+        list.apps[place].activity.progress
+    };
+
+    // Something a later client may write, and more unlocked than there are.
+    write(
+        &progress,
+        r#"{ "nVersion": 9, "mapCache": [
+            [10, { "unlocked": 9, "total": 4, "sets": [1] }],
+            ["10", null], "what", [20, { "unlocked": -1, "total": 4 }]
+        ] }"#,
+    );
+    assert_eq!(progress_of(0), Progress::new(4, 4));
+    assert_eq!(progress_of(1), None);
+
+    write(&progress, "{ broken");
+    assert_eq!(progress_of(0), None);
+}
+
+#[test]
+fn apps_are_in_the_order_that_is_asked_for() {
+    let apps = [
+        played(1, "Amber", 60, Some(300), (1, 3)),
+        app(2, "Bell", AppKind::Game),
+        played(3, "Cobalt", 600, Some(100), (2, 6)),
+        played(4, "Dust", 5, None, (0, 9)),
+        played(5, "Echoes", 5, Some(200), (7, 7)),
+    ];
+    let ordered = |order, pinned: &[u32]| -> Vec<u32> {
+        let filter = AppFilter {
+            order,
+            pinned: pinned.iter().copied().collect(),
+            ..AppFilter::default()
+        };
+        let places = find_apps(&apps, &filter).places;
+
+        places.into_iter().map(|place| apps[place].id).collect()
+    };
+
+    assert_eq!(ordered(AppOrder::Name, &[]), [1, 2, 3, 4, 5]);
+    assert_eq!(ordered(AppOrder::LastPlayed, &[]), [1, 5, 3, 2, 4]);
+    assert_eq!(ordered(AppOrder::Played, &[]), [3, 1, 4, 5, 2]);
+    assert_eq!(ordered(AppOrder::Progress, &[]), [5, 1, 3, 4, 2]);
+
+    // Those that are pinned are in that order too, one that is not there takes no place.
+    assert_eq!(ordered(AppOrder::Name, &[4, 2, 9]), [2, 4, 1, 3, 5]);
+    assert_eq!(ordered(AppOrder::Played, &[1, 5]), [1, 5, 3, 4, 2]);
 }

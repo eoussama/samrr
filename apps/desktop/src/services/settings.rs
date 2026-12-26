@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::{fs, io};
 
 use gpui_kit::{App, Global};
-use samrr_library::{AppFilter, AppKind};
+use samrr_library::{AppFilter, AppKind, AppOrder};
 use samrr_storage::write_whole;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,12 @@ pub struct Settings {
     /// Whether the library shows the apps with no achievements and no statistics too.
     pub unmanageable: bool,
 
+    /// What the library shows its apps in the order of.
+    pub order: AppOrder,
+
+    /// The apps the library shows before all others.
+    pub pinned: BTreeSet<u32>,
+
     /// Whether the player was told about the risk, and said that they understand it.
     pub understood: bool,
 
@@ -58,6 +64,8 @@ impl Default for Settings {
             appearance: Appearance::default(),
             kinds: filter.kinds,
             unmanageable: filter.unmanageable,
+            order: filter.order,
+            pinned: filter.pinned,
             understood: false,
             updates: true,
             asked_at: 0,

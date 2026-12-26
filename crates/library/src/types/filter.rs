@@ -1,10 +1,31 @@
-//! Which apps are shown.
+//! Which apps are shown, and in what order.
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
+
 use super::AppKind;
 
-/// Which apps are shown.
+/// What apps are shown in the order of.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppOrder {
+    /// Their names.
+    #[default]
+    Name,
+
+    /// When they were started last, the latest first, with those that never were at the end.
+    LastPlayed,
+
+    /// For how long they were played, the longest first.
+    Played,
+
+    /// How much of their achievements is unlocked, the most first, with those of which that is not
+    /// known at the end.
+    Progress,
+}
+
+/// Which apps are shown, and in what order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppFilter {
     /// What is looked for in the name of an app, whatever the case, or its whole number, which
@@ -16,6 +37,12 @@ pub struct AppFilter {
 
     /// Whether those with no achievements and no statistics are shown too.
     pub unmanageable: bool,
+
+    /// What they are shown in the order of.
+    pub order: AppOrder,
+
+    /// Those that come before all others.
+    pub pinned: BTreeSet<u32>,
 }
 
 impl Default for AppFilter {
@@ -25,6 +52,8 @@ impl Default for AppFilter {
             query: String::new(),
             kinds: BTreeSet::from([AppKind::Game]),
             unmanageable: false,
+            order: AppOrder::default(),
+            pinned: BTreeSet::new(),
         }
     }
 }
@@ -32,7 +61,7 @@ impl Default for AppFilter {
 /// What a filter lets through.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Found {
-    /// The places of the apps that are shown, in the same order.
+    /// The places of the apps that are shown, in the order they are.
     pub places: Vec<usize>,
 
     /// How many of those that are looked for have no achievements and no statistics, shown or

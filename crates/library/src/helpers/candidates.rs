@@ -4,14 +4,16 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use samrr_keyvalues::{Section, Value, read_text};
+use samrr_keyvalues::{Section, read_text};
 use samrr_locate::SteamInstall;
 
-/// The number of every app that is installed, that the account ever started on this computer,
-/// or that the client keeps a picture of, as it does for its library. A file that is missing or
+use super::activity::Activities;
+
+/// The number of every app that is installed, that the account did something with, or that the client keeps a picture of, as it does for its library. A file that is missing or
 /// damaged adds nothing.
-pub(crate) fn known_apps(install: &SteamInstall, account_id: u32) -> BTreeSet<u32> {
+pub(crate) fn known_apps(install: &SteamInstall, activities: &Activities) -> BTreeSet<u32> {
     let mut apps = pictured_apps(&install.library_cache());
+    apps.extend(activities.apps());
 
     if let Some(file) = read_file(&install.library_folders()) {
         let folders = file.section("libraryfolders").into_iter().flatten();
@@ -19,17 +21,6 @@ pub(crate) fn known_apps(install: &SteamInstall, account_id: u32) -> BTreeSet<u3
         for folder in folders.filter_map(|entry| entry.value.as_section()) {
             apps.extend(folder.section("apps").into_iter().flat_map(app_ids));
         }
-    }
-
-    if let Some(file) = read_file(&install.local_config(account_id)) {
-        let played = file.at(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]);
-
-        apps.extend(
-            played
-                .and_then(Value::as_section)
-                .into_iter()
-                .flat_map(app_ids),
-        );
     }
 
     apps
@@ -52,7 +43,7 @@ fn pictured_apps(library_cache: &Path) -> BTreeSet<u32> {
 }
 
 /// Read a file, or `None` when it is missing or damaged.
-fn read_file(path: &Path) -> Option<Section> {
+pub(super) fn read_file(path: &Path) -> Option<Section> {
     let bytes = fs::read(path).ok()?;
 
     read_text(&String::from_utf8_lossy(&bytes)).ok()

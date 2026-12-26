@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AppKind, Difference};
+use super::{Activity, AppKind, Difference};
 use crate::errors::AppInfoError;
 
 /// Where the artwork of an app is.
@@ -36,6 +36,10 @@ pub struct App {
     /// Whether it may have achievements or statistics. It has none when Steam says so or has no
     /// name for it, and the client keeps nothing that it defines.
     pub manageable: bool,
+
+    /// What the player did with it.
+    #[serde(default)]
+    pub activity: Activity,
 
     /// What tells it from another app of the same name, when the library has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

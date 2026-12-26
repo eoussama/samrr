@@ -5,19 +5,19 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
-use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, Context, Div, Pixels, SharedString, WeakEntity, Window, div, px, relative};
-use samrr_core::{Achievement, AchievementFilter, AchievementOrder, AchievementStatus};
+use gpui_kit::{Context, Div, Pixels, SharedString, WeakEntity, Window, div, px, relative};
+use samrr_core::{Achievement, AchievementOrder, AchievementStatus};
 use samrr_library::achievement_icon_url;
 
 use super::table::{GUARDED, ROW, bones, head, undo_button};
 use super::view::{GameView, is_wide};
 use crate::helpers::{
-    Clickable as _, bone, button, date, menu_row, notice, picture_frame, search_field, text_bone,
+    Clickable as _, bone, button, choice_button, date, notice, picture_frame, search_field,
+    text_bone,
 };
 use crate::services::{Picture, Pictures};
 
@@ -258,20 +258,26 @@ impl GameView {
                 )
                 .w(px(if wide { 210. } else { 160. })),
             )
-            .child(render_choice(
+            .child(choice_button(
                 "status",
                 "Which are shown",
                 &STATUSES,
                 self.filter.status,
-                |filter, status| filter.status = status,
+                |this: &mut Self, status, cx| {
+                    this.filter.status = status;
+                    this.refresh(cx);
+                },
                 cx,
             ))
-            .child(render_choice(
+            .child(choice_button(
                 "order",
                 "Order",
                 &ORDERS,
                 self.filter.order,
-                |filter, order| filter.order = order,
+                |this: &mut Self, order, cx| {
+                    this.filter.order = order;
+                    this.refresh(cx);
+                },
                 cx,
             ))
     }
@@ -456,45 +462,6 @@ fn selected_text(selected: usize) -> String {
         0 => "Select achievements to change them".to_owned(),
         selected => format!("{selected} selected"),
     }
-}
-
-/// A button that says what is chosen, and offers what else there is.
-fn render_choice<T: Copy + PartialEq + 'static>(
-    id: &'static str,
-    about: &'static str,
-    choices: &'static [(T, &'static str)],
-    chosen: T,
-    choose: fn(&mut AchievementFilter, T),
-    cx: &mut Context<GameView>,
-) -> impl IntoElement {
-    let game = cx.entity();
-    let name = choices
-        .iter()
-        .find(|(choice, _)| *choice == chosen)
-        .map_or("", |(_, name)| name);
-
-    button(id)
-        .outline()
-        .label(name)
-        .tooltip(about)
-        .accessibility_label(format!("{about}: {name}"))
-        .dropdown_caret(true)
-        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-            choices.iter().fold(menu, |menu, (choice, name)| {
-                let (game, choice) = (game.clone(), *choice);
-
-                menu.item(
-                    menu_row(name)
-                        .checked(choice == chosen)
-                        .on_click(move |_, _, cx| {
-                            game.update(cx, |game, cx| {
-                                choose(&mut game.filter, choice);
-                                game.refresh(cx);
-                            });
-                        }),
-                )
-            })
-        })
 }
 
 /// The achievements that are still to come.

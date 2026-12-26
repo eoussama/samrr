@@ -270,6 +270,16 @@ impl MainView {
             Way::ToLibrary => None,
         };
         let app_id = app.as_ref().map(|app| app.id);
+        let learned = self.game.as_ref().and_then(|game| {
+            let game = game.read(cx);
+
+            Some((game.app().id, game.progress()?))
+        });
+
+        if let Some((app_id, progress)) = learned {
+            self.library
+                .update(cx, |library, cx| library.learn(app_id, progress, cx));
+        }
 
         self.game = app.map(|app| cx.new(|cx| GameView::new(app, window, cx)));
         self.watching = self.game.as_ref().map(|game| {

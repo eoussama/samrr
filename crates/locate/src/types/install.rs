@@ -86,10 +86,22 @@ impl SteamInstall {
     /// What the client remembers of one account on this computer, the games it played among it.
     #[must_use]
     pub fn local_config(&self, account_id: u32) -> PathBuf {
+        self.config_of(account_id).join("localconfig.vdf")
+    }
+
+    /// How many achievements of each game one account has, as the client shows it in its library.
+    #[must_use]
+    pub fn achievement_progress(&self, account_id: u32) -> PathBuf {
+        self.config_of(account_id)
+            .join("librarycache")
+            .join("achievement_progress.json")
+    }
+
+    /// The folder of what the client remembers of one account.
+    fn config_of(&self, account_id: u32) -> PathBuf {
         self.root
             .join("userdata")
             .join(account_id.to_string())
             .join("config")
-            .join("localconfig.vdf")
     }
 }

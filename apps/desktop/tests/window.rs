@@ -2385,3 +2385,96 @@ fn a_history_that_does_not_go_says_so(cx: &mut TestAppContext) {
     samrr.wait_for_notifications(1);
     assert!(place.is_dir());
 }
+
+/// Two games that were played and one that never was, on a Steam that knows of it.
+fn played() -> FakeSteam {
+    let game = |id, name: &str, unlocked: u32| {
+        (0..4).fold(FakeApp::game(id, name), |game, it| {
+            let achievement = FakeAchievement::new(&format!("A{it}"), "One", "");
+
+            game.with_achievement(if it < unlocked {
+                achievement.unlocked(12_345)
+            } else {
+                achievement
+            })
+        })
+    };
+
+    FakeSteam::new(&[
+        game(1, "Amber", 1).played(30, 1_700_000_000),
+        game(2, "Bell", 0),
+        game(3, "Cobalt", 3).played(600, 1_600_000_000),
+    ])
+}
+
+#[gpui_kit::test]
+fn sorts_the_games_and_keeps_to_it(cx: &mut TestAppContext) {
+    let computer = computer();
+    let settings = computer.path().join("app/samrr-data/settings.json");
+    let mut samrr = Samrr::open_on(cx, played(), computer);
+    assert_eq!(samrr.shown(), ["Amber", "Bell", "Cobalt"]);
+
+    for (order, sorted) in [
+        ("Last played", ["Amber", "Cobalt", "Bell"]),
+        ("Most played", ["Cobalt", "Amber", "Bell"]),
+        ("Most complete", ["Cobalt", "Amber", "Bell"]),
+        ("By name", ["Amber", "Bell", "Cobalt"]),
+    ] {
+        samrr.click("library-order");
+        samrr.click_label(order);
+        assert_eq!(samrr.shown(), sorted, "{order}");
+    }
+
+    // What is pinned is first, whatever the order, until it is let go of.
+    samrr.act(|window, cx| window.hover(("app", 3_u32), cx));
+    samrr.click(("pin", 3_u32));
+    assert_eq!(samrr.shown(), ["Cobalt", "Amber", "Bell"]);
+    assert!(
+        samrr
+            .main
+            .read_with(samrr.cx, |main, _| main.game().is_none())
+    );
+    let written = fs::read_to_string(&settings).unwrap();
+    assert!(written.contains("\"order\": \"name\""), "{written}");
+    assert!(written.contains("\"pinned\": [\n    3\n  ]"), "{written}");
+    samrr.click(("pin", 3_u32));
+    assert_eq!(samrr.shown(), ["Amber", "Bell", "Cobalt"]);
+}
+
+#[gpui_kit::test]
+fn knows_the_progress_of_a_game_that_was_open(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, played(), computer());
+    samrr.click("library-order");
+    samrr.click_label("Most complete");
+    assert_eq!(samrr.shown(), ["Cobalt", "Amber", "Bell"]);
+
+    // Steam says nothing of this one until it is opened.
+    samrr.open_game(2);
+    samrr.unlock(&[0, 1, 2, 3]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(2);
+    samrr.click("back");
+    assert_eq!(samrr.shown(), ["Bell", "Cobalt", "Amber"]);
+
+    // It stays that way when the files of Steam are read again.
+    samrr.press("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert_eq!(samrr.shown(), ["Bell", "Cobalt", "Amber"]);
+}
+
+#[gpui_kit::test]
+fn everything_that_finds_a_game_is_in_the_narrowest_window(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.resize(900., 540.);
+
+    for id in ["library-order", "reload-library", "unmanageable"] {
+        let bounds = samrr.find(id).bounds();
+
+        assert!(
+            bounds.right() <= px(900.),
+            "{id} ends at {:?}",
+            bounds.right()
+        );
+        assert!(bounds.left() >= px(0.), "{id}");
+    }
+}

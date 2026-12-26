@@ -8,6 +8,7 @@ use samrr_keyvalues::{Section, Value};
 use samrr_locate::SteamInstall;
 use samrr_schema::read_schema;
 
+use super::activity::Activities;
 use super::app_info::AppInfoFile;
 use super::artwork::{artwork_url, local_artwork};
 use super::candidates::known_apps;
@@ -41,6 +42,7 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
     let mut listed = BTreeSet::new();
     let mut list = AppList::default();
     let mut systems = HashMap::new();
+    let activities = Activities::read(library.install, library.account_id);
 
     for path in app_info_files(library.install) {
         let read = read_apps(&path, library.account, |app_id, info| {
@@ -53,7 +55,8 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
                     .and_then(Value::to_text)
                     .map(|list| (app_id, list)),
             );
-            list.apps.extend(describe(library, app_id, Some(info)));
+            list.apps
+                .extend(describe(library, app_id, Some(info), &activities));
         });
 
         // The other files still say what they know.
@@ -62,9 +65,10 @@ pub fn list_apps<A: Account>(library: &Library<'_, A>) -> AppList {
         }
     }
 
-    for app_id in known_apps(library.install, library.account_id) {
+    for app_id in known_apps(library.install, &activities) {
         if !listed.contains(&app_id) && library.account.owns(app_id) {
-            list.apps.extend(describe(library, app_id, None));
+            list.apps
+                .extend(describe(library, app_id, None, &activities));
         }
     }
 
@@ -90,7 +94,10 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
         });
 
     // One that was asked for by its number is shown even when its kind never has achievements.
-    describe(library, app_id, info.as_ref()).or_else(|| describe(library, app_id, None))
+    let activities = Activities::read(library.install, library.account_id);
+
+    describe(library, app_id, info.as_ref(), &activities)
+        .or_else(|| describe(library, app_id, None, &activities))
 }
 
 /// Hand each app of a file that the account owns to `take`, with what the client knows about it.
@@ -152,6 +159,7 @@ fn describe<A: Account>(
     library: &Library<'_, A>,
     app_id: u32,
     info: Option<&Section>,
+    activities: &Activities,
 ) -> Option<App> {
     let common = info.and_then(|info| info.section("common"));
     let text = |key| common?.text(key);
@@ -179,6 +187,7 @@ fn describe<A: Account>(
         manageable: name.is_some() && may_be_managed(common)
             || defines_something(library.install, app_id),
         name: name.unwrap_or_else(|| format!("App {app_id}")),
+        activity: activities.of(app_id),
         told_apart_by: None,
     })
 }

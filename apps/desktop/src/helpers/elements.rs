@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::PopupMenuItem;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex,
@@ -13,8 +13,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString, Stateful,
-    Window, div, img, px, relative,
+    Anchor, App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString,
+    Stateful, Window, div, img, px, relative,
 };
 use samrr_library::AppKind;
 
@@ -171,6 +171,42 @@ fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     // One that stands in from another size is a little off in its shape.
     .object_fit(ObjectFit::Fill)
     .rounded(px(4.))
+}
+
+/// A button that says what is chosen, and offers what else there is.
+pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
+    id: &'static str,
+    about: &'static str,
+    choices: &'static [(T, &'static str)],
+    chosen: T,
+    choose: fn(&mut V, T, &mut Context<V>),
+    cx: &mut Context<V>,
+) -> impl IntoElement {
+    let view = cx.entity();
+    let name = choices
+        .iter()
+        .find(|(choice, _)| *choice == chosen)
+        .map_or("", |(_, name)| name);
+
+    button(id)
+        .outline()
+        .label(name)
+        .tooltip(about)
+        .accessibility_label(format!("{about}: {name}"))
+        .dropdown_caret(true)
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            choices.iter().fold(menu, |menu, (choice, name)| {
+                let (view, choice) = (view.clone(), *choice);
+
+                menu.item(
+                    menu_row(name)
+                        .checked(choice == chosen)
+                        .on_click(move |_, _, cx| {
+                            view.update(cx, |view, cx| choose(view, choice, cx));
+                        }),
+                )
+            })
+        })
 }
 
 /// A row of a menu, which says with a hand that it can be clicked.

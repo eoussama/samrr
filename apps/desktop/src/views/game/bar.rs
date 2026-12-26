@@ -6,6 +6,7 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, Context, Window};
+use samrr_library::Progress;
 
 use super::super::history::open_history;
 use super::view::{GameView, Task};
@@ -15,11 +16,18 @@ use crate::helpers::{Clickable as _, button, menu_row};
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
     /// are none.
-    pub(crate) fn progress_text(&self) -> Option<String> {
+    pub(crate) fn progress(&self) -> Option<Progress> {
         let game = self.editor.as_ref()?.game();
-        let all = game.achievements.len();
+        let count = |achievements: usize| achievements.try_into().unwrap_or(u32::MAX);
 
-        (all > 0).then(|| format!("{} of {all} unlocked", game.unlocked_count()))
+        Progress::new(count(game.unlocked_count()), count(game.achievements.len()))
+    }
+
+    /// The same in words.
+    pub(crate) fn progress_text(&self) -> Option<String> {
+        let Progress { unlocked, total } = self.progress()?;
+
+        Some(format!("{unlocked} of {total} unlocked"))
     }
 
     /// Whether Steam is still asked for the game, and there is nothing of it to show yet.

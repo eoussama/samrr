@@ -465,3 +465,32 @@ fn a_change_that_cannot_be_written_down_is_still_made() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("The history could not be written"));
     assert!(succeed(&steam, &["show", "10"]).contains("[x] LAMP"));
 }
+
+#[test]
+fn lists_games_in_the_order_that_is_asked_for() {
+    let played = |id, name, minutes, last| {
+        FakeApp::game(id, name)
+            .with_achievement(FakeAchievement::new("A", "A", ""))
+            .played(minutes, last)
+    };
+    let mut apps = [
+        played(1, "Amber", 5, 30),
+        played(2, "Bell", 50, 10),
+        played(3, "Cobalt", 9, 20),
+    ];
+    apps[2].achievements[0].unlocked_at = Some(1);
+    let steam = FakeSteam::new(&apps);
+
+    for (order, first) in [
+        ("name", "Amber"),
+        ("last-played", "Amber"),
+        ("played", "Bell"),
+        ("progress", "Cobalt"),
+    ] {
+        let listed = succeed(&steam, &["games", "--sort", order]);
+        assert!(
+            listed.lines().next().unwrap().ends_with(first),
+            "{order}: {listed}"
+        );
+    }
+}

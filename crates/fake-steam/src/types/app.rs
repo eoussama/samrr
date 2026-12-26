@@ -18,6 +18,9 @@ pub struct FakeApp {
     /// Whether the account owns it.
     pub owned: bool,
 
+    /// For how many minutes it was played, and when last, when it was.
+    pub played: Option<(u32, u32)>,
+
     /// The achievements it defines.
     pub achievements: Vec<FakeAchievement>,
 
@@ -61,6 +64,15 @@ impl FakeApp {
     pub fn not_owned(self) -> Self {
         Self {
             owned: false,
+            ..self
+        }
+    }
+
+    /// The same app, played for some minutes and at a time for the last time.
+    #[must_use]
+    pub fn played(self, minutes: u32, last: u32) -> Self {
+        Self {
+            played: Some((minutes, last)),
             ..self
         }
     }

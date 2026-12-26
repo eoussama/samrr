@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Manage the achievements and statistics of the games on a Steam account.
 ///
@@ -36,6 +36,10 @@ pub(crate) enum Command {
         /// Demos, mods and software too, and what has no achievements
         #[arg(short, long)]
         all: bool,
+
+        /// What to print them in the order of
+        #[arg(long, value_enum, default_value_t)]
+        sort: Order,
 
         /// Print JSON instead of text
         #[arg(long)]
@@ -123,6 +127,23 @@ pub(crate) enum Command {
         #[arg(long)]
         yes: bool,
     },
+}
+
+/// What games are printed in the order of.
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+pub(crate) enum Order {
+    /// Their names
+    #[default]
+    Name,
+
+    /// When they were started last, the latest first
+    LastPlayed,
+
+    /// For how long they were played, the longest first
+    Played,
+
+    /// How much of their achievements is unlocked, the most first
+    Progress,
 }
 
 /// Which achievements of a game.

@@ -131,7 +131,7 @@ pub(crate) fn without_pictures() -> Vec<FakeApp> {
 
 /// The game that is shown, with something of everything.
 fn lantern_keep() -> FakeApp {
-    let mut game = FakeApp::game(FIRST, "Lantern Keep");
+    let mut game = FakeApp::game(FIRST, "Lantern Keep").played(1_290, 1_797_000_000);
 
     for (name, description, unlocked_at) in ACHIEVEMENTS {
         let id = format!("ACH_{}", name.to_uppercase().replace(['\'', ' '], "_"));
@@ -182,22 +182,33 @@ fn lantern_keep() -> FakeApp {
     )
 }
 
-/// A game that only fills the library, with a few achievements.
+/// The achievements of a game that only fills the library: what they are called and what they take.
+const FEW: [(&str, &str, &str); 3] = [
+    ("ACH_START", "Setting Out", "Begin"),
+    ("ACH_HALF", "Halfway There", "Reach the middle"),
+    ("ACH_END", "Journey's End", "Finish the story"),
+];
+
+/// A game that only fills the library, with a few achievements. How far it was played follows from
+/// its number, so that it is another way in each and always the same.
 fn small_game(id: u32, name: &str) -> FakeApp {
-    FakeApp::game(id, name)
-        .with_achievement(
-            FakeAchievement::new("ACH_START", "Setting Out", "Begin").unlocked(1_730_000_000),
-        )
-        .with_achievement(FakeAchievement::new(
-            "ACH_HALF",
-            "Halfway There",
-            "Reach the middle",
-        ))
-        .with_achievement(FakeAchievement::new(
-            "ACH_END",
-            "Journey's End",
-            "Finish the story",
-        ))
+    let number = (id - FIRST) / 10;
+    let game = FakeApp::game(id, name).played(
+        number * 613 % 4_000,
+        1_796_000_000 - number * 777_777 % 40_000_000,
+    );
+
+    (0..)
+        .zip(FEW)
+        .fold(game, |game, (place, (id, name, takes))| {
+            let achievement = FakeAchievement::new(id, name, takes);
+
+            game.with_achievement(if place < number % 4 {
+                achievement.unlocked(1_730_000_000)
+            } else {
+                achievement
+            })
+        })
 }
 
 #[cfg(test)]

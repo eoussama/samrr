@@ -1,5 +1,6 @@
 //! Putting the library together.
 
+mod activity;
 mod app_info;
 mod artwork;
 mod candidates;

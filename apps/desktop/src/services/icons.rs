@@ -16,6 +16,7 @@ icon_assets!(
         Folder,
         Gamepad2,
         Heart,
+        Pin,
         Puzzle,
         RefreshCw,
         RotateCcwClock,

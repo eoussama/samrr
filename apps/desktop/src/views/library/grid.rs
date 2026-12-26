@@ -3,18 +3,22 @@
 use std::ops::Range;
 
 use gpui_kit::accesskit::Role;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
 };
+use samrr_library::{Activity, AppOrder};
 
 use super::view::{LibraryView, OpenApp};
 use crate::helpers::{
-    app_picture, artwork_height, bone, difference_mark, difference_text, text_bone,
+    app_picture, artwork_height, bone, button, date, difference_mark, difference_text, duration,
+    text_bone,
 };
+use crate::services::Settings;
 
 /// How much room there is on both sides of the page.
 pub(super) const SIDE: Pixels = px(20.);
@@ -26,7 +30,13 @@ const LEAST: f32 = 190.;
 const AROUND: f32 = 8.;
 
 /// How high the name under a picture is.
-const NAME: f32 = 28.;
+const NAME: f32 = 26.;
+
+/// How high what is known of a game is, under its name.
+const DETAILS: f32 = 18.;
+
+/// What a game is called for what is on it, which shows itself while the pointer is over it.
+const CARD: &str = "game";
 
 /// How the games are laid out in a window.
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +66,7 @@ impl Grid {
 /// A library that is still to come, laid out as it will be, over a window of a height.
 pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement {
     let height = artwork_height(grid.width);
-    let row = height + px(2. * AROUND + NAME);
+    let row = height + px(2. * AROUND + NAME + DETAILS);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let rows = (window / row).ceil() as usize;
 
@@ -84,6 +94,12 @@ pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement 
                                 .h(px(NAME))
                                 .w(grid.width)
                                 .child(text_bone(place, px(12.))),
+                        )
+                        .child(
+                            h_flex()
+                                .h(px(DETAILS))
+                                .w(grid.width)
+                                .child(text_bone(place + 2, px(9.))),
                         )
                 }))
         }))
@@ -137,6 +153,9 @@ impl LibraryView {
     ) -> Option<AnyElement> {
         let app = self.app(place)?.clone();
         let marked = self.marked() == Some(place);
+        let settings = Settings::get(cx);
+        let pinned = settings.pinned.contains(&app.id);
+        let details = details_text(&app.activity, settings.order);
         let name = SharedString::from(app.name.clone());
         let words = difference_text(&app).map(SharedString::from);
         let theme = cx.theme();
@@ -151,6 +170,8 @@ impl LibraryView {
             .p(px(AROUND))
             .rounded(px(8.))
             .cursor_pointer()
+            .relative()
+            .group(CARD)
             .when(marked, |game| game.bg(under))
             .when(!marked, |game| game.hover(|game| game.bg(over)))
             .child(app_picture(&app, grid.width, cx))
@@ -169,6 +190,27 @@ impl LibraryView {
                             .child(name.clone()),
                     )
                     .children(difference_mark(&app, cx)),
+            )
+            .child(
+                h_flex()
+                    .h(px(DETAILS))
+                    .w(grid.width)
+                    .gap_2()
+                    .justify_between()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .children(details.map(|text| div().truncate().child(text))),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(AROUND + 6.))
+                    .right(px(AROUND + 6.))
+                    // What is pinned says so. Otherwise it is there for who reaches for it.
+                    .when(!pinned && !marked, |corner| {
+                        corner.invisible().group_hover(CARD, Styled::visible)
+                    })
+                    .child(render_pin(app.id, &app.name, pinned, cx)),
             )
             // The name does not always fit, and not everyone knows a mark.
             .tooltip(move |window, cx| {
@@ -192,11 +234,75 @@ impl LibraryView {
     }
 }
 
+/// The button that shows a game before all others.
+fn render_pin(
+    app_id: u32,
+    name: &str,
+    pinned: bool,
+    cx: &mut Context<LibraryView>,
+) -> impl IntoElement {
+    let about = if pinned { "Unpin" } else { "Pin to the top" };
+
+    button(("pin", app_id))
+        .small()
+        .outline()
+        .bg(cx.theme().background)
+        .icon(Icon::new(IconName::Pin).when(pinned, |icon| icon.text_color(cx.theme().link)))
+        .tooltip(about)
+        .accessibility_label(format!("{about}: {name}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            // The card is not to take this for a click on itself.
+            cx.stop_propagation();
+            this.toggle_pin(app_id, cx);
+        }))
+}
+
+/// What is known of a game, for both ends of a line: how much of it is unlocked, and what the
+/// games are in the order of.
+fn details_text(activity: &Activity, order: AppOrder) -> [String; 2] {
+    let progress = activity
+        .progress
+        .map_or_default(|it| format!("{} of {}", it.unlocked, it.total));
+
+    let played = match order {
+        AppOrder::Name | AppOrder::Progress => String::new(),
+        AppOrder::LastPlayed => activity
+            .last_played
+            .map_or_else(|| "Never played".to_owned(), date),
+        AppOrder::Played => activity.minutes.map_or_default(duration),
+    };
+
+    [progress, played]
+}
+
 #[cfg(test)]
 mod tests {
     use gpui_kit::px;
+    use samrr_library::{Activity, AppOrder, Progress};
 
-    use super::Grid;
+    use super::{Grid, details_text};
+
+    #[test]
+    fn says_of_a_game_what_the_games_are_in_the_order_of() {
+        let played = Activity {
+            minutes: Some(90),
+            last_played: Some(1_735_689_600 + 7 * 86_400),
+            progress: Progress::new(11, 28),
+        };
+        let told = |order| details_text(&played, order);
+
+        assert_eq!(told(AppOrder::Name), ["11 of 28", ""]);
+        assert_eq!(told(AppOrder::Progress), ["11 of 28", ""]);
+        assert_eq!(told(AppOrder::Played), ["11 of 28", "1.5 h"]);
+        assert!(told(AppOrder::LastPlayed)[1].ends_with("Jan 2025"));
+
+        let nothing = Activity::default();
+        assert_eq!(details_text(&nothing, AppOrder::Played), ["", ""]);
+        assert_eq!(
+            details_text(&nothing, AppOrder::LastPlayed),
+            ["", "Never played"],
+        );
+    }
 
     #[test]
     fn fills_the_window_whatever_its_width() {
