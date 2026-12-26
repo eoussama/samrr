@@ -1756,7 +1756,7 @@ fn a_place_that_can_be_chosen_looks_like_it(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.click("settings");
     samrr.let_time_pass();
-    let folder = samrr.computer.path().join("app/samrr-data");
+    let folder = samrr.computer.path().join("app").join("samrr-data");
     let state = samrr.find("files-state");
     assert_eq!(state.label(), folder.to_str());
 
