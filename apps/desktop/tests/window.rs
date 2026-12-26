@@ -180,7 +180,8 @@ fn state(samrr: &mut Samrr) -> [bool; 5] {
 
 #[gpui_kit::test]
 fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
 
@@ -207,11 +208,13 @@ fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
     assert_eq!(state(&mut samrr), [true, true, true, false, false]);
 
     // While Steam is asked, nothing is.
+    hold(&root);
     samrr.press("ctrl-r");
     assert!(samrr.game(GameView::is_busy));
     assert_eq!(samrr.find("reset").disabled(), Some(true));
     let busy = state(&mut samrr);
     assert_eq!([busy[0], busy[1], busy[4]], [false, false, true]);
+    let_go(&root);
     samrr.wait_for_game(KEEP);
 
     // There is nothing to select where nothing is shown.
@@ -639,8 +642,9 @@ fn the_settings_do_not_keep_the_window_open(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_game_is_left_once_steam_has_stored_it(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["slow"]);
-    let state = steam.install().root().join("state.txt");
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let state = root.join("state.txt");
     let mut said = fs::read_to_string(&state).unwrap();
     let mut stored = move || {
         let before = std::mem::replace(&mut said, fs::read_to_string(&state).unwrap());
@@ -652,11 +656,13 @@ fn a_game_is_left_once_steam_has_stored_it(cx: &mut TestAppContext) {
     // To the library, which is asked for twice and said once.
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
+    hold(&root);
     samrr.press("ctrl-s");
     samrr.click("back");
     samrr.click("back");
     assert!(samrr.is_a_game_open());
     assert_eq!(samrr.notifications(), 1);
+    let_go(&root);
     samrr.wait_until(|main, _| main.game().is_none());
     assert!(stored());
 
@@ -664,10 +670,12 @@ fn a_game_is_left_once_steam_has_stored_it(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));
     samrr.lock(&[0]);
+    hold(&root);
     samrr.press("ctrl-s");
     samrr.click_label("Store and lose 1 date");
     samrr.switch_to(TIDE);
     assert_eq!(samrr.game(|game| game.app().id), KEEP);
+    let_go(&root);
     samrr.wait_for_game(TIDE);
     assert!(stored());
 
@@ -676,24 +684,28 @@ fn a_game_is_left_once_steam_has_stored_it(cx: &mut TestAppContext) {
     samrr.press("ctrl-s");
     samrr.wait_for_game(TIDE);
     assert!(stored());
+    hold(&root);
     samrr.click("undo-stored");
     assert!(!samrr.may_be_closed());
     assert!(samrr.is_open());
+    let_go(&root);
     samrr.wait_until_closed();
     assert!(stored());
 }
 
 #[gpui_kit::test]
 fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["slow", "refuse-store"]);
+    let steam = FakeSteam::with_options(&apps(), &["refuse-store"]);
     let root = steam.install().root().to_owned();
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
 
     // The changes are still there, and what went wrong is said beside them.
     samrr.unlock(&[0]);
+    hold(&root);
     samrr.press("ctrl-s");
     samrr.press("ctrl-q");
+    let_go(&root);
     samrr.wait_for_game(KEEP);
     assert!(samrr.game(|game| game.error().is_some()));
     assert_eq!(samrr.game(unstored), 1);
@@ -702,9 +714,11 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
     // So is a reset that did not happen, with nothing left to store.
     samrr.click_label("Discard all");
     samrr.click("reset");
+    hold(&root);
     samrr.click_label("Reset statistics");
     assert_eq!(samrr.text("changes-title"), "Resetting in Steam…");
     samrr.click("back");
+    let_go(&root);
     samrr.wait_for_game(KEEP);
     assert!(samrr.game(|game| game.error().is_some()));
 
@@ -718,8 +732,10 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
     samrr.wait_for_game(KEEP);
     samrr.click_label("Statistics");
     samrr.write_stat(0, "40");
+    hold(&root);
     samrr.press("ctrl-s");
     samrr.press("ctrl-q");
+    let_go(&root);
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_there("stored"));
 
@@ -1190,10 +1206,12 @@ fn a_long_name_never_pushes_the_buttons_out_of_the_window(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn shows_where_everything_will_be_while_steam_is_asked(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
     let mut samrr = Samrr::open_on(cx, steam, computer());
     assert!(!samrr.is_there("library-loading"));
 
+    hold(&root);
     samrr.click(("app", KEEP));
     assert!(samrr.is_there("game-loading"));
     assert!(!samrr.is_there("unlocked-count"));
@@ -1204,6 +1222,7 @@ fn shows_where_everything_will_be_while_steam_is_asked(cx: &mut TestAppContext) 
     assert!(samrr.is_there("stats-loading"));
     samrr.click_label("Achievements");
     assert!(samrr.is_there("changes"));
+    let_go(&root);
 
     samrr.wait_for_game(KEEP);
     assert!(!samrr.is_there("game-loading"));
@@ -1289,6 +1308,16 @@ fn tell_client(root: &Path, change: impl FnOnce(&str) -> String) {
 /// Tell the client of a Steam to misbehave from here on.
 fn misbehave(root: &Path, option: &str) {
     tell_client(root, |said| format!("option\t{option}\n{said}"));
+}
+
+/// Have a Steam keep every answer to itself, until it is let go of.
+fn hold(root: &Path) {
+    fs::write(root.join("state.txt.hold"), "").unwrap();
+}
+
+/// Let a Steam answer again.
+fn let_go(root: &Path) {
+    fs::remove_file(root.join("state.txt.hold")).unwrap();
 }
 
 /// Tell the client of a Steam to behave again.
@@ -1511,11 +1540,13 @@ fn an_error_with_nothing_to_lose_can_be_dismissed(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn nothing_changes_while_steam_is_asked(cx: &mut TestAppContext) {
-    let steam = FakeSteam::with_options(&apps(), &["slow"]);
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
     let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
     samrr.select(&[2]);
+    hold(&root);
     samrr.click("store");
     assert!(samrr.game(GameView::is_busy));
 
@@ -1526,6 +1557,7 @@ fn nothing_changes_while_steam_is_asked(cx: &mut TestAppContext) {
     samrr.press("ctrl-r");
     assert_eq!(samrr.game(unstored), 1);
     assert!(!samrr.is_there("ok"));
+    let_go(&root);
 
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));

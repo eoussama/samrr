@@ -102,6 +102,10 @@ const char* state_path() {
     return path == nullptr ? "" : path;
 }
 
+// Whether a test holds back every answer, for which it puts a file beside the state. It lets go of
+// them by taking the file away, so nothing depends on how fast either of the two is.
+bool is_held() { return std::ifstream(std::string(state_path()) + ".hold").good(); }
+
 // Whether something was changed and not stored, which a file beside the state tells the tests. A
 // real client stores it once the program that changed it ends.
 void set_pending(bool pending) {
@@ -563,6 +567,9 @@ EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamA
         return false;
     }
     if (has("slow") && std::chrono::steady_clock::now() - g_callbacks.front().told < kSlow) {
+        return false;
+    }
+    if (is_held()) {
         return false;
     }
 
