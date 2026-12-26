@@ -3,6 +3,7 @@
 mod disclaimer;
 mod game;
 mod history;
+mod info;
 mod library;
 mod main_view;
 mod settings;

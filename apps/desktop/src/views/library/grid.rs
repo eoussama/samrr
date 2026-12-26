@@ -11,8 +11,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
 };
-use samrr_library::{Activity, AppOrder};
+use samrr_library::{Activity, App, AppOrder};
 
+use super::super::info::open_info;
 use super::view::{LibraryView, OpenApp};
 use crate::helpers::{
     app_picture, artwork_height, bone, button, date, difference_mark, difference_text, duration,
@@ -212,6 +213,16 @@ impl LibraryView {
                     })
                     .child(render_pin(app.id, &app.name, pinned, cx)),
             )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(AROUND + 6.))
+                    .left(px(AROUND + 6.))
+                    .when(!marked, |corner| {
+                        corner.invisible().group_hover(CARD, Styled::visible)
+                    })
+                    .child(render_info(app.clone(), cx)),
+            )
             // The name does not always fit, and not everyone knows a mark.
             .tooltip(move |window, cx| {
                 let (name, words) = (name.clone(), words.clone());
@@ -254,6 +265,24 @@ fn render_pin(
             // The card is not to take this for a click on itself.
             cx.stop_propagation();
             this.toggle_pin(app_id, cx);
+        }))
+}
+
+/// The button that shows what there is to know about a game.
+fn render_info(app: App, cx: &mut Context<LibraryView>) -> impl IntoElement {
+    button(("info", app.id))
+        .small()
+        .outline()
+        .bg(cx.theme().background)
+        .icon(IconName::Info)
+        .tooltip("About this game")
+        .accessibility_label(format!("About {}", app.name))
+        .on_click(cx.listener(move |_, _, window, cx| {
+            let library = cx.weak_entity();
+
+            // The card is not to take this for a click on itself.
+            cx.stop_propagation();
+            open_info(app.clone(), Some(library), window, cx);
         }))
 }
 

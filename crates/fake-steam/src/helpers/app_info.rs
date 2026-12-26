@@ -180,6 +180,25 @@ fn app_section(app: &FakeApp) -> Section {
         common.push("community_visible_stats", "1");
     }
 
+    if let Some(about) = &app.about {
+        let maker = |role: &str, name: &str| Section::new().with("type", role).with("name", name);
+        let mut genres = Section::new();
+
+        for (place, genre) in about.genres.iter().enumerate() {
+            genres.push(place.to_string(), *genre);
+        }
+
+        common.push(
+            "associations",
+            Section::new()
+                .with("0", maker("developer", &about.developer))
+                .with("1", maker("publisher", &about.publisher)),
+        );
+        common.push("steam_release_date", about.released.to_string().as_str());
+        common.push("genres", genres);
+        common.push("review_percentage", about.reviews);
+    }
+
     Section::new().with(
         "appinfo",
         Section::new().with("appid", id).with("common", common),

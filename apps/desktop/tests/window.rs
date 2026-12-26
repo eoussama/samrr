@@ -19,7 +19,7 @@ use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
 use samrr_desktop::{Files, GameView, Settings};
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeDetails, FakeStat, FakeStatValue, FakeSteam};
 
 /// The key that goes back.
 const BACK: &str = if cfg!(target_os = "macos") {
@@ -2477,4 +2477,76 @@ fn everything_that_finds_a_game_is_in_the_narrowest_window(cx: &mut TestAppConte
         );
         assert!(bounds.left() >= px(0.), "{id}");
     }
+}
+
+#[gpui_kit::test]
+fn tells_what_there_is_to_know_about_a_game(cx: &mut TestAppContext) {
+    let about = FakeDetails {
+        developer: "Small House".to_owned(),
+        publisher: "Big House".to_owned(),
+        released: 1_600_000_000,
+        genres: vec![25, 23],
+        reviews: 92,
+    };
+    let steam = FakeSteam::new(&[FakeApp::game(1, "Amber")
+        .with_achievement(FakeAchievement::new("A", "One", "").unlocked(1))
+        .with_achievement(FakeAchievement::new("B", "Two", ""))
+        .for_systems("windows,linux")
+        .played(90, 1_700_000_000)
+        .about(about)]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    samrr.act(|window, cx| window.hover(("app", 1_u32), cx));
+    samrr.click(("info", 1_u32));
+    samrr.wait_until_there("Developer");
+    for (about, said) in [
+        ("Developer", "Small House"),
+        ("Publisher", "Big House"),
+        ("Genres", "Adventure, Indie"),
+        ("Systems", "Windows, Linux"),
+        ("Reviews", "92% positive"),
+        ("Achievements", "1 of 2 unlocked"),
+        ("Time played", "1.5 h"),
+        ("AppID", "1"),
+    ] {
+        assert_eq!(samrr.text(about), said, "{about}");
+    }
+    assert!(samrr.text("Released").ends_with("Sep 2020"));
+    assert!(samrr.text("Last played").ends_with("Nov 2023"));
+
+    samrr.click("info-store");
+    let store = Some("https://store.steampowered.com/app/1/");
+    assert_eq!(samrr.opened().as_deref(), store);
+    samrr.click("info-steam");
+    let details = Some("steam://nav/games/details/1");
+    assert_eq!(samrr.opened().as_deref(), details);
+
+    samrr.click("info-open");
+    samrr.wait_for_game(1);
+
+    // From there it says what Steam said last, and needs no button to open it.
+    samrr.unlock(&[1]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(1);
+    samrr.click("more");
+    samrr.click_label("About this game");
+    samrr.let_time_pass();
+    assert_eq!(samrr.text("Achievements"), "2 of 2 unlocked");
+    assert!(!samrr.is_there("info-open"));
+}
+
+#[gpui_kit::test]
+fn says_when_there_is_nothing_to_know_about_a_game(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let state = steam.install().root().join("state.txt");
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    fs::write(&state, "option\tno-user\n").unwrap();
+
+    samrr.act(|window, cx| window.hover(("app", KEEP), cx));
+    samrr.click(("info", KEEP));
+    samrr.wait_until_there("info-failure");
+
+    assert_eq!(samrr.text("info-failure"), "Steam is not running.");
+    assert_eq!(samrr.text("AppID"), KEEP.to_string());
+    assert!(!samrr.is_there("Developer"));
 }

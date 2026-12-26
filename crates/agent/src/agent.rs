@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use samrr_core::{Changes, Game};
-use samrr_library::App;
+use samrr_library::{App, Details};
 use samrr_steam::{APP_ID_ENV, GAME_ID_ENVS};
 
 use crate::errors::{AgentError, AgentErrorKind};
@@ -107,6 +107,18 @@ impl Agent {
     pub fn describe_app(&mut self, app_id: u32) -> Result<App, AgentError> {
         match self.ask(&Request::DescribeApp(app_id)) {
             Ok(Response::App(app)) => Ok(app),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    /// Ask what there is to know about one app by its number.
+    ///
+    /// # Errors
+    ///
+    /// An [`AgentError`] when the account does not own it, or the agent ended.
+    pub fn details(&mut self, app_id: u32) -> Result<Details, AgentError> {
+        match self.ask(&Request::Details(app_id)) {
+            Ok(Response::Details(details)) => Ok(details),
             other => Err(unexpected(other)),
         }
     }

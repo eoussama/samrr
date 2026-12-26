@@ -1,7 +1,7 @@
 //! What is said between the two sides.
 
 use samrr_core::{Changes, Game};
-use samrr_library::App;
+use samrr_library::{App, Details};
 use serde::{Deserialize, Serialize};
 
 use crate::errors::AgentError;
@@ -59,6 +59,9 @@ pub(crate) enum Request {
     /// One app the account owns.
     DescribeApp(u32),
 
+    /// What there is to know about one app the account owns.
+    Details(u32),
+
     /// Where the player stands with the game the agent runs as.
     Load,
 
@@ -85,6 +88,9 @@ pub(crate) enum Response {
 
     /// The app that was asked for.
     App(App),
+
+    /// What there is to know about the app that was asked for.
+    Details(Details),
 
     /// Where the player stands with the game, after whatever was asked for.
     Game(Game),

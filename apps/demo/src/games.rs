@@ -1,6 +1,6 @@
 //! Games that are made up. None of them exists.
 
-use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue};
+use samrr_fake_steam::{FakeAchievement, FakeApp, FakeDetails, FakeStat, FakeStatValue};
 
 /// The first number of the made-up games, far from those Steam has given out.
 const FIRST: u32 = 9_000_010;
@@ -131,7 +131,16 @@ pub(crate) fn without_pictures() -> Vec<FakeApp> {
 
 /// The game that is shown, with something of everything.
 fn lantern_keep() -> FakeApp {
-    let mut game = FakeApp::game(FIRST, "Lantern Keep").played(1_290, 1_797_000_000);
+    let mut game = FakeApp::game(FIRST, "Lantern Keep")
+        .played(1_290, 1_797_000_000)
+        .for_systems("windows,macos,linux")
+        .about(FakeDetails {
+            developer: "Tallow & Wick".to_owned(),
+            publisher: "Nightjar Games".to_owned(),
+            released: 1_698_000_000,
+            genres: vec![25, 23, 28],
+            reviews: 94,
+        });
 
     for (name, description, unlocked_at) in ACHIEVEMENTS {
         let id = format!("ACH_{}", name.to_uppercase().replace(['\'', ' '], "_"));

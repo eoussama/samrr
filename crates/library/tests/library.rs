@@ -5,14 +5,14 @@ use std::fs;
 use std::path::Path;
 
 use samrr_fake_steam::{
-    ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeSteam, app_info_file, app_info_parts,
-    schema_file,
+    ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeDetails, FakeSteam, app_info_file,
+    app_info_parts, schema_file,
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
     Account, Activity, App, AppFilter, AppInfoError, AppInfoFile, AppKind, AppList, AppOrder,
-    Artwork, Difference, Library, Progress, System, achievement_icon_url, describe_app, find_apps,
-    list_apps, local_artwork,
+    Artwork, Details, Difference, Genre, Library, Progress, System, achievement_icon_url,
+    app_details, describe_app, find_apps, list_apps, local_artwork,
 };
 use tempfile::tempdir;
 
@@ -802,4 +802,87 @@ fn apps_are_in_the_order_that_is_asked_for() {
     // Those that are pinned are in that order too, one that is not there takes no place.
     assert_eq!(ordered(AppOrder::Name, &[4, 2, 9]), [2, 4, 1, 3, 5]);
     assert_eq!(ordered(AppOrder::Played, &[1, 5]), [1, 5, 3, 4, 2]);
+}
+
+#[test]
+fn tells_what_there_is_to_know_about_an_app() {
+    let about = FakeDetails {
+        developer: "Small House".to_owned(),
+        publisher: "Big House".to_owned(),
+        released: 1_600_000_000,
+        // Work, which no game is, is left out.
+        genres: vec![25, 53, 23],
+        reviews: 92,
+    };
+    let steam = FakeSteam::new(&[
+        FakeApp::game(10, "Lantern Keep")
+            .for_systems("windows,macos,beos")
+            .about(about),
+        FakeApp::game(20, "Plain"),
+    ]);
+    let account = owner(&[10, 20, 30]);
+    let details = |app_id| app_details(&library(&steam, &account), app_id);
+
+    assert_eq!(
+        details(10),
+        Some(Details {
+            developers: vec!["Small House".to_owned()],
+            publishers: vec!["Big House".to_owned()],
+            released: Some(1_600_000_000),
+            genres: vec![Genre::Adventure, Genre::Indie],
+            systems: vec![System::Windows, System::Mac],
+            reviews: Some(92),
+        }),
+    );
+    // Of these nothing is known, and this one is somebody else's.
+    assert_eq!(details(20), Some(Details::default()));
+    assert_eq!(details(30), Some(Details::default()));
+    assert_eq!(details(40), None);
+}
+
+#[test]
+fn what_an_older_client_wrote_is_told_too() {
+    let steam = FakeSteam::new(&[]);
+    let account = owner(&[10]);
+    let common = Section::new()
+        .with("original_release_date", "900000000")
+        .with("steam_release_date", "1600000000")
+        .with("review_percentage", 0);
+    let extended = Section::new()
+        .with("developer", "Small House")
+        .with("publisher", "");
+    let info = Section::new().with(
+        "appinfo",
+        Section::new()
+            .with("common", common)
+            .with("extended", extended),
+    );
+    let body = [vec![0; 40], write_binary(&info)].concat();
+    let length = u32::try_from(body.len()).unwrap();
+    let header: Vec<_> = [0x0756_4427, 1, 10, length]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    write(
+        &steam.install().app_info(),
+        [header, body, vec![0; 4]].concat(),
+    );
+
+    let details = app_details(&library(&steam, &account), 10).unwrap();
+
+    assert_eq!(details.developers, ["Small House"]);
+    assert_eq!(details.publishers, [""; 0]);
+    assert_eq!(details.released, Some(900_000_000));
+    // Nobody reviewed it, which is not that nobody likes it.
+    assert_eq!(details.reviews, None);
+}
+
+#[test]
+fn every_genre_has_a_name_of_its_own() {
+    let genres: Vec<_> = (0..100).filter_map(Genre::from_steam).collect();
+    let names: BTreeSet<_> = genres.iter().map(|genre| genre.name()).collect();
+
+    assert_eq!(genres.len(), 12);
+    assert_eq!(names.len(), genres.len());
+    assert_eq!(Genre::from_steam(1).unwrap().name(), "Action");
 }

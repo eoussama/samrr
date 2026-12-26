@@ -85,19 +85,22 @@ pub fn describe_app<A: Account>(library: &Library<'_, A>, app_id: u32) -> Option
         return None;
     }
 
-    let info = app_info_files(library.install)
-        .into_iter()
-        .find_map(|path| {
-            let bytes = fs::read(path).ok()?;
-
-            AppInfoFile::open(&bytes).ok()?.read(app_id)
-        });
+    let info = app_info(library.install, app_id);
 
     // One that was asked for by its number is shown even when its kind never has achievements.
     let activities = Activities::read(library.install, library.account_id);
 
     describe(library, app_id, info.as_ref(), &activities)
         .or_else(|| describe(library, app_id, None, &activities))
+}
+
+/// What the client knows about an app, when it knows something.
+pub(super) fn app_info(install: &SteamInstall, app_id: u32) -> Option<Section> {
+    app_info_files(install).into_iter().find_map(|path| {
+        let bytes = fs::read(path).ok()?;
+
+        AppInfoFile::open(&bytes).ok()?.read(app_id)
+    })
 }
 
 /// Hand each app of a file that the account owns to `take`, with what the client knows about it.

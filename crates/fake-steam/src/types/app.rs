@@ -18,6 +18,9 @@ pub struct FakeApp {
     /// Whether the account owns it.
     pub owned: bool,
 
+    /// What there is to know about it, when there is something.
+    pub about: Option<FakeDetails>,
+
     /// For how many minutes it was played, and when last, when it was.
     pub played: Option<(u32, u32)>,
 
@@ -68,6 +71,15 @@ impl FakeApp {
         }
     }
 
+    /// The same app, with something to know about it.
+    #[must_use]
+    pub fn about(self, about: FakeDetails) -> Self {
+        Self {
+            about: Some(about),
+            ..self
+        }
+    }
+
     /// The same app, played for some minutes and at a time for the last time.
     #[must_use]
     pub fn played(self, minutes: u32, last: u32) -> Self {
@@ -90,6 +102,25 @@ impl FakeApp {
         self.stats.push(stat);
         self
     }
+}
+
+/// What there is to know about a fake app.
+#[derive(Debug, Clone, Default)]
+pub struct FakeDetails {
+    /// Who made it.
+    pub developer: String,
+
+    /// Who sells it.
+    pub publisher: String,
+
+    /// When it came out, in seconds since 1970.
+    pub released: u32,
+
+    /// The numbers Steam knows its genres by.
+    pub genres: Vec<i32>,
+
+    /// How many of a hundred reviews are for it.
+    pub reviews: i32,
 }
 
 /// An achievement of a fake app.

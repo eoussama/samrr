@@ -506,6 +506,17 @@ impl<'a> Samrr<'a> {
         self.cx.run_until_parked();
     }
 
+    /// Wait until what is called `id` is there.
+    pub fn wait_until_there(&mut self, id: &'static str) {
+        let started = Instant::now();
+
+        while !self.is_there(id) {
+            assert!(started.elapsed() < PATIENT, "{id} is not there");
+            thread::sleep(Duration::from_millis(5));
+            self.cx.run_until_parked();
+        }
+    }
+
     /// Wait until the window says so many things in its corner.
     pub fn wait_for_notifications(&mut self, count: usize) {
         let started = Instant::now();

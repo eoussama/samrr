@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 use std::{env, thread};
 
-use samrr_library::{Library, describe_app, list_apps};
+use samrr_library::{Library, app_details, describe_app, list_apps};
 use samrr_locate::{SteamInstall, find_install};
 use samrr_steam::Session;
 
@@ -123,18 +123,24 @@ fn answer(
         }
         Request::DescribeApp(app_id) => describe_app(&library, app_id)
             .map(Response::App)
-            .ok_or_else(|| {
-                AgentError::new(
-                    AgentErrorKind::NotOwned,
-                    format!("this account does not own app {app_id}"),
-                )
-            }),
+            .ok_or_else(|| not_owned(app_id)),
+        Request::Details(app_id) => app_details(&library, app_id)
+            .map(Response::Details)
+            .ok_or_else(|| not_owned(app_id)),
         Request::Load => load(session, install).map(Response::Game),
         Request::Store(changes) => store(session, install, &changes).map(Response::Stored),
         Request::Reset { achievements_too } => {
             reset(session, install, achievements_too).map(Response::Game)
         }
     }
+}
+
+/// Why an app is not told of.
+fn not_owned(app_id: u32) -> AgentError {
+    AgentError::new(
+        AgentErrorKind::NotOwned,
+        format!("this account does not own app {app_id}"),
+    )
 }
 
 /// What the agent talks to.

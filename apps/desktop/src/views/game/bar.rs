@@ -9,6 +9,7 @@ use gpui_kit::{Anchor, Context, Window};
 use samrr_library::Progress;
 
 use super::super::history::open_history;
+use super::super::info::open_info;
 use super::view::{GameView, Task};
 use crate::actions::Reload;
 use crate::helpers::{Clickable as _, button, menu_row};
@@ -66,6 +67,14 @@ impl GameView {
             .child(self.render_more(cx))
     }
 
+    /// Show what there is to know about the game, with what Steam said last of its achievements.
+    fn show_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut app = self.app.clone();
+        app.activity.progress = self.progress();
+
+        open_info(app, None, window, cx);
+    }
+
     /// What is done now and then, behind one button.
     fn render_more(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let game = cx.entity();
@@ -85,7 +94,9 @@ impl GameView {
                     })
                 };
 
-                menu.item(row("Back up…", Self::back_up))
+                menu.item(row("About this game", Self::show_info))
+                    .separator()
+                    .item(row("Back up…", Self::back_up))
                     .item(row("Restore a backup…", Self::restore))
                     .item(row("History", |this, window, cx| {
                         open_history(Some(&this.app), window, cx);

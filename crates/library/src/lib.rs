@@ -12,9 +12,10 @@ mod types;
 
 pub use errors::AppInfoError;
 pub use helpers::{
-    AppInfoFile, Library, achievement_icon_url, describe_app, find_apps, list_apps, local_artwork,
+    AppInfoFile, Library, achievement_icon_url, app_details, describe_app, find_apps, list_apps,
+    local_artwork,
 };
 pub use types::{
-    Account, Activity, App, AppFilter, AppKind, AppList, AppOrder, Artwork, Difference, Found,
-    Progress, System,
+    Account, Activity, App, AppFilter, AppKind, AppList, AppOrder, Artwork, Details, Difference,
+    Found, Genre, Progress, System,
 };

@@ -226,6 +226,22 @@ pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
     .accessibility_label(name)
 }
 
+/// The title of something that is looked at over the window, with the way to close it.
+pub(crate) fn dialog_title(title: impl Into<SharedString>) -> impl IntoElement {
+    h_flex()
+        .justify_between()
+        .gap_3()
+        .child(div().min_w_0().truncate().text_lg().child(title.into()))
+        .child(div().child(DialogClose::new().trigger(|button| {
+            button
+                .ghost()
+                .small()
+                .icon(IconName::X)
+                .tooltip_with_action("Close", &Cancel, Some(DIALOG))
+                .cursor_pointer()
+        })))
+}
+
 /// A question about something that loses what there is.
 pub(crate) struct Question {
     pub title: String,

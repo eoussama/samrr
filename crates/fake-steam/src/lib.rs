@@ -10,4 +10,4 @@ mod types;
 
 pub use consts::{ACCOUNT_ID, APP_ID_ENV, STATE_ENV, STEAM_ID, STORE_TIME};
 pub use helpers::{AppInfoVersion, app_info_file, app_info_parts, in_own_process, schema_file};
-pub use types::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
+pub use types::{FakeAchievement, FakeApp, FakeDetails, FakeStat, FakeStatValue, FakeSteam};

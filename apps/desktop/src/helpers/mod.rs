@@ -6,8 +6,8 @@ mod text;
 mod twins;
 
 pub(crate) use elements::{
-    Clickable, DIALOG, Question, answers, app_picture, artwork_height, bone, button, choice_button,
-    logo, menu_row, notice, picture_frame, search_field, spoken, text_bone,
+    Clickable, Question, answers, app_picture, artwork_height, bone, button, choice_button,
+    dialog_title, logo, menu_row, notice, picture_frame, search_field, spoken, text_bone,
 };
 pub(crate) use files::{documents, file_name};
 pub(crate) use text::{count, date, day_of_today, duration, error_title, moment, now};

@@ -11,6 +11,7 @@ use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
 use samrr_fake_steam::{
     FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
 };
+use samrr_library::Details;
 
 /// The game the tests are about.
 const GAME: u32 = 9_000_010;
@@ -111,6 +112,11 @@ fn gives_the_library_without_running_as_a_game() {
     assert_eq!(names, ["Lantern Keep", "Tidebreaker"]);
     assert_eq!(listing.warning, None);
     assert_eq!(agent.describe_app(EMPTY).unwrap().name, "Tidebreaker");
+    assert_eq!(agent.details(EMPTY).unwrap(), Details::default());
+    assert_eq!(
+        agent.details(FOREIGN).unwrap_err().kind,
+        AgentErrorKind::NotOwned,
+    );
     assert_eq!(
         agent.describe_app(FOREIGN).unwrap_err().kind,
         AgentErrorKind::NotOwned

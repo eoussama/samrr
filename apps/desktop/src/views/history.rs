@@ -4,8 +4,6 @@ use std::ops::Range;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::ButtonVariants as _;
-use gpui_kit::component::dialog::{Cancel, DialogClose};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
@@ -16,7 +14,7 @@ use gpui_kit::{
 };
 use samrr_history::{Change, Deed, Entry};
 
-use crate::helpers::{DIALOG, Question, button, count, date, moment, notice, spoken};
+use crate::helpers::{Question, button, count, date, dialog_title, moment, notice, spoken};
 use crate::services::Record;
 
 /// How wide it is.
@@ -62,21 +60,8 @@ pub(crate) fn open_history(only: Option<&samrr_library::App>, window: &mut Windo
     let view = cx.new(|cx| HistoryView::new(only, cx));
 
     window.open_dialog(cx, move |dialog, _, _| {
-        let title = h_flex()
-            .justify_between()
-            .gap_3()
-            .child(div().min_w_0().truncate().text_lg().child(title.clone()))
-            .child(div().child(DialogClose::new().trigger(|button| {
-                button
-                    .ghost()
-                    .small()
-                    .icon(IconName::X)
-                    .tooltip_with_action("Close", &Cancel, Some(DIALOG))
-                    .cursor_pointer()
-            })));
-
         dialog
-            .title(title)
+            .title(dialog_title(title.clone()))
             .close_button(false)
             .w(WIDTH)
             .p(px(20.))

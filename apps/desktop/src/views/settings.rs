@@ -6,7 +6,6 @@ use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::{Cancel, DialogClose};
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
@@ -22,7 +21,7 @@ use samrr_storage::Place;
 
 use super::disclaimer::DISCLAIMER;
 use super::main_view::DOWNLOAD;
-use crate::helpers::{Clickable as _, DIALOG, button, logo, spoken};
+use crate::helpers::{Clickable as _, button, dialog_title, logo, spoken};
 use crate::services::{Appearance, Files, Settings, Updates, VERSION, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
@@ -59,20 +58,8 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
     let view = cx.new(SettingsView::new);
 
     window.open_dialog(cx, move |dialog, _, _| {
-        let title = h_flex()
-            .justify_between()
-            .child(div().text_lg().child("Settings"))
-            .child(div().child(DialogClose::new().trigger(|button| {
-                button
-                    .ghost()
-                    .small()
-                    .icon(IconName::X)
-                    .tooltip_with_action("Close", &Cancel, Some(DIALOG))
-                    .cursor_pointer()
-            })));
-
         dialog
-            .title(title)
+            .title(dialog_title("Settings"))
             .close_button(false)
             .w(WIDTH)
             .p(px(20.))
