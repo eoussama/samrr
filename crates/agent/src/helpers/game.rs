@@ -68,12 +68,20 @@ pub(crate) fn store(
                 taken_back: changes.missing_in(&game),
                 game: Ok(game),
             }),
-            Err(error) => Err(AgentError::new(
-                AgentErrorKind::Unanswered,
-                format!(
-                    "Steam took back a part of the changes, and which one could not be read: {error}"
-                ),
-            )),
+            // Only a statistic has limits, so the achievements are as they were asked for.
+            Err(error) => Ok(Outcome {
+                taken_back: Changes {
+                    achievements: Vec::new(),
+                    stats: changes.stats.clone(),
+                },
+                game: Err(AgentError::new(
+                    AgentErrorKind::Unanswered,
+                    format!(
+                        "Steam took back a part of the changes, and which one could not be read: \
+                         {error}"
+                    ),
+                )),
+            }),
         },
         Err(error) => Err(take_back(session, error)),
     }

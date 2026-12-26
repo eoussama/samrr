@@ -258,11 +258,20 @@ fn steam_takes_back_what_goes_against_the_limits_and_stores_the_rest() {
 fn does_not_say_what_it_does_not_know_of_a_store() {
     let steam = FakeSteam::with_options(&apps(), &["reject-store", "leave-after-store"]);
     let mut agent = start(&steam, Some(GAME)).unwrap();
+    let mut changes = change("LOCKED", true);
+    changes.stats.push(StatChange {
+        id: "Lamps".to_owned(),
+        value: StatValue::Integer(4),
+    });
 
-    let error = agent.store(change("LOCKED", true)).unwrap_err();
+    let outcome = agent.store(changes.clone()).unwrap();
 
+    let error = outcome.game.unwrap_err();
     assert_eq!(error.kind, AgentErrorKind::Unanswered);
     assert!(error.message.contains("took back a part"), "{error}");
+    // An achievement has no limits, and a statistic may have gone against its own.
+    assert_eq!(outcome.taken_back.achievements, []);
+    assert_eq!(outcome.taken_back.stats, changes.stats);
 }
 
 /// Whether the client of a Steam holds something that was changed and not stored, which it would

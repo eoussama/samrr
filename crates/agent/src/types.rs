@@ -35,7 +35,8 @@ pub struct Outcome {
     /// Where the player stands since, or why that could not be read. It is done all the same.
     pub game: Result<Game, AgentError>,
 
-    /// The changes that Steam took back, as they go against the limits it knows.
+    /// The changes that Steam took back, as they go against the limits it knows. When it took back
+    /// some and could not say which, these are all that it may have.
     pub taken_back: Changes,
 }
 

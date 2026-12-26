@@ -86,6 +86,18 @@ impl Way {
     }
 }
 
+/// How many achievements are unlocked in a game that was open.
+#[derive(Debug, Clone, Copy)]
+struct Learned {
+    progress: Progress,
+
+    /// The account that is so.
+    account: u64,
+
+    /// What the files of Steam said then. Once they say something else, that is newer.
+    filed: Option<Progress>,
+}
+
 /// The library of the account.
 pub struct LibraryView {
     stage: Stage,
@@ -94,7 +106,10 @@ pub struct LibraryView {
     apps: Vec<App>,
 
     /// How many achievements are unlocked in the games that were open.
-    learned: HashMap<u32, Progress>,
+    learned: HashMap<u32, Learned>,
+
+    /// The account it is of, once Steam gave it.
+    account: Option<u64>,
 
     /// What is searched for.
     query: String,
@@ -158,6 +173,7 @@ impl LibraryView {
             stage: Stage::Loading,
             apps: Vec::new(),
             learned: HashMap::new(),
+            account: None,
             query: String::new(),
             found: Found::default(),
             open: None,
@@ -248,7 +264,10 @@ impl LibraryView {
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
-            let listing = ask(connection, samrr_agent::Agent::list_apps).await;
+            let listing = ask(connection, |agent| {
+                Ok((agent.list_apps()?, agent.account().steam_id))
+            })
+            .await;
 
             // When the window is gone, there is nobody to show it to.
             let _ = this.update(cx, |this, cx| this.show(listing, cx));
@@ -257,9 +276,10 @@ impl LibraryView {
     }
 
     /// Show what Steam gave.
-    fn show(&mut self, listing: Result<AppListing, AgentError>, cx: &mut Context<Self>) {
+    fn show(&mut self, listing: Result<(AppListing, u64), AgentError>, cx: &mut Context<Self>) {
         match listing {
-            Ok(listing) => {
+            Ok((listing, account)) => {
+                self.account = Some(account);
                 self.stage = Stage::Ready;
                 self.warning = listing.warning.map(Into::into);
                 self.apps = listing.apps;
@@ -437,20 +457,50 @@ impl LibraryView {
         self.find(cx);
     }
 
-    /// Take in how many achievements of an app are unlocked. Steam says so of a game that is open,
-    /// and writes it down for its own library only later.
-    pub(crate) fn learn(&mut self, app_id: u32, progress: Progress, cx: &mut Context<Self>) {
-        self.learned.insert(app_id, progress);
-        self.apply_learned();
+    /// Take in how many achievements of an app an account has unlocked. Steam says so of a game that
+    /// is open, and writes it down for its own library only later.
+    pub(crate) fn learn(
+        &mut self,
+        app_id: u32,
+        progress: Progress,
+        account: u64,
+        cx: &mut Context<Self>,
+    ) {
+        if self.account == Some(account)
+            && let Some(app) = self.apps.iter_mut().find(|app| app.id == app_id)
+        {
+            let before = self.learned.get(&app_id);
+            let learned = Learned {
+                progress,
+                account,
+                filed: before.map_or(app.activity.progress, |before| before.filed),
+            };
+
+            app.activity.progress = Some(progress);
+            self.learned.insert(app_id, learned);
+        }
+
         self.find(cx);
     }
 
-    /// Put what was learned of games that were open in place of what the files say.
+    /// Put what was learned of games that were open in place of what the files say, where they still
+    /// say of the same account what they said then.
     fn apply_learned(&mut self) {
+        let account = self.account;
+        self.learned
+            .retain(|_, learned| Some(learned.account) == account);
+
         for app in &mut self.apps {
             let learned = self.learned.get(&app.id).copied();
 
-            app.activity.progress = learned.or(app.activity.progress);
+            match learned {
+                Some(learned) if learned.filed == app.activity.progress => {
+                    app.activity.progress = Some(learned.progress);
+                }
+                _ => {
+                    self.learned.remove(&app.id);
+                }
+            }
         }
     }
 

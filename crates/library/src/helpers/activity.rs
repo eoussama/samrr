@@ -16,6 +16,10 @@ use crate::types::{Activity, Progress};
 /// The most the file with the progress may be. Some have grown to a few dozen megabytes.
 const LARGEST: u64 = 128 * 1024 * 1024;
 
+/// The time the client writes for a game that was played before it kept when that was: a day after
+/// it began to count.
+const LONG_AGO: u32 = 24 * 60 * 60;
+
 /// What an account did with each app the client remembers, by the number of the app.
 #[derive(Debug, Default)]
 pub(crate) struct Activities(HashMap<u32, Activity>);
@@ -88,7 +92,7 @@ fn played(app: &Value) -> Activity {
 
     Activity {
         minutes: number("Playtime"),
-        last_played: number("LastPlayed").filter(|time| *time > 0),
+        last_played: number("LastPlayed").filter(|time| *time > LONG_AGO),
         progress: None,
     }
 }

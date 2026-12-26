@@ -94,14 +94,27 @@ pub fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
     put(path, |file| file.write_all(contents))
 }
 
-/// Add the lines of a file to those that are in another already, or to none when it is not there.
-pub(crate) fn add_lines(from: &Path, to: &Path) -> io::Result<()> {
-    let there = match fs::read(to) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        read => read.unwrap_or_default(),
-    };
+/// Add what is in a file after its first `known` bytes to the end of another, on a line of its own,
+/// and give how many there are in all. What is in the other is not touched, so that whoever else
+/// adds something to it loses nothing.
+pub(crate) fn add_lines(from: &Path, known: usize, to: &Path) -> io::Result<usize> {
+    let lines = fs::read(from)?;
+    let new = lines.get(known..).unwrap_or_default();
 
-    write_whole(to, &[there, fs::read(from)?].join(&b'\n'))
+    if !new.is_empty() {
+        // A link would lead elsewhere.
+        if to.is_symlink() {
+            fs::remove_file(to)?;
+        }
+
+        File::options()
+            .append(true)
+            .create(true)
+            .open(to)?
+            .write_all(&[b"\n", new].concat())?;
+    }
+
+    Ok(lines.len())
 }
 
 /// Copy a file over the one there may be, or leave that as it was when it does not go.
@@ -128,15 +141,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_is_there_and_does_not_read_is_not_written_over() {
+    fn only_what_is_new_is_added() {
         let folder = tempfile::tempdir().unwrap();
-        let more = folder.path().join("more");
+        let (from, to) = (folder.path().join("from"), folder.path().join("to"));
+        fs::write(&from, "one\n").unwrap();
+        fs::write(&to, "there\n").unwrap();
 
-        // There is nothing to add either, but that is not what goes wrong first.
-        let there = add_lines(&more, folder.path()).unwrap_err();
-        let not_there = add_lines(&more, &folder.path().join("lines")).unwrap_err();
+        let known = add_lines(&from, 0, &to).unwrap();
+        assert_eq!(add_lines(&from, known, &to).unwrap(), known);
+        fs::write(&from, "one\ntwo\n").unwrap();
+        add_lines(&from, known, &to).unwrap();
 
-        assert_ne!(there.kind(), io::ErrorKind::NotFound);
-        assert_eq!(not_there.kind(), io::ErrorKind::NotFound);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "there\n\none\n\ntwo\n");
+        assert!(add_lines(&from, 0, folder.path()).is_err());
     }
 }

@@ -10,7 +10,10 @@ use crate::failure::Failure;
 pub(crate) fn show(app_id: u32, json: bool, csv: bool) -> Result<(), Failure> {
     let mut agent = connect(Some(app_id))?;
     let mut game = agent.load()?;
-    game.set_rarity(&agent.percentages(&game)?);
+
+    // The game is worth printing without them.
+    let players = agent.percentages(&game).unwrap_or_default();
+    game.set_rarity(&players);
 
     print(&if json {
         super::json(&game)?

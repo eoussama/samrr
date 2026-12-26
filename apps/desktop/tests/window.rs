@@ -2433,7 +2433,12 @@ fn sorts_the_games_and_keeps_to_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn knows_the_progress_of_a_game_that_was_open(cx: &mut TestAppContext) {
-    let mut samrr = Samrr::open_on(cx, played(), computer());
+    let steam = played();
+    let root = steam.install().root().to_owned();
+    let filed = steam
+        .install()
+        .achievement_progress(samrr_fake_steam::ACCOUNT_ID);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
     samrr.click("library-order");
     samrr.click_label("Most complete");
     assert_eq!(samrr.shown(), ["Cobalt", "Amber", "Bell"]);
@@ -2450,6 +2455,31 @@ fn knows_the_progress_of_a_game_that_was_open(cx: &mut TestAppContext) {
     samrr.press("ctrl-r");
     samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
     assert_eq!(samrr.shown(), ["Bell", "Cobalt", "Amber"]);
+
+    // Once they say something else of it, that is newer.
+    let said = fs::read_to_string(&filed).unwrap();
+    let newer = said.replace(
+        r#""mapCache":["#,
+        r#""mapCache":[[2,{"unlocked":0,"total":4}],"#,
+    );
+    assert_ne!(newer, said);
+    fs::write(&filed, newer).unwrap();
+    samrr.press("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert_eq!(samrr.shown(), ["Cobalt", "Amber", "Bell"]);
+
+    // And nothing is known of somebody else, whatever the one before did.
+    samrr.open_game(1);
+    samrr.unlock(&[0, 1, 2, 3]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(1);
+    samrr.click("back");
+    assert_eq!(samrr.shown(), ["Amber", "Cobalt", "Bell"]);
+    misbehave(&root, "other-account");
+    fs::write(&filed, said).unwrap();
+    samrr.press("ctrl-r");
+    samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
+    assert_eq!(samrr.shown(), ["Amber", "Bell", "Cobalt"]);
 }
 
 #[gpui_kit::test]

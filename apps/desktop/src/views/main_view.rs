@@ -276,12 +276,13 @@ impl MainView {
         let learned = self.game.as_ref().and_then(|game| {
             let game = game.read(cx);
 
-            Some((game.app().id, game.progress()?))
+            Some((game.app().id, game.progress()?, game.account()?))
         });
 
-        if let Some((app_id, progress)) = learned {
-            self.library
-                .update(cx, |library, cx| library.learn(app_id, progress, cx));
+        if let Some((app_id, progress, account)) = learned {
+            self.library.update(cx, |library, cx| {
+                library.learn(app_id, progress, account, cx);
+            });
         }
 
         self.game = app.map(|app| cx.new(|cx| GameView::new(app, window, cx)));

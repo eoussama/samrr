@@ -413,6 +413,13 @@ fn says_what_of_a_backup_does_not_go_back() {
 }
 
 #[test]
+fn shows_a_game_also_when_nobody_says_how_many_players_have_it() {
+    let steam = FakeSteam::with_options(&apps(), &["ends-at-percentages"]);
+
+    assert!(succeed(&steam, &["show", "10"]).contains("LAMP  First light"));
+}
+
+#[test]
 fn lists_what_was_changed() {
     let steam = FakeSteam::new(&apps());
     assert_eq!(succeed(&steam, &["history"]), "Nothing was changed yet.\n");

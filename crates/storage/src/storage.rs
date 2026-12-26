@@ -116,8 +116,8 @@ impl Storage {
 
     /// Move everything to another place, and remember it.
     ///
-    /// Nothing may be written to the settings, the history or the pictures meanwhile. This copies files, so
-    /// it can take a while.
+    /// Nothing may be written to the settings or the pictures meanwhile. The command line may add to
+    /// the history. This copies files, so it can take a while.
     ///
     /// # Errors
     ///
@@ -144,9 +144,11 @@ impl Storage {
             copy_whole(&self.settings(), &next.settings()).map_err(not_writable)?;
         }
 
-        if goes_along(&self.history()) {
-            add_lines(&self.history(), &next.history()).map_err(not_writable)?;
-        }
+        let known = if goes_along(&self.history()) {
+            add_lines(&self.history(), 0, &next.history()).map_err(not_writable)?
+        } else {
+            0
+        };
 
         write_note(&self.homes, &next.place).map_err(|error| StorageError::NotNoted {
             reason: error.to_string(),
@@ -162,7 +164,14 @@ impl Storage {
         if settings_move {
             // The new ones are in use from here on. An old file that stays does no harm.
             let _ = fs::remove_file(self.settings());
-            let _ = fs::remove_file(self.history());
+
+            // What another program added while the pictures were moved comes after the rest.
+            if goes_along(&self.history())
+                && add_lines(&self.history(), known, &next.history()).is_ok()
+            {
+                let _ = fs::remove_file(self.history());
+            }
+
             let _ = fs::remove_dir(&self.folders.settings);
         }
 

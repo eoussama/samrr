@@ -732,8 +732,10 @@ fn says_what_was_played_and_how_much_of_it_is_unlocked() {
             .with_achievement(FakeAchievement::new("B", "B", "")),
         FakeApp::game(20, "Never started").played(0, 0),
         FakeApp::game(30, "Unknown"),
+        // This is what stands there when it was before anyone kept it.
+        FakeApp::game(40, "Very old").played(600, 86_400),
     ]);
-    let account = owner(&[10, 20, 30]);
+    let account = owner(&[10, 20, 30, 40]);
 
     let list = list_apps(&library(&steam, &account));
 
@@ -745,6 +747,8 @@ fn says_what_was_played_and_how_much_of_it_is_unlocked() {
     let never = list.apps[1].activity;
     assert_eq!((never.last_played, never.progress), (None, None));
     assert_eq!(list.apps[2].activity, Activity::default());
+    let old = list.apps[3].activity;
+    assert_eq!((old.minutes, old.last_played), (Some(600), None));
 
     let asked = describe_app(&library(&steam, &account), 10).unwrap();
     assert_eq!(asked.activity, keep);

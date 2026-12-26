@@ -218,6 +218,11 @@ impl GameView {
         &self.app
     }
 
+    /// The account the game was read for, once it was.
+    pub(crate) fn account(&self) -> Option<u64> {
+        self.account
+    }
+
     /// The game with what is to change, or `None` while there is none to show: until Steam gave it,
     /// and after something was stored that could not be read back.
     #[must_use]

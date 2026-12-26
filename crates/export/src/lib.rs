@@ -82,16 +82,18 @@ fn table_in(game: &Game, zone: &TimeZone) -> String {
 /// A text of the game as a value.
 ///
 /// A table program takes one that begins with certain signs for something to work out, which would
-/// let a game make it do things. With an apostrophe before it, it is a text.
+/// let a game make it do things. With an apostrophe before it, it is a text. What cannot be seen is
+/// left out first, as such a sign could come after it.
 fn text(text: &str) -> String {
-    let guard = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    let text = text.replace(|letter: char| letter.is_control() && letter != '\n', "");
+    let guard = if text.starts_with(['=', '+', '-', '@']) {
         "'"
     } else {
         ""
     };
     let text = format!("{guard}{text}");
 
-    if text.contains([',', '"', '\n', '\r']) {
+    if text.contains([',', '"', '\n']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
         text
@@ -164,8 +166,7 @@ mod tests {
             assert_eq!(text(&format!("{sign}A1")), format!("'{sign}A1"));
         }
 
-        assert_eq!(text("\tA1"), "'\tA1");
-        assert_eq!(text("\rA1"), "\"'\rA1\"");
+        assert_eq!(text("\u{1}\t=A1\r"), "'=A1");
         assert_eq!(text("two\nlines"), "\"two\nlines\"");
         assert_eq!(text("A-1"), "A-1");
     }
