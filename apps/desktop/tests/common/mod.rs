@@ -243,6 +243,22 @@ impl<'a> Samrr<'a> {
         self.act(|window, _| window.find_by_label(label))
     }
 
+    /// Whether something in the window says `part`, to who sees it or to who does not.
+    pub fn says(&mut self, part: &str) -> bool {
+        use gpui_kit::base::test_support::texts;
+        use gpui_kit::test::TestQueryExt as _;
+
+        self.act(|window, _| {
+            texts(window).iter().any(|it| it.text().contains(part))
+                || window
+                    .elements()
+                    .iter()
+                    .flat_map(|it| [it.label(), it.description()])
+                    .flatten()
+                    .any(|text| text.contains(part))
+        })
+    }
+
     /// The colors of the surfaces and the borders that what is called `id` is drawn with.
     pub fn colors(&mut self, id: impl Into<ElementId>) -> Vec<(Background, Hsla)> {
         self.act(|window, _| {

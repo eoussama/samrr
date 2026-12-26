@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use samrr_storage::Place;
 
-use crate::helpers::{Clickable as _, DIALOG, button, logo};
+use crate::helpers::{Clickable as _, DIALOG, button, logo, spoken};
 use crate::services::{Appearance, Files, Settings, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
@@ -365,14 +365,10 @@ impl SettingsView {
                         Icon::new(IconName::Folder).xsmall().into_any_element()
                     })
                     .child(
-                        div()
-                            .id("files-state")
-                            .role(Role::Status)
-                            .aria_label(state.clone())
+                        spoken("files-state", state)
                             .test_support()
                             .flex_1()
-                            .min_w_0()
-                            .child(state),
+                            .min_w_0(),
                     ),
             )
     }

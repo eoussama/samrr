@@ -16,7 +16,7 @@ use samrr_core::{Stat, StatError, StatRules};
 
 use super::table::{GUARDED, ROW, bones, head, undo_button};
 use super::view::GameView;
-use crate::helpers::{bone, notice, text_bone};
+use crate::helpers::{bone, notice, spoken, text_bone};
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -166,7 +166,13 @@ impl GameView {
                                 })
                             }),
                     )
-                    .child(div().text_xs().truncate().text_color(color).child(note)),
+                    .child(
+                        spoken(("stat-note", place), note)
+                            .test_support()
+                            .text_xs()
+                            .truncate()
+                            .text_color(color),
+                    ),
             )
             .child(
                 div()

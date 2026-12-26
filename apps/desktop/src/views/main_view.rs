@@ -22,7 +22,9 @@ use super::settings::open_settings;
 use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
-use crate::helpers::{app_picture, bone, button, difference_mark, error_title, logo, notice};
+use crate::helpers::{
+    app_picture, bone, button, difference_mark, error_title, logo, notice, spoken,
+};
 use crate::services::{DecodedPictures, Files, apply_appearance};
 
 /// How high the bar at the top of the window is.
@@ -408,14 +410,12 @@ impl MainView {
                     ),
             )
             .child(match progress {
-                Some(progress) => div()
-                    .id("unlocked-count")
+                Some(progress) => spoken("unlocked-count", progress)
                     .test_support()
                     .min_w_0()
                     .truncate()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(progress)
                     .into_any_element(),
                 None if is_loading => div()
                     .id("unlocked-count-loading")

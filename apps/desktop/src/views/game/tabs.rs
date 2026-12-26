@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, TestSupportExt as _, div, px};
 
 use super::view::{GameView, Page, Task};
-use crate::helpers::{Clickable as _, button};
+use crate::helpers::{Clickable as _, button, spoken};
 
 impl GameView {
     /// The two sides of the game, each with how much of it is to change.
@@ -72,11 +72,11 @@ impl GameView {
             .bg(theme.link.opacity(0.1))
             .text_sm()
             .child(
-                div()
+                spoken("stored-text", stored.text.clone())
+                    .test_support()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .child(stored.text.clone()),
+                    .truncate(),
             )
             .when(!stored.undo.is_empty(), |line| {
                 line.child(

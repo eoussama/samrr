@@ -71,7 +71,11 @@ pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement 
                 .flex_none()
                 .px(SIDE - px(AROUND))
                 .children((0..grid.columns).map(|column| {
+                    let place = row * grid.columns + column;
+
                     v_flex()
+                        .id(("app-loading", place))
+                        .test_support()
                         .flex_none()
                         .p(px(AROUND))
                         .child(bone(grid.width, height))
@@ -79,7 +83,7 @@ pub(super) fn render_grid_bones(grid: Grid, window: Pixels) -> impl IntoElement 
                             h_flex()
                                 .h(px(NAME))
                                 .w(grid.width)
-                                .child(text_bone(row * grid.columns + column, px(12.))),
+                                .child(text_bone(place, px(12.))),
                         )
                 }))
         }))

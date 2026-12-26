@@ -247,6 +247,17 @@ pub(crate) fn answers(
         )
 }
 
+/// A text that also reaches who cannot see the window.
+pub(crate) fn spoken(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+
+    div()
+        .id(id)
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .child(text)
+}
+
 /// Something to say in the middle of an empty place: an icon, what it is, and what to do.
 pub(crate) fn notice(
     id: &'static str,

@@ -115,6 +115,7 @@ fn opens_an_app_by_its_number_when_the_list_does_not_have_it(cx: &mut TestAppCon
         samrr.game(|game| game.error().map(|error| error.kind)),
         Some(AgentErrorKind::NothingToManage),
     );
+    assert!(samrr.says("Old one has no achievements and no statistics."));
 }
 
 #[gpui_kit::test]
@@ -188,7 +189,11 @@ fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
         samrr.act(|window, _| window.try_find_by_label(label).is_some())
     };
 
+    // The last one is protected, and does not let itself be selected.
+    samrr.select(&[3]);
     assert_eq!(state(&mut samrr), [false, false, false, false, false]);
+    let count = samrr.find("unlocked-count");
+    assert_eq!(count.label(), Some("1 of 4 unlocked"));
     assert!(is_said(&mut samrr, "First light, locked"));
     assert!(is_said(&mut samrr, "Done, unlocked"));
 
@@ -199,13 +204,14 @@ fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
     samrr.select(&[1]);
     assert_eq!(state(&mut samrr), [true, true, false, true, false]);
 
-    // The last one is protected, so these are all of them.
+    // These are all that can be.
     samrr.select(&[2]);
     assert_eq!(state(&mut samrr), [true, true, true, false, false]);
 
     // While Steam is asked, nothing is.
     samrr.press("ctrl-r");
     assert!(samrr.game(GameView::is_busy));
+    assert_eq!(samrr.find("reset").disabled(), Some(true));
     let busy = state(&mut samrr);
     assert_eq!([busy[0], busy[1], busy[4]], [false, false, true]);
     samrr.wait_for_game(KEEP);
@@ -234,9 +240,20 @@ fn unlocking_and_locking_are_never_the_same_click(cx: &mut TestAppContext) {
 fn losing_a_date_is_asked_about_and_nothing_else_is(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
+    assert_eq!(samrr.find("changes-title").label(), Some("No changes"));
+    assert_eq!(samrr.find("store").label(), Some("Store"));
+    assert!(!samrr.is_there("discard"));
+
     samrr.lock(&[1]);
+    let warning = samrr.find(("store-warning", 0_usize));
+    assert_eq!(warning.label(), Some("1 unlock date will be lost"));
+    let title = samrr.find("changes-title");
+    assert_eq!(title.label(), Some("1 change not stored"));
+    assert_eq!(samrr.find("store").label(), Some("Store 1 change"));
+    assert!(samrr.is_there("discard"));
 
     samrr.click("store");
+    assert!(samrr.says("Locking Done erases the date it was unlocked, "));
     samrr.click_label("Cancel");
     assert!(samrr.is_unlocked_in_steam(1));
     assert_eq!(samrr.game(unstored), 1);
@@ -280,6 +297,8 @@ fn what_was_stored_can_be_undone(cx: &mut TestAppContext) {
     samrr.click("store");
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));
+    let text = samrr.find("stored-text");
+    assert_eq!(text.label(), Some("1 change stored in Steam."));
 
     samrr.click("undo-stored");
     samrr.wait_for_game(KEEP);
@@ -317,6 +336,12 @@ fn each_change_can_be_taken_back_where_it_is_listed(cx: &mut TestAppContext) {
 fn a_click_with_shift_selects_up_to_it(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
+
+    // Upwards, which is all there are, and then down.
+    samrr.click(("achievement", 2_usize));
+    samrr.shift_click(("achievement", 0_usize));
+    assert_eq!(state(&mut samrr), [true, true, true, false, false]);
+    samrr.click("select-shown");
 
     samrr.click(("achievement", 0_usize));
     samrr.shift_click(("achievement", 3_usize));
@@ -388,7 +413,19 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
 
+    let note = |samrr: &mut Samrr, place: usize| {
+        let note = samrr.find(("stat-note", place));
+
+        note.label().unwrap().to_owned()
+    };
+    assert_eq!(note(&mut samrr, 0), "0 to 100");
+    assert_eq!(note(&mut samrr, 1), "Only the game's servers can change it");
+
     samrr.write_stat(0, "400");
+    let wrong = note(&mut samrr, 0);
+    assert!(wrong.starts_with(char::is_uppercase), "{wrong}");
+    assert!(wrong.ends_with(". Not stored until it fits."), "{wrong}");
+    assert!(samrr.is_there("discard"));
     assert_eq!(samrr.game(unstored), 0);
     assert!(samrr.is_there(("store-warning", 0_usize)));
 
@@ -399,6 +436,7 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     samrr.write_stat(0, "40");
     assert_eq!(samrr.game(unstored), 1);
     assert!(samrr.is_there(("drop-stat", 0_usize)));
+    assert_eq!(note(&mut samrr, 0), "Will change from 3");
 
     // The one that is protected has no field at all.
     assert!(!samrr.is_there(("stat-value", 1_usize)));
@@ -419,6 +457,7 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
     samrr.unlock(&[0]);
 
     samrr.switch_to(TIDE);
+    assert!(samrr.says("1 change is not stored in Steam yet."));
     samrr.click_label("Keep editing");
     assert_eq!(samrr.game(|game| game.app().id), KEEP);
     assert_eq!(samrr.game(unstored), 1);
@@ -488,19 +527,36 @@ fn going_back_with_changes_asks_first(cx: &mut TestAppContext) {
     assert!(!samrr.is_a_game_open());
 }
 
+/// Whether an app of the library is the one that Enter opens, which its color says.
+fn is_marked(samrr: &mut Samrr, app_id: u32) -> bool {
+    let accent = samrr.act(|_, cx| cx.theme().accent);
+
+    samrr
+        .colors(("app", app_id))
+        .iter()
+        .any(|(color, _)| *color == accent.into())
+}
+
 #[gpui_kit::test]
 fn games_are_chosen_with_the_arrow_keys(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
     // On the page they are beside each other, and the field that searches has the focus.
     samrr.press("down");
+    assert!(is_marked(&mut samrr, KEEP));
     samrr.press("right");
+    assert!(is_marked(&mut samrr, TIDE));
+    assert!(!is_marked(&mut samrr, KEEP));
     samrr.press("enter");
     samrr.wait_for_game(TIDE);
 
     // In the menu they are under each other.
     samrr.press("ctrl-k");
+    assert!(samrr.says("Lantern Keep"));
+    assert!(!is_marked(&mut samrr, KEEP));
     samrr.press("down");
+    assert!(is_marked(&mut samrr, KEEP));
+    assert!(!is_marked(&mut samrr, TIDE));
     samrr.press("enter");
     samrr.wait_for_game(KEEP);
 
@@ -645,6 +701,8 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
     samrr.click_label("Discard all");
     samrr.click("reset");
     samrr.click_label("Reset statistics");
+    let title = samrr.find("changes-title");
+    assert_eq!(title.label(), Some("Resetting in Steam…"));
     samrr.click("back");
     samrr.wait_for_game(KEEP);
     assert!(samrr.game(|game| game.error().is_some()));
@@ -917,6 +975,10 @@ fn an_undo_that_steam_takes_back_can_be_tried_again(cx: &mut TestAppContext) {
         samrr.wait_for_game(KEEP);
         assert_eq!(value(&mut samrr), StatValue::Integer(40));
     }
+
+    let text = samrr.find("stored-text");
+    let taken_back = "Steam took back 1 change, which the game does not allow.";
+    assert_eq!(text.label(), Some(taken_back));
 
     // And once more, when it does take it.
     tell_client(&root, |said| {
@@ -1269,6 +1331,7 @@ fn every_date_that_is_lost_is_counted(cx: &mut TestAppContext) {
     samrr.click("select-shown");
     samrr.click("lock");
     samrr.click("store");
+    assert!(samrr.says("Locking 2 achievements erases the dates they were unlocked."));
     samrr.click_label("Store and lose 2 dates");
     samrr.wait_for_game(KEEP);
 
@@ -1371,7 +1434,14 @@ fn achievements_are_put_in_another_order(cx: &mut TestAppContext) {
     assert!(top(&mut samrr, 2) < top(&mut samrr, 1));
 
     // A narrow window leaves out words and no row.
+    let width = |samrr: &mut Samrr| {
+        let (left, right) = samrr.sides("search-achievements");
+
+        right - left
+    };
+    let wide = width(&mut samrr);
     samrr.resize(900., 540.);
+    assert!(width(&mut samrr) < wide);
     assert!(samrr.is_there(("achievement", 1_usize)));
 }
 
@@ -1399,6 +1469,8 @@ fn a_game_steam_does_not_give_can_be_asked_for_again(cx: &mut TestAppContext) {
         samrr.click(("app", KEEP));
         samrr.wait_for_game(KEEP);
         assert!(samrr.is_there("game-failure"), "{option}");
+        let is_closed = option == "no-pipe";
+        assert_eq!(samrr.says("Start Steam, sign in"), is_closed, "{option}");
 
         behave(&root);
         samrr.click("try-game-again");
@@ -1663,6 +1735,48 @@ fn the_page_shows_where_its_games_will_be(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_games_are_where_the_page_showed_them(cx: &mut TestAppContext) {
+    let games: Vec<_> = (1..=12)
+        .map(|id| {
+            FakeApp::game(id, &format!("Game {id:02}"))
+                .with_achievement(FakeAchievement::new("ONE", "One", ""))
+        })
+        .collect();
+    let steam = FakeSteam::with_options(&games, &["slow"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    let places: Vec<_> = (1..=12)
+        .map(|id: u32| samrr.find(("app", id)).bounds())
+        .collect();
+
+    // Five beside each other, as far from the left as everything else on the page.
+    for (place, bounds) in places.iter().enumerate() {
+        assert_eq!(bounds.left(), places[place % 5].left());
+        assert_eq!(bounds.top(), places[place / 5 * 5].top());
+    }
+    assert_eq!(places[0].left(), px(12.));
+    assert!(places[1].left() >= places[0].right());
+    assert!(places[5].top() >= places[0].bottom());
+
+    // The pointer is seen on a game that is not marked.
+    let before = samrr.colors(("app", 2_u32));
+    samrr.act(|window, cx| window.hover(("app", 2_u32), cx));
+    assert_ne!(samrr.colors(("app", 2_u32)), before);
+
+    // Exactly as many as five rows are high, so there are no more.
+    let row = f32::from(places[5].top() - places[0].top());
+    samrr.write("nothing has this name");
+    samrr.resize(1180., 5. * row);
+    samrr.press("ctrl-r");
+    let coming = samrr.act(|window, _| {
+        let coming = (0..30_usize).map(|place| window.try_find(("app-loading", place)));
+
+        coming.flatten().map(|it| it.bounds()).collect::<Vec<_>>()
+    });
+    assert_eq!(coming.len(), 25);
+    assert_eq!(coming[..12], places);
+}
+
+#[gpui_kit::test]
 fn the_arrow_keys_go_every_way(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
@@ -1781,6 +1895,12 @@ fn a_statistic_has_one_limit_both_or_none(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&[seldom()]), computer());
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
+    for (place, note) in ["Any number", "Only grows", "At least 1", "At most 9"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(samrr.find(("stat-note", place)).label(), Some(note));
+    }
 
     // The first of these cannot be less than 1, and the second no more than 9.
     for (place, written, fits) in [(2_usize, "0", false), (2, "99", true), (3, "10", false)] {

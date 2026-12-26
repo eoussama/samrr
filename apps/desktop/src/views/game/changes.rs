@@ -15,7 +15,7 @@ use samrr_core::Editor;
 
 use super::view::{GameView, Task};
 use crate::actions::StoreChanges;
-use crate::helpers::{Clickable as _, button, count, date};
+use crate::helpers::{Clickable as _, button, count, date, spoken};
 
 /// How wide the pane is.
 const WIDTH: f32 = 280.;
@@ -78,11 +78,9 @@ impl GameView {
                     .pt_4()
                     .pb_3()
                     .child(
-                        div()
-                            .id("changes-title")
+                        spoken("changes-title", title)
                             .test_support()
-                            .font_semibold()
-                            .child(title),
+                            .font_semibold(),
                     )
                     .child(
                         div()
@@ -236,12 +234,10 @@ impl GameView {
                     .flatten()
                     .enumerate()
                     .map(|(place, text)| {
-                        div()
-                            .id(("store-warning", place))
+                        spoken(("store-warning", place), text)
                             .test_support()
                             .text_xs()
                             .text_color(danger)
-                            .child(text)
                     }),
             )
             .child(

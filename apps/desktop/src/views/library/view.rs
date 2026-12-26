@@ -166,11 +166,10 @@ impl LibraryView {
     }
 
     /// The place of the app that Enter opens, when it is to be seen: the one the arrow keys went
-    /// to, or the first that was found.
+    /// to, or the first that was found. Where nothing was, there is no app at it.
     pub(super) fn marked(&self) -> Option<usize> {
         self.went_to
             .or((!self.query.trim().is_empty()).then_some(0))
-            .filter(|place| *place < self.found.places.len())
     }
 
     /// Open the app at a place among those that are shown, and tell whether there is one.
@@ -688,6 +687,8 @@ mod tests {
         assert_eq!(from(Way::Down, 1), 4);
         assert_eq!(from(Way::Down, 5), 6);
         assert_eq!(from(Way::Down, 6), 6);
+        // With one more beside it, it is not the last that is left, and there is no row under it.
+        assert_eq!(Way::Down.from(6, 7, 3), 6);
         assert_eq!(from(Way::Up, 4), 1);
         assert_eq!(from(Way::Up, 2), 2);
         assert_eq!(from(Way::Right, 2), 3);
