@@ -36,6 +36,20 @@ pub(crate) struct StatsReceived {
     pub user: u64,
 }
 
+/// The word that a request is done, whatever came of it.
+#[repr(C, packed)]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CallCompleted {
+    /// The request.
+    pub call: u64,
+
+    /// What the answer to it is about.
+    pub kind: i32,
+
+    /// How many bytes the answer has.
+    pub length: u32,
+}
+
 /// The answer to a request to store the achievements and statistics of the player.
 #[repr(C, packed)]
 #[derive(Debug, Clone, Copy)]

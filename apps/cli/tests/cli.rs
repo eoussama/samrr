@@ -494,3 +494,23 @@ fn lists_games_in_the_order_that_is_asked_for() {
         );
     }
 }
+
+#[test]
+fn says_how_many_players_have_an_achievement() {
+    let steam = FakeSteam::new(&[FakeApp::game(10, "Lantern Keep")
+        .with_achievement(FakeAchievement::new("LAMP", "First light", "Light a lamp").had_by(4.26))
+        .with_achievement(FakeAchievement::new("NEW", "New", ""))]);
+
+    let shown = succeed(&steam, &["show", "10"]);
+    assert!(
+        shown.contains("Light a lamp (4.3% of players)\n"),
+        "{shown}"
+    );
+    assert!(shown.contains("NEW  New\n"), "{shown}");
+
+    let table = succeed(&steam, &["show", "10", "--csv"]);
+    assert!(
+        table.contains("\nAchievement,LAMP,First light,Light a lamp,no,,4.3,"),
+        "{table}"
+    );
+}

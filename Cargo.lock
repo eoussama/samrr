@@ -6508,6 +6508,7 @@ dependencies = [
  "samrr-agent",
  "samrr-backup",
  "samrr-core",
+ "samrr-export",
  "samrr-fake-steam",
  "samrr-history",
  "samrr-library",
@@ -6557,6 +6558,7 @@ dependencies = [
  "samrr-agent",
  "samrr-backup",
  "samrr-core",
+ "samrr-export",
  "samrr-fake-steam",
  "samrr-history",
  "samrr-library",
@@ -6585,6 +6587,14 @@ dependencies = [
  "samrr-pictures",
  "samrr-storage",
  "tempfile",
+]
+
+[[package]]
+name = "samrr-export"
+version = "0.3.0"
+dependencies = [
+ "jiff 1.1.1",
+ "samrr-core",
 ]
 
 [[package]]

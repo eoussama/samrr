@@ -2550,3 +2550,67 @@ fn says_when_there_is_nothing_to_know_about_a_game(cx: &mut TestAppContext) {
     assert_eq!(samrr.text("AppID"), KEEP.to_string());
     assert!(!samrr.is_there("Developer"));
 }
+
+/// A game of whose achievements it is known how many players have them, but for one.
+fn rare() -> FakeSteam {
+    let one = |id: &str| FakeAchievement::new(id, id, "");
+
+    FakeSteam::new(&[FakeApp::game(KEEP, "Lantern Keep")
+        .with_achievement(one("Common").had_by(81.))
+        .with_achievement(one("Unknown"))
+        .with_achievement(one("Rare").had_by(0.44))])
+}
+
+#[gpui_kit::test]
+fn says_how_many_players_have_an_achievement(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, rare(), computer());
+    samrr.open_game(KEEP);
+    samrr.wait_until(|main, cx| {
+        let editor = main.game().unwrap().read(cx).editor().unwrap();
+
+        editor.game().achievements[0].rarity.is_some()
+    });
+    let players =
+        |samrr: &mut Samrr<'_>| [0, 1, 2].map(|place: usize| samrr.text(("rarity", place)));
+    assert_eq!(players(&mut samrr), ["81.0%", "", "0.4%"]);
+
+    samrr.click("order");
+    samrr.click_label("Rarest first");
+    let tops = [2, 0, 1].map(|place: usize| samrr.find(("achievement", place)).bounds().top());
+    assert!(tops.is_sorted(), "{tops:?}");
+
+    // It is still known once something was stored, and there is no room for it everywhere.
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(players(&mut samrr), ["81.0%", "", "0.4%"]);
+    samrr.resize(900., 540.);
+    assert!(!samrr.is_there("players"));
+}
+
+#[gpui_kit::test]
+fn a_game_is_exported_as_a_table(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    let file = samrr.computer.path().join("keep.csv");
+
+    samrr.click("more");
+    samrr.click_label("Export as a table…");
+    samrr.answer_new_file(Some(file.clone()));
+    samrr.wait_for_notifications(1);
+    let table = fs::read_to_string(file).unwrap();
+    assert!(
+        table.contains("\nAchievement,LAMP,First light,Light a lamp,no,"),
+        "{table}"
+    );
+    assert!(
+        table.contains("\nStatistic,Lamps,Lamps lit,,,,,3"),
+        "{table}"
+    );
+
+    let nowhere = samrr.computer.path().join("no/keep.csv");
+    samrr.click("more");
+    samrr.click_label("Export as a table…");
+    samrr.answer_new_file(Some(nowhere));
+    samrr.wait_for_notifications(2);
+}

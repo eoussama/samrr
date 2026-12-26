@@ -54,6 +54,10 @@ pub(crate) enum Command {
         /// Print JSON instead of text
         #[arg(long)]
         json: bool,
+
+        /// Print a table with commas between its values instead of text
+        #[arg(long, conflicts_with = "json")]
+        csv: bool,
     },
 
     /// Unlock achievements of a game

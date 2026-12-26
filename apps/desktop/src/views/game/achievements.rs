@@ -5,6 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
@@ -16,7 +17,7 @@ use samrr_library::achievement_icon_url;
 use super::table::{GUARDED, ROW, bones, head, undo_button};
 use super::view::{GameView, is_wide};
 use crate::helpers::{
-    Clickable as _, bone, button, choice_button, date, notice, picture_frame, search_field,
+    Clickable as _, bone, button, choice_button, date, notice, picture_frame, search_field, spoken,
     text_bone,
 };
 use crate::services::{Picture, Pictures};
@@ -30,10 +31,11 @@ const STATUSES: [(AchievementStatus, &str); 4] = [
 ];
 
 /// The orders achievements can be shown in.
-const ORDERS: [(AchievementOrder, &str); 3] = [
+const ORDERS: [(AchievementOrder, &str); 4] = [
     (AchievementOrder::Game, "Game order"),
     (AchievementOrder::Name, "By name"),
     (AchievementOrder::Unlocked, "Unlocked last first"),
+    (AchievementOrder::Rarity, "Rarest first"),
 ];
 
 /// How wide a column is, with room to spare and without.
@@ -41,6 +43,9 @@ struct Column {
     wide: Pixels,
     narrow: Pixels,
 }
+
+/// How wide the column of how many players have an achievement is, where there is room for it.
+const PLAYERS: Pixels = px(56.);
 
 /// The column of where Steam has an achievement.
 const NOW: Column = Column {
@@ -299,6 +304,19 @@ impl GameView {
                     .on_click(cx.listener(|this, _, _, cx| this.select_shown(cx))),
             )
             .child(div().flex_1().min_w_0().child("Achievement"))
+            .when(wide, |head| {
+                head.child(
+                    div()
+                        .id("players")
+                        .test_support()
+                        .flex_none()
+                        .w(PLAYERS)
+                        .child("Players")
+                        .tooltip(|window, cx| {
+                            Tooltip::new("How many of all players have it").build(window, cx)
+                        }),
+                )
+            })
             .child(div().flex_none().w(NOW.width(wide)).child("In Steam now"))
             .child(
                 div()
@@ -352,6 +370,18 @@ impl GameView {
                     )
                     .child(self.render_description(place, &achievement, cx)),
             )
+            .when(wide, |row| {
+                let players = achievement.players().map_or_default(|it| it + "%");
+
+                row.child(
+                    spoken(("rarity", place), players)
+                        .test_support()
+                        .flex_none()
+                        .w(PLAYERS)
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground),
+                )
+            })
             .child(render_now(&achievement, wide, cx).w(NOW.width(wide)))
             .child(
                 self.render_after(place, &achievement, cx)
@@ -481,6 +511,14 @@ fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
                     .child(div().w(relative(0.6)).child(text_bone(row, px(12.))))
                     .child(text_bone(row + 3, px(10.))),
             )
+            .when(wide, |empty| {
+                empty.child(
+                    div()
+                        .flex_none()
+                        .w(PLAYERS)
+                        .child(text_bone(row + 4, px(10.))),
+                )
+            })
             .child(
                 div()
                     .flex_none()

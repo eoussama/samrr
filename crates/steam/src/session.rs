@@ -7,13 +7,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::abi::{
-    AppDataTable, AppsTable, ClientTable, GetInterface, GetStat, Interface, SetStat, StatsReceived,
-    StatsStored, UserStatsTable, UserTable, UtilsTable,
+    AppDataTable, AppsTable, CallCompleted, ClientTable, GetInterface, GetStat, Interface, SetStat,
+    StatsReceived, StatsStored, UserStatsTable, UserTable, UtilsTable,
 };
 use crate::consts::{
-    APP_DATA_LENGTH, APP_DATA_VERSION, APP_ID_ENV, APP_ID_MASK, APPS_VERSION, DEFAULT_LANGUAGE,
-    POLL_INTERVAL, RESULT_FAIL, RESULT_INVALID_PARAM, RESULT_OK, STATS_RECEIVED, STATS_STORED,
-    USER_STATS_VERSION, USER_VERSION, UTILS_VERSION,
+    APP_DATA_LENGTH, APP_DATA_VERSION, APP_ID_ENV, APP_ID_MASK, APPS_VERSION, CALL_COMPLETED,
+    DEFAULT_LANGUAGE, POLL_INTERVAL, RESULT_FAIL, RESULT_INVALID_PARAM, RESULT_OK, STATS_RECEIVED,
+    STATS_STORED, USER_STATS_VERSION, USER_VERSION, UTILS_VERSION,
 };
 use crate::errors::SteamError;
 use crate::helpers::{ClientLibrary, missing, owned_text, text_in};
@@ -307,6 +307,59 @@ impl Session {
         }
     }
 
+    /// How many of a hundred players of the app have each of some achievements, or `None` for those
+    /// of which Steam does not say so.
+    ///
+    /// Steam asks its servers for that. What it does not know once the time is up is as if nobody
+    /// had asked.
+    #[must_use]
+    pub fn percentages(&self, ids: &[String], timeout: Duration) -> Vec<Option<f32>> {
+        self.forget_callbacks();
+
+        // SAFETY: the method takes nothing but its object.
+        let call = unsafe {
+            (self
+                .user_stats
+                .table()
+                .request_global_achievement_percentages)(self.user_stats.this())
+        };
+        let deadline = Instant::now() + timeout;
+
+        loop {
+            let is_over = call == 0 || self.is_completed(call) || Instant::now() >= deadline;
+            let percentages: Vec<_> = ids.iter().map(|id| self.percentage(id)).collect();
+
+            if is_over || percentages.iter().any(Option::is_some) {
+                return percentages;
+            }
+
+            thread::sleep(POLL_INTERVAL);
+        }
+    }
+
+    /// How many of a hundred players have an achievement, when Steam knows that already.
+    fn percentage(&self, id: &str) -> Option<f32> {
+        let read = self.user_stats.table().get_achievement_achieved_percent;
+
+        self.stat(read, id)
+            .filter(|percent| (0. ..=100.).contains(percent))
+    }
+
+    /// Whether Steam says that a request is done.
+    fn is_completed(&self, call: u64) -> bool {
+        let mut is_completed = false;
+
+        self.connection
+            .library
+            .for_each_callback(self.connection.pipe, |kind, data| {
+                let of = (kind == CALL_COMPLETED).then(|| read::<CallCompleted>(data));
+
+                is_completed |= of.flatten().is_some_and(|done| done.call == call);
+            });
+
+        is_completed
+    }
+
     /// Let go of everything Steam has said that nobody waited for.
     ///
     /// Every request does this first, so that an answer to an earlier one is not taken for its
@@ -396,6 +449,7 @@ fn read<T: Callback>(data: &[u8]) -> Option<T> {
 /// What a callback says, which holds nothing but numbers.
 trait Callback: Copy {}
 
+impl Callback for CallCompleted {}
 impl Callback for StatsReceived {}
 impl Callback for StatsStored {}
 

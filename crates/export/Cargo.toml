@@ -1,0 +1,17 @@
+[package]
+name = "samrr-export"
+description = "Where a player stands with a game, as a table for other programs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+samrr-core.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true

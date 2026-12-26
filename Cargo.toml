@@ -15,6 +15,7 @@ publish = false
 samrr-agent = { path = "crates/agent" }
 samrr-backup = { path = "crates/backup" }
 samrr-core = { path = "crates/core" }
+samrr-export = { path = "crates/export" }
 samrr-fake-steam = { path = "crates/fake-steam" }
 samrr-history = { path = "crates/history" }
 samrr-keyvalues = { path = "crates/keyvalues" }

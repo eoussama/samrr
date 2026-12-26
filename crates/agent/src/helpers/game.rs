@@ -184,6 +184,7 @@ fn achievement(session: &Session, definition: AchievementDefinition) -> Option<A
         hidden: definition.hidden,
         unlocked: state.unlocked,
         unlocked_at: state.unlocked_at,
+        rarity: None,
         icon: definition.icon,
         icon_locked: definition.icon_locked,
     })

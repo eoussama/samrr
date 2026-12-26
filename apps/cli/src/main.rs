@@ -38,7 +38,7 @@ fn run(command: Command) -> Result<(), Failure> {
             sort,
             json,
         } => commands::games(search, all, sort, json),
-        Command::Show { app_id, json } => commands::show(app_id, json),
+        Command::Show { app_id, json, csv } => commands::show(app_id, json, csv),
         Command::Unlock(which) => commands::change(&which, true, true),
         Command::Lock { which, yes } => commands::change(&which, false, yes),
         Command::SetStat { app_id, id, value } => commands::set_stat(app_id, &id, &value),

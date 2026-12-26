@@ -98,6 +98,7 @@ impl GameView {
                     .separator()
                     .item(row("Back up…", Self::back_up))
                     .item(row("Restore a backup…", Self::restore))
+                    .item(row("Export as a table…", Self::export))
                     .item(row("History", |this, window, cx| {
                         open_history(Some(&this.app), window, cx);
                     }))

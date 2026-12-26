@@ -123,6 +123,21 @@ impl Agent {
         }
     }
 
+    /// Ask how many of a hundred players have each achievement of a game, in the order of the game.
+    /// What Steam does not know in a while is left open.
+    ///
+    /// # Errors
+    ///
+    /// An [`AgentError`] when the agent ended.
+    pub fn percentages(&mut self, game: &Game) -> Result<Vec<Option<f32>>, AgentError> {
+        let ids = game.achievements.iter().map(|it| it.id.clone()).collect();
+
+        match self.ask(&Request::Percentages(ids)) {
+            Ok(Response::Percentages(percentages)) => Ok(percentages),
+            other => Err(unexpected(other)),
+        }
+    }
+
     /// Make sure that an account is still the one that is signed in, before something is done that
     /// was decided about that one.
     ///

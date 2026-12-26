@@ -13,6 +13,7 @@
 //   achievement  <app> <name> <0 or 1> <unlock time>
 //   int          <app> <name> <value>
 //   float        <app> <name> <value>
+//   percent      <app> <name> <how many of a hundred players have it>
 //
 // What is stored is written back to it, so that the next program to load the client finds it.
 #include "interfaces.h"
@@ -67,6 +68,9 @@ struct Stats {
     std::map<std::string, Achievement> achievements;
     std::map<std::string, int32_t> integers;
     std::map<std::string, float> floats;
+
+    // How many of a hundred players have each achievement.
+    std::map<std::string, float> percentages;
 };
 
 struct State {
@@ -81,6 +85,10 @@ struct State {
 State g_state;
 Stats g_current;
 bool g_received = false;
+
+// The request for the percentages of all players, and whether its answer came.
+constexpr SteamAPICall kPercentagesCall = 77;
+bool g_has_percentages = false;
 
 // Something the client says, and when it did.
 struct Callback {
@@ -180,6 +188,8 @@ State read_state() {
                 static_cast<int32_t>(std::strtol(fields[3].c_str(), nullptr, 10));
         } else if (kind == "float" && fields.size() == 4) {
             state.stats[app].floats[fields[2]] = std::strtof(fields[3].c_str(), nullptr);
+        } else if (kind == "percent" && fields.size() == 4) {
+            state.stats[app].percentages[fields[2]] = std::strtof(fields[3].c_str(), nullptr);
         }
     }
 
@@ -212,6 +222,9 @@ void save_state() {
         }
         for (const auto& [name, value] : stats.floats) {
             file << "float\t" << app << "\t" << name << "\t" << value << "\n";
+        }
+        for (const auto& [name, value] : stats.percentages) {
+            file << "percent\t" << app << "\t" << name << "\t" << value << "\n";
         }
     }
 }
@@ -386,6 +399,51 @@ public:
         }
         set_pending(true);
         return StoreStats();
+    }
+
+    SteamAPICall FindOrCreateLeaderboard(const char*, int, int) override { return 0; }
+    SteamAPICall FindLeaderboard(const char*) override { return 0; }
+    const char* GetLeaderboardName(uint64_t) override { return ""; }
+    int GetLeaderboardEntryCount(uint64_t) override { return 0; }
+    int GetLeaderboardSortMethod(uint64_t) override { return 0; }
+    int GetLeaderboardDisplayType(uint64_t) override { return 0; }
+    SteamAPICall DownloadLeaderboardEntries(uint64_t, int, int, int) override { return 0; }
+
+    SteamAPICall DownloadLeaderboardEntriesForUsers(uint64_t, SteamId*, int) override { return 0; }
+
+    bool GetDownloadedLeaderboardEntry(uint64_t, int, void*, int32_t*, int) override {
+        return false;
+    }
+
+    SteamAPICall UploadLeaderboardScore(uint64_t, int, int32_t, const int32_t*, int) override {
+        return 0;
+    }
+
+    SteamAPICall AttachLeaderboardUGC(uint64_t, uint64_t) override { return 0; }
+    SteamAPICall GetNumberOfCurrentPlayers() override { return 0; }
+
+    // Without an answer, what is asked for next is as unknown as before.
+    SteamAPICall RequestGlobalAchievementPercentages() override {
+        if (has("no-percentages")) {
+            return 0;
+        }
+        if (!has("silent-percentages")) {
+            // Another request is done before this one is.
+            tell_half(CallCompleted{kPercentagesCall, 1110, 12});
+            tell(CallCompleted{kPercentagesCall + 1, 1110, 12});
+            tell(CallCompleted{kPercentagesCall, 1110, 12});
+        }
+        return kPercentagesCall;
+    }
+
+    int GetMostAchievedAchievementInfo(char*, uint32_t, float*, bool*) override { return -1; }
+
+    int GetNextMostAchievedAchievementInfo(int, char*, uint32_t, float*, bool*) override {
+        return -1;
+    }
+
+    bool GetAchievementAchievedPercent(const char* name, float* percent) override {
+        return g_has_percentages && read(g_current.percentages, name, percent);
     }
 
 private:
@@ -590,6 +648,15 @@ EXPORT bool Steam_BGetCallback(HSteamPipe pipe, CallbackMessage* message, SteamA
 
 EXPORT void Steam_FreeLastCallback(HSteamPipe pipe) {
     if (pipe == kPipe && g_callback_taken) {
+        // What it was asked for is there once it said so, and not before.
+        const Callback& callback = g_callbacks.front();
+        if (callback.kind == CallCompleted::kKind &&
+            callback.bytes.size() == sizeof(CallCompleted)) {
+            CallCompleted completed{};
+            std::memcpy(&completed, callback.bytes.data(), sizeof(completed));
+            g_has_percentages |= completed.call == kPercentagesCall;
+        }
+
         g_callbacks.pop_front();
         g_callback_taken = false;
     }

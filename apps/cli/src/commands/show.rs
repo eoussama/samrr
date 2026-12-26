@@ -1,16 +1,21 @@
 //! Printing where the player stands with a game.
 
 use samrr_core::{Achievement, Game, Stat, StatRules};
+use samrr_export::table;
 
 use super::{connect, print};
 use crate::failure::Failure;
 
 /// Print the achievements and statistics of a game.
-pub(crate) fn show(app_id: u32, json: bool) -> Result<(), Failure> {
-    let game = connect(Some(app_id))?.load()?;
+pub(crate) fn show(app_id: u32, json: bool, csv: bool) -> Result<(), Failure> {
+    let mut agent = connect(Some(app_id))?;
+    let mut game = agent.load()?;
+    game.set_rarity(&agent.percentages(&game)?);
 
     print(&if json {
         super::json(&game)?
+    } else if csv {
+        table(&game)
     } else {
         game_text(&game)
     })
@@ -49,6 +54,12 @@ fn achievement_line(achievement: &Achievement) -> String {
     } else if !achievement.description.is_empty() {
         line += ": ";
         line += &achievement.description;
+    }
+
+    if let Some(players) = achievement.players() {
+        line += " (";
+        line += &players;
+        line += "% of players)";
     }
 
     if achievement.protected {

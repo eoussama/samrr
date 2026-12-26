@@ -382,6 +382,7 @@ impl GameView {
                 self.stored = done.or(before.filter(|_| self.account == Some(account)));
                 self.account = Some(account);
                 self.show(outcome.game, cx);
+                self.ask_rarity(cx);
             }
             Err(error) => {
                 // It is done, so nothing of it is left to store, and what is shown is of before.
@@ -399,8 +400,43 @@ impl GameView {
         }
     }
 
+    /// Ask how many players have each achievement, unless that is known. It is no task: whoever
+    /// waits for nothing else goes on meanwhile, and where nobody knows nothing is said.
+    fn ask_rarity(&self, cx: &mut Context<Self>) {
+        let game = self.editor.as_ref().map(|editor| editor.game().clone());
+        let is_open = |game: &Game| {
+            !game.achievements.is_empty() && game.achievements.iter().all(|it| it.rarity.is_none())
+        };
+        let Some(mut game) = game.filter(is_open) else {
+            return;
+        };
+        let connection = self.connection.clone();
+
+        cx.spawn(async move |this, cx| {
+            let answer = ask(connection, move |agent: &mut Agent| {
+                game.set_rarity(&agent.percentages(&game)?);
+
+                Ok(game)
+            })
+            .await;
+
+            // When the game was closed meanwhile, there is nobody to tell.
+            let _ = this.update(cx, |this, cx| {
+                if let Ok(game) = answer {
+                    this.edit(|editor| editor.take_rarity_of(&game));
+                    this.refresh(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Show a game with nothing changed.
-    fn show(&mut self, game: Game, cx: &mut Context<Self>) {
+    fn show(&mut self, mut game: Game, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            game.take_rarity_of(editor.game());
+        }
+
         if self.editor.is_none() && game.achievements.is_empty() {
             self.page = Page::Stats;
         }

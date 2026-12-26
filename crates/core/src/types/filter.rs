@@ -29,6 +29,10 @@ pub enum AchievementOrder {
 
     /// When they were unlocked, the latest first, with those that never were at the end.
     Unlocked,
+
+    /// How many players have them, the fewest first, with those of which that is not known at the
+    /// end.
+    Rarity,
 }
 
 /// Which achievements are shown, and in what order.

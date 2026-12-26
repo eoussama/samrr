@@ -116,3 +116,43 @@ fn orders_by_name_and_by_when_they_were_unlocked() {
     assert_eq!(by(AchievementOrder::Name), [3, 1, 2, 0]);
     assert_eq!(by(AchievementOrder::Unlocked), [2, 0, 3, 1]);
 }
+
+#[test]
+fn the_rarest_come_first_and_the_unknown_last() {
+    let mut game = editor().game().clone();
+    game.set_rarity(&[Some(81.), None, Some(0.44), Some(140.)]);
+    let filter = AchievementFilter {
+        order: AchievementOrder::Rarity,
+        ..AchievementFilter::default()
+    };
+
+    assert_eq!(
+        visible_achievements(&Editor::new(game.clone()), &filter),
+        [2, 0, 3, 1]
+    );
+    let players: Vec<_> = game.achievements.iter().map(Achievement::players).collect();
+    let players: Vec<_> = players.iter().map(Option::as_deref).collect();
+    // More than all of them is all of them.
+    assert_eq!(players, [Some("81.0"), None, Some("0.4"), Some("100.0")]);
+}
+
+#[test]
+fn takes_over_what_is_known_of_the_same_game() {
+    let mut known = editor().game().clone();
+    known.set_rarity(&[Some(81.), None, Some(5.)]);
+    known.achievements.remove(0);
+
+    let mut later = Editor::new(editor().game().clone());
+    later.take_rarity_of(&known);
+    let rarity: Vec<_> = later
+        .game()
+        .achievements
+        .iter()
+        .map(|it| it.rarity)
+        .collect();
+    assert_eq!(rarity, [None, None, Some(50), None]);
+
+    // What is known stays when the other knows less.
+    later.take_rarity_of(editor().game());
+    assert_eq!(later.game().achievements[2].rarity, Some(50));
+}

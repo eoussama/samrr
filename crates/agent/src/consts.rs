@@ -12,6 +12,9 @@ pub(crate) const MARKER: &str = "@samrr ";
 /// How long Steam is given to answer. It may have to ask its servers.
 pub(crate) const STEAM_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// How long Steam is given to ask its servers what all players have, which can be done without.
+pub(crate) const PERCENTAGES_TIMEOUT: Duration = Duration::from_secs(4);
+
 /// How often an agent that is asked nothing lets go of what Steam says.
 pub(crate) const IDLE_INTERVAL: Duration = Duration::from_millis(500);
 

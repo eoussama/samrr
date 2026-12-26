@@ -23,9 +23,13 @@ const BRIEF: Duration = Duration::from_millis(50);
 fn apps() -> [FakeApp; 2] {
     [
         FakeApp::game(APP, "Lantern Keep")
-            .with_achievement(FakeAchievement::new("ACH_LOCKED", "Locked", ""))
+            .with_achievement(FakeAchievement::new("ACH_LOCKED", "Locked", "").had_by(12.5))
             .with_achievement(FakeAchievement::new("ACH_UNLOCKED", "Unlocked", "").unlocked(12_345))
-            .with_achievement(FakeAchievement::new("ACH_TIMELESS", "Timeless", "").unlocked(0))
+            .with_achievement(
+                FakeAchievement::new("ACH_TIMELESS", "Timeless", "")
+                    .unlocked(0)
+                    .had_by(900.),
+            )
             .with_stat(FakeStat::new("Games", "Games", FakeStatValue::Integer(-3)))
             .with_stat(FakeStat::new("Feet", "Feet", FakeStatValue::Float(1.25))),
         FakeApp::game(9_000_020, "Tidebreaker").not_owned(),
@@ -510,4 +514,38 @@ fn lets_go_of_the_client_once_it_is_done() {
             }
         },
     );
+}
+
+/// Three achievements to ask about: one that so many players have, one of which nobody knows, and
+/// one of which something is said that cannot be.
+fn asked() -> [String; 3] {
+    ["ACH_LOCKED", "ACH_UNLOCKED", "ACH_TIMELESS"].map(str::to_owned)
+}
+
+#[test]
+fn knows_how_many_players_have_an_achievement() {
+    let test = "knows_how_many_players_have_an_achievement";
+
+    with_session(test, Some(APP), &[], |session| {
+        session.receive_stats(PATIENT).unwrap();
+
+        assert_eq!(
+            session.percentages(&asked(), PATIENT),
+            [Some(12.5), None, None],
+        );
+    });
+}
+
+#[test]
+fn goes_on_when_nobody_says_how_many_players_have_an_achievement() {
+    let test = "goes_on_when_nobody_says_how_many_players_have_an_achievement";
+
+    // One client does not take the request, and never answers the other.
+    for option in ["no-percentages", "silent-percentages"] {
+        with_session(test, Some(APP), &[option], |session| {
+            session.receive_stats(PATIENT).unwrap();
+
+            assert_eq!(session.percentages(&asked(), BRIEF), [None; 3]);
+        });
+    }
 }

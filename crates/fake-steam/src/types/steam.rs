@@ -164,6 +164,13 @@ fn state_file(apps: &[FakeApp], options: &[&str]) -> String {
                 &mut state,
                 format_args!("achievement\t{id}\t{name}\t{achieved}\t{time}"),
             );
+
+            if let Some(percentage) = achievement.percentage {
+                line(
+                    &mut state,
+                    format_args!("percent\t{id}\t{name}\t{percentage}"),
+                );
+            }
         }
 
         for stat in &app.stats {

@@ -22,7 +22,7 @@ mod user_stats;
 mod utils;
 
 pub(crate) use apps::{AppDataTable, AppsTable};
-pub(crate) use callback::{CallbackMessage, StatsReceived, StatsStored};
+pub(crate) use callback::{CallCompleted, CallbackMessage, StatsReceived, StatsStored};
 pub(crate) use client::{ClientTable, GetInterface};
 pub(crate) use interface::{Interface, This, Unused};
 pub(crate) use library::{CreateInterface, FreeLastCallback, GetCallback};

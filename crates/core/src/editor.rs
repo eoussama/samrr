@@ -38,6 +38,12 @@ impl Editor {
         &self.game
     }
 
+    /// Take over from the same game at another time how many players have each achievement, which
+    /// is no change.
+    pub fn take_rarity_of(&mut self, game: &Game) {
+        self.game.take_rarity_of(game);
+    }
+
     /// Whether an achievement is unlocked, with the changes. One that is not there is not.
     #[must_use]
     pub fn is_unlocked(&self, place: usize) -> bool {

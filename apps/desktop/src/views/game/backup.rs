@@ -1,4 +1,4 @@
-//! Keeping where the player stands with the game in a file, and going back there.
+//! Files of where the player stands with the game: a backup, the way back there, and a table.
 
 use std::fmt::Display;
 use std::path::Path;
@@ -7,6 +7,8 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{Context, PathPromptOptions, Window};
 use samrr_backup::{Backup, BackupError, Restored};
+use samrr_export::table;
+use samrr_storage::write_whole;
 
 use super::view::GameView;
 use crate::helpers::{count, date, day_of_today, documents, file_name, now};
@@ -33,7 +35,28 @@ impl GameView {
 
         Self::save_as(
             &name,
-            move |path| backup.save(path).map_err(|error| error.to_string()),
+            move |path| backup.save(path).map_err(|error| wrong_with(&error)),
+            window,
+            cx,
+        );
+    }
+
+    /// Ask for a file, and write the achievements and the statistics to it as a table, as they are
+    /// in Steam.
+    pub(super) fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = &self.editor else {
+            return;
+        };
+
+        let table = table(editor.game());
+        let name = file_name(&self.app.name, &day_of_today(), "csv");
+
+        Self::save_as(
+            &name,
+            move |path| {
+                write_whole(path, table.as_bytes())
+                    .map_err(|error| format!("The table could not be saved: {error}"))
+            },
             window,
             cx,
         );

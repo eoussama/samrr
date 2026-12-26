@@ -69,6 +69,28 @@ public:
     virtual bool GetUserAchievementAndUnlockTime(
         SteamId user, const char* name, bool* achieved, uint32_t* time) = 0;
     virtual bool ResetAllStats(bool achievements_too) = 0;
+    virtual SteamAPICall FindOrCreateLeaderboard(const char* name, int sort, int display) = 0;
+    virtual SteamAPICall FindLeaderboard(const char* name) = 0;
+    virtual const char* GetLeaderboardName(uint64_t board) = 0;
+    virtual int GetLeaderboardEntryCount(uint64_t board) = 0;
+    virtual int GetLeaderboardSortMethod(uint64_t board) = 0;
+    virtual int GetLeaderboardDisplayType(uint64_t board) = 0;
+    virtual SteamAPICall DownloadLeaderboardEntries(
+        uint64_t board, int request, int start, int end) = 0;
+    virtual SteamAPICall DownloadLeaderboardEntriesForUsers(
+        uint64_t board, SteamId* users, int count) = 0;
+    virtual bool GetDownloadedLeaderboardEntry(
+        uint64_t entries, int index, void* entry, int32_t* details, int length) = 0;
+    virtual SteamAPICall UploadLeaderboardScore(
+        uint64_t board, int method, int32_t score, const int32_t* details, int length) = 0;
+    virtual SteamAPICall AttachLeaderboardUGC(uint64_t board, uint64_t content) = 0;
+    virtual SteamAPICall GetNumberOfCurrentPlayers() = 0;
+    virtual SteamAPICall RequestGlobalAchievementPercentages() = 0;
+    virtual int GetMostAchievedAchievementInfo(
+        char* name, uint32_t length, float* percent, bool* achieved) = 0;
+    virtual int GetNextMostAchievedAchievementInfo(
+        int previous, char* name, uint32_t length, float* percent, bool* achieved) = 0;
+    virtual bool GetAchievementAchievedPercent(const char* name, float* percent) = 0;
 };
 
 class IAppData {
@@ -147,6 +169,14 @@ struct StatsReceived {
     uint64_t game;
     int result;
     SteamId user;
+};
+
+struct CallCompleted {
+    static constexpr int kKind = 703;
+
+    uint64_t call;
+    int kind;
+    uint32_t length;
 };
 
 struct StatsStored {

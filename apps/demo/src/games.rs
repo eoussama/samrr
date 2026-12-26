@@ -142,10 +142,14 @@ fn lantern_keep() -> FakeApp {
             reviews: 94,
         });
 
+    // The further one is down the list, the fewer players have it.
+    let mut percentage = 88.4;
+
     for (name, description, unlocked_at) in ACHIEVEMENTS {
         let id = format!("ACH_{}", name.to_uppercase().replace(['\'', ' '], "_"));
-        let mut achievement = FakeAchievement::new(&id, name, description);
+        let mut achievement = FakeAchievement::new(&id, name, description).had_by(percentage);
         achievement.unlocked_at = unlocked_at;
+        percentage *= 0.81;
 
         game.achievements.push(match name {
             "What the Cellar Kept" | "The Other Keeper" => achievement.hidden(),

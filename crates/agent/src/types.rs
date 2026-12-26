@@ -65,6 +65,9 @@ pub(crate) enum Request {
     /// Where the player stands with the game the agent runs as.
     Load,
 
+    /// How many of a hundred players have each of these achievements of it.
+    Percentages(Vec<String>),
+
     /// To store changes to it.
     Store(Changes),
 
@@ -91,6 +94,9 @@ pub(crate) enum Response {
 
     /// What there is to know about the app that was asked for.
     Details(Details),
+
+    /// How many of a hundred players have each achievement that was asked about, in that order.
+    Percentages(Vec<Option<f32>>),
 
     /// Where the player stands with the game, after whatever was asked for.
     Game(Game),

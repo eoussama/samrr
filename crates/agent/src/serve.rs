@@ -10,7 +10,7 @@ use samrr_library::{Library, app_details, describe_app, list_apps};
 use samrr_locate::{SteamInstall, find_install};
 use samrr_steam::Session;
 
-use crate::consts::{IDLE_INTERVAL, PATIENCE, PATIENCE_ENV};
+use crate::consts::{IDLE_INTERVAL, PATIENCE, PATIENCE_ENV, PERCENTAGES_TIMEOUT};
 use crate::errors::{AgentError, AgentErrorKind};
 use crate::helpers::{SteamAccount, decode, encode, load, reset, store};
 use crate::types::{AccountInfo, AppListing, Request, Response};
@@ -128,6 +128,12 @@ fn answer(
             .map(Response::Details)
             .ok_or_else(|| not_owned(app_id)),
         Request::Load => load(session, install).map(Response::Game),
+        Request::Percentages(ids) => Ok(Response::Percentages(if session.is_online() {
+            session.percentages(&ids, PERCENTAGES_TIMEOUT)
+        } else {
+            // They come from the servers of Steam, and nobody has to wait for that.
+            vec![None; ids.len()]
+        })),
         Request::Store(changes) => store(session, install, &changes).map(Response::Stored),
         Request::Reset { achievements_too } => {
             reset(session, install, achievements_too).map(Response::Game)

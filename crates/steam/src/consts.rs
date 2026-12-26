@@ -33,6 +33,9 @@ pub(crate) const APP_DATA_VERSION: &CStr = c"STEAMAPPS_INTERFACE_VERSION001";
 /// The version of the interface that knows which app a program runs as.
 pub(crate) const UTILS_VERSION: &CStr = c"SteamUtils005";
 
+/// The callback that says a request is done.
+pub(crate) const CALL_COMPLETED: i32 = 703;
+
 /// The callback that says the achievements and statistics of a player were received.
 pub(crate) const STATS_RECEIVED: i32 = 1101;
 

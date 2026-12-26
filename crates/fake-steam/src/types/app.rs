@@ -143,6 +143,9 @@ pub struct FakeAchievement {
 
     /// When it was unlocked, or `None` while it is locked.
     pub unlocked_at: Option<u32>,
+
+    /// How many of a hundred players have it, when Steam says so.
+    pub percentage: Option<f32>,
 }
 
 impl FakeAchievement {
@@ -162,6 +165,15 @@ impl FakeAchievement {
     pub fn unlocked(self, time: u32) -> Self {
         Self {
             unlocked_at: Some(time),
+            ..self
+        }
+    }
+
+    /// The same achievement, which so many of a hundred players have.
+    #[must_use]
+    pub fn had_by(self, percentage: f32) -> Self {
+        Self {
+            percentage: Some(percentage),
             ..self
         }
     }

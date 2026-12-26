@@ -35,6 +35,9 @@ pub fn visible_achievements(editor: &Editor, filter: &AchievementFilter) -> Vec<
 
             Reverse((achievement.unlocked, achievement.unlocked_at))
         }),
+        AchievementOrder::Rarity => {
+            places.sort_by_key(|place| achievements[*place].rarity.unwrap_or(u16::MAX));
+        }
     }
 
     places
