@@ -16,7 +16,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/dark.webp">
-  <img src="./assets/screenshots/light.webp" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
+  <img src="./assets/screenshots/light.webp" alt="Samrr with Bongo Cat open: its achievements in a table with how many players have each and the day it was unlocked, and beside it two changes that are not stored yet">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/library-dark.webp">
+  <img src="./assets/screenshots/library-light.webp" alt="The first page of Samrr: the games of the account with their pictures, and over them a search, the kinds that are shown, and their order">
 </picture>
 
 ## Description
