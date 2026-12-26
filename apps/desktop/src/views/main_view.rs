@@ -18,6 +18,7 @@ use samrr_storage::StorageError;
 
 use super::disclaimer::show_disclaimer;
 use super::game::{GameView, is_wide};
+use super::history::open_history;
 use super::library::{LibraryView, OpenApp};
 use super::settings::open_settings;
 use crate::actions::{
@@ -323,7 +324,17 @@ impl MainView {
                     .child(logo(px(20.)))
                     .child(div().text_sm().font_medium().child("Samrr"))
                     .into_any_element(),
-                None,
+                // That of a game that is open is among what can be done with it.
+                Some(
+                    button("history")
+                        .ghost()
+                        .small()
+                        .icon(IconName::RotateCcwClock)
+                        .tooltip("What Samrr changed in Steam")
+                        .accessibility_label("History")
+                        .on_click(|_, window, cx| open_history(None, window, cx))
+                        .into_any_element(),
+                ),
             ),
         };
 

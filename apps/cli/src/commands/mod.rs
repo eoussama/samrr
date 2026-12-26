@@ -4,6 +4,7 @@ mod backup;
 mod change;
 mod doctor;
 mod games;
+mod history;
 mod show;
 
 use std::io::{self, ErrorKind, Write};
@@ -15,6 +16,7 @@ pub(crate) use backup::{back_up, restore};
 pub(crate) use change::{change, reset, set_stat};
 pub(crate) use doctor::doctor;
 pub(crate) use games::games;
+pub(crate) use history::history;
 pub(crate) use show::show;
 
 use crate::failure::Failure;

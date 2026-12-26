@@ -11,16 +11,18 @@ pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
 
 /// The day of a time in seconds since 1970, where the player is.
 pub(crate) fn date(seconds: impl Into<i64>) -> String {
-    date_in(seconds.into(), TimeZone::system())
+    written(seconds.into(), "%-d %b %Y", TimeZone::system())
 }
 
-/// The day of a time in seconds since 1970, in a time zone.
-fn date_in(seconds: i64, zone: TimeZone) -> String {
-    Timestamp::from_second(seconds).map_or_default(|time| {
-        time.to_zoned_datetime(zone)
-            .strftime("%-d %b %Y")
-            .to_string()
-    })
+/// A time in seconds since 1970, written like `format` in a time zone.
+fn written(seconds: i64, format: &str, zone: TimeZone) -> String {
+    Timestamp::from_second(seconds)
+        .map_or_default(|time| time.to_zoned_datetime(zone).strftime(format).to_string())
+}
+
+/// The day and the time of a time in seconds since 1970, where the player is.
+pub(crate) fn moment(seconds: i64) -> String {
+    written(seconds, "%-d %b %Y, %H:%M", TimeZone::system())
 }
 
 /// The time in seconds since 1970.
@@ -63,12 +65,13 @@ mod tests {
     fn a_day_is_the_one_where_the_player_is() {
         let new_year = 1_735_689_600;
 
-        assert_eq!(date_in(new_year, TimeZone::UTC), "1 Jan 2025");
+        assert_eq!(written(new_year, "%-d %b %Y", TimeZone::UTC), "1 Jan 2025");
         assert!(date(new_year + 7 * 86_400).ends_with("Jan 2025"));
         assert_eq!(
-            date_in(new_year, TimeZone::fixed(jiff::tz::offset(-1))),
+            written(new_year, "%-d %b %Y", TimeZone::fixed(jiff::tz::offset(-1))),
             "31 Dec 2024"
         );
+        assert!(moment(new_year + 7 * 86_400).contains("Jan 2025, "));
     }
 
     #[test]

@@ -409,7 +409,7 @@ fn a_picture_that_does_not_go_along_stays_where_it_was() {
     save(&beside);
     // It is brought under another name first, and here nothing can have that one.
     let pictures = memory.path().join(DATA_FOLDER).join("pictures");
-    fs::create_dir_all(pictures.join("a.part")).unwrap();
+    fs::create_dir_all(pictures.join(".a.jpg.samrr-part")).unwrap();
 
     let moved = beside
         .move_to(Place::Folder(memory.path().to_owned()))
@@ -489,11 +489,11 @@ fn a_file_stays_as_it_was_when_the_new_one_cannot_be_written() {
     assert_eq!(read(&file), "first");
 
     // It is written under another name first, and here nothing can have that one.
-    fs::create_dir(computer.path("app/note.part")).unwrap();
+    fs::create_dir(computer.path("app/.note.json.samrr-part")).unwrap();
     assert!(write_whole(&file, b"second").is_err());
     assert_eq!(read(&file), "first");
 
-    fs::remove_dir(computer.path("app/note.part")).unwrap();
+    fs::remove_dir(computer.path("app/.note.json.samrr-part")).unwrap();
     write_whole(&file, b"second").unwrap();
     assert_eq!(read(&file), "second");
     assert_eq!(computer.files(), ["app/note.json"]);
@@ -525,7 +525,7 @@ fn nothing_is_written_through_a_link_that_somebody_left() {
     let computer = Computer::new();
     let elsewhere = computer.path("elsewhere");
     fs::write(&elsewhere, "not ours").unwrap();
-    std::os::unix::fs::symlink(&elsewhere, computer.path("app/note.part")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, computer.path("app/.note.json.samrr-part")).unwrap();
 
     std::os::unix::fs::symlink(&elsewhere, computer.path("app").join(probe())).unwrap();
 
@@ -574,4 +574,39 @@ fn nothing_is_taken_along_through_a_link_that_somebody_left() {
     symlink(&private, there.folder()).unwrap();
     nothing_moved(&there.move_to(Place::Profile).unwrap());
     assert_eq!(read(&private.join("pictures/mine")), "mine");
+}
+
+#[test]
+fn the_history_goes_along_and_joins_the_one_that_is_there() {
+    let computer = Computer::new();
+    let storage = Storage::open(computer.homes());
+    fs::write(storage.history(), "new\n").unwrap();
+
+    let profile = storage.move_to(Place::Profile).unwrap();
+    assert_eq!(read(&profile.history()), "\nnew\n");
+    assert!(!storage.history().exists());
+
+    // Another copy of Samrr left one where this one goes back to.
+    fs::create_dir_all(storage.folder()).unwrap();
+    fs::write(storage.history(), "old\n").unwrap();
+    let back = profile.move_to(Place::Program).unwrap();
+    assert_eq!(read(&back.history()), "old\n\n\nnew\n");
+    assert!(!profile.history().exists());
+}
+
+#[test]
+fn says_when_the_history_does_not_go_along() {
+    let computer = Computer::new();
+    let storage = Storage::open(computer.homes());
+    fs::write(storage.history(), "new\n").unwrap();
+
+    // Something with its name is where it is to go.
+    let chosen = computer.path("chosen");
+    fs::create_dir_all(chosen.join(DATA_FOLDER).join("history.jsonl")).unwrap();
+
+    assert!(matches!(
+        storage.move_to(Place::Folder(chosen)),
+        Err(StorageError::NotWritable { .. })
+    ));
+    assert_eq!(read(&storage.history()), "new\n");
 }

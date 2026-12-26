@@ -13,6 +13,9 @@ pub(crate) const PROFILE_NOTE_FILE: &str = "location.json";
 /// The settings.
 pub(crate) const SETTINGS_FILE: &str = "settings.json";
 
+/// What was changed in Steam, an entry on each line.
+pub(crate) const HISTORY_FILE: &str = "history.jsonl";
+
 /// The folder of the pictures that were downloaded.
 pub(crate) const PICTURES_FOLDER: &str = "pictures";
 

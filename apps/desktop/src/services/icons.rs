@@ -18,6 +18,7 @@ icon_assets!(
         Heart,
         Puzzle,
         RefreshCw,
+        RotateCcwClock,
         Search,
         SearchX,
         Settings,

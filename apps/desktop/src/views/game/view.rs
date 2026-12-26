@@ -13,12 +13,13 @@ use gpui_kit::{
 };
 use samrr_agent::{Agent, AgentError, AgentErrorKind, Outcome};
 use samrr_core::{AchievementFilter, Changes, Editor, Game, visible_achievements};
+use samrr_history::{Change, Deed, Entry};
 use samrr_library::App;
 
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
-use crate::helpers::{button, count, error_title, notice};
-use crate::services::{Connection, Connector, Pictures, ask};
+use crate::helpers::{button, count, error_title, notice, now};
+use crate::services::{Connection, Connector, Pictures, Record, ask};
 
 /// Whether the window has room for what can be done without.
 pub(crate) fn is_wide(window: &Window) -> bool {
@@ -316,6 +317,50 @@ impl GameView {
         })
     }
 
+    /// Write down what Steam was asked to change, once that is done.
+    ///
+    /// `after` is where the player stands since, or nothing when that could not be read.
+    fn write_down(
+        &self,
+        task: Task,
+        taken_back: &Changes,
+        after: Option<&Game>,
+        cx: &mut Context<Self>,
+    ) {
+        let unread = Game::default();
+        let before = self.editor.as_ref().map_or(&unread, Editor::game);
+        let made = |changes: &Changes| Change::made_by(&changes.without(taken_back), before);
+
+        let (deed, changes) = match task {
+            Task::Load => return,
+            Task::Store => (
+                Deed::Stored,
+                made(&self.editor.as_ref().map_or_default(Editor::changes)),
+            ),
+            Task::Undo => (
+                Deed::Undone,
+                made(&self.stored.as_ref().map_or_default(|it| it.undo.clone())),
+            ),
+            Task::Reset { .. } => (
+                Deed::Reset,
+                after.map_or_default(|after| Change::between(before, after)),
+            ),
+        };
+
+        // Everything may have been taken back.
+        if !changes.is_empty() || deed == Deed::Reset {
+            let entry = Entry {
+                at: now(),
+                app_id: self.app.id,
+                name: self.app.name.clone(),
+                deed,
+                changes,
+            };
+
+            Record::add(entry, cx);
+        }
+    }
+
     /// Take in what Steam answered. What went wrong leaves the changes as they are, to be
     /// put right and stored again.
     fn finish(
@@ -328,6 +373,8 @@ impl GameView {
 
         match answer {
             Ok((outcome, account)) => {
+                self.write_down(task, &outcome.taken_back, Some(&outcome.game), cx);
+
                 let done = self.when_done(task, &outcome.taken_back);
 
                 // What was stored for another account cannot be undone for this one.
@@ -339,6 +386,7 @@ impl GameView {
             Err(error) => {
                 // It is done, so nothing of it is left to store, and what is shown is of before.
                 if error.kind == AgentErrorKind::Unread {
+                    self.write_down(task, &Changes::default(), None, cx);
                     self.stored = self.when_done(task, &Changes::default());
                     self.editor = None;
                     self.fields.clear();

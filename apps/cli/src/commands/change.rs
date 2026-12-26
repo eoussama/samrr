@@ -2,7 +2,9 @@
 
 use samrr_agent::Agent;
 use samrr_core::Editor;
+use samrr_history::{Change, Deed};
 
+use super::history::write_down;
 use super::show::game_text;
 use super::{connect, print};
 use crate::arguments::Which;
@@ -34,13 +36,14 @@ pub(crate) fn change(which: &Which, unlocked: bool, sure: bool) -> Result<(), Fa
             .map_err(|error| Failure::new(format!("{id}: {error}")))?;
     }
 
-    store_when_sure(&mut agent, &editor, sure)
+    store_when_sure(&mut agent, which.app_id, &editor, sure)
 }
 
 /// Store what was changed. When that loses the date an achievement was unlocked, do it only when
 /// told to be `sure`.
 pub(super) fn store_when_sure(
     agent: &mut Agent,
+    app_id: u32,
     editor: &Editor,
     sure: bool,
 ) -> Result<(), Failure> {
@@ -58,7 +61,7 @@ pub(super) fn store_when_sure(
         )));
     }
 
-    store(agent, editor)
+    store(agent, app_id, editor)
 }
 
 /// Set a statistic of a game.
@@ -76,7 +79,7 @@ pub(crate) fn set_stat(app_id: u32, id: &str, value: &str) -> Result<(), Failure
         .set_stat(place, value)
         .map_err(|error| Failure::new(format!("{id} {error}")))?;
 
-    store(&mut agent, &editor)
+    store(&mut agent, app_id, &editor)
 }
 
 /// Set every statistic of a game back to where it started, and lock its achievements too when
@@ -88,11 +91,21 @@ pub(crate) fn reset(app_id: u32, achievements_too: bool, sure: bool) -> Result<(
         ));
     }
 
-    print(&game_text(&connect(Some(app_id))?.reset(achievements_too)?))
+    let mut agent = connect(Some(app_id))?;
+    let before = agent.load()?;
+    let after = agent.reset(achievements_too)?;
+
+    write_down(
+        &mut agent,
+        app_id,
+        Deed::Reset,
+        Change::between(&before, &after),
+    );
+    print(&game_text(&after))
 }
 
 /// Store what was changed, and print where the player then stands.
-fn store(agent: &mut Agent, editor: &Editor) -> Result<(), Failure> {
+fn store(agent: &mut Agent, app_id: u32, editor: &Editor) -> Result<(), Failure> {
     let changes = editor.changes();
 
     if changes.is_empty() {
@@ -100,7 +113,13 @@ fn store(agent: &mut Agent, editor: &Editor) -> Result<(), Failure> {
     }
 
     let all = changes.len();
-    let outcome = agent.store(changes)?;
+    let outcome = agent.store(changes.clone())?;
+    let made = Change::made_by(&changes.without(&outcome.taken_back), editor.game());
+
+    if !made.is_empty() {
+        write_down(agent, app_id, Deed::Stored, made);
+    }
+
     let taken_back = outcome.taken_back.len();
     let count = all - taken_back;
     let what = if count == 1 { "change" } else { "changes" };

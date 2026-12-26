@@ -10,5 +10,5 @@ pub(crate) use elements::{
     menu_row, notice, picture_frame, search_field, spoken, text_bone,
 };
 pub(crate) use files::{documents, file_name};
-pub(crate) use text::{count, date, day_of_today, error_title, now};
+pub(crate) use text::{count, date, day_of_today, error_title, moment, now};
 pub(crate) use twins::{difference_mark, difference_text};

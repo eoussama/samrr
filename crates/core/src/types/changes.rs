@@ -1,5 +1,7 @@
 //! What is to be stored.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 
 use super::{Game, StatValue};
@@ -45,6 +47,61 @@ impl Changes {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// What leads from a game as in `before` to one as in `after`, in the order of the latter. What
+    /// only one of them has is no change.
+    #[must_use]
+    pub fn between(before: &Game, after: &Game) -> Self {
+        let unlocked: HashMap<_, _> = before
+            .achievements
+            .iter()
+            .map(|it| (&it.id, it.unlocked))
+            .collect();
+        let values: HashMap<_, _> = before.stats.iter().map(|it| (&it.id, it.value)).collect();
+
+        Self {
+            achievements: after
+                .achievements
+                .iter()
+                .filter(|it| unlocked.get(&it.id).is_some_and(|was| *was != it.unlocked))
+                .map(|it| AchievementChange {
+                    id: it.id.clone(),
+                    unlocked: it.unlocked,
+                })
+                .collect(),
+            stats: after
+                .stats
+                .iter()
+                .filter(|it| values.get(&it.id).is_some_and(|was| *was != it.value))
+                .map(|it| StatChange {
+                    id: it.id.clone(),
+                    value: it.value,
+                })
+                .collect(),
+        }
+    }
+
+    /// These but for others, which are about the same things.
+    #[must_use]
+    pub fn without(&self, others: &Self) -> Self {
+        let achievements: HashSet<_> = others.achievements.iter().map(|it| &it.id).collect();
+        let stats: HashSet<_> = others.stats.iter().map(|it| &it.id).collect();
+
+        Self {
+            achievements: self
+                .achievements
+                .iter()
+                .filter(|it| !achievements.contains(&it.id))
+                .cloned()
+                .collect(),
+            stats: self
+                .stats
+                .iter()
+                .filter(|it| !stats.contains(&it.id))
+                .cloned()
+                .collect(),
+        }
     }
 
     /// Those that a game does not have, once they were to be stored.

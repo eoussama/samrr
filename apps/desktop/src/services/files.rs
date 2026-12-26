@@ -5,6 +5,7 @@ use samrr_storage::{Homes, Place, Storage, StorageError};
 
 use super::image_cache::DecodedPictures;
 use super::pictures::Pictures;
+use super::record::Record;
 use super::settings::Settings;
 
 /// Where everything Samrr saves is. A view that shows it observes this.
@@ -29,6 +30,7 @@ impl Files {
         let storage = Storage::open(homes);
 
         Settings::load(storage.settings(), cx);
+        Record::keep_in(storage.history(), cx);
         Pictures::init(storage.pictures(), downloads, cx);
         DecodedPictures::init(cx);
 
@@ -72,7 +74,7 @@ impl Files {
     /// Move everything to another place, on a thread that may wait.
     ///
     /// It goes on when whoever asked for it is gone, as half of a move is worse than either
-    /// end of it. Until it is done, no setting is saved and no picture downloaded.
+    /// end of it. Until it is done, nothing is saved and no picture downloaded.
     pub(crate) fn move_to(&mut self, place: Place, cx: &mut Context<Self>) {
         if self.moving {
             return;
@@ -83,6 +85,7 @@ impl Files {
         cx.notify();
 
         Settings::hold(cx);
+        Record::hold(cx);
         let queue = Pictures::global(cx).update(cx, |pictures, _| pictures.pause());
         let storage = self.storage.clone();
 
@@ -105,9 +108,10 @@ impl Files {
                     Err(error) => this.error = Some(error),
                 }
 
-                let (settings, pictures) = (this.storage.settings(), this.storage.pictures());
-                Settings::keep_in(settings, cx);
-                Pictures::global(cx).update(cx, |it, cx| it.open(pictures, cx));
+                let storage = this.storage.clone();
+                Settings::keep_in(storage.settings(), cx);
+                Record::keep_in(storage.history(), cx);
+                Pictures::global(cx).update(cx, |it, cx| it.open(storage.pictures(), cx));
                 cx.notify();
             });
         })

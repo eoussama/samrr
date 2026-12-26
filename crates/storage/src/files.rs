@@ -94,6 +94,16 @@ pub fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
     put(path, |file| file.write_all(contents))
 }
 
+/// Add the lines of a file to those that are in another already, or to none when it is not there.
+pub(crate) fn add_lines(from: &Path, to: &Path) -> io::Result<()> {
+    let there = match fs::read(to) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        read => read.unwrap_or_default(),
+    };
+
+    write_whole(to, &[there, fs::read(from)?].join(&b'\n'))
+}
+
 /// Copy a file over the one there may be, or leave that as it was when it does not go.
 pub(crate) fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
     let mut original = File::open(from)?;
@@ -103,7 +113,9 @@ pub(crate) fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Put a file in place that `write` fills, which has its name only once all of it is there.
 fn put(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-    let unfinished = path.with_extension("part");
+    // It stands beside files that are none of Samrr's, so its name is one that none of them has.
+    let name = path.file_name().unwrap_or_default().display();
+    let unfinished = path.with_file_name(format!(".{name}.samrr-part"));
 
     create(&unfinished)
         .and_then(|mut file| write(&mut file))

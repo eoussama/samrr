@@ -4,9 +4,13 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-use crate::consts::{DATA_FOLDER, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE};
+use crate::consts::{
+    DATA_FOLDER, HISTORY_FILE, NOTE_FILE, PICTURES_FOLDER, PROFILE_NOTE_FILE, SETTINGS_FILE,
+};
 use crate::error::StorageError;
-use crate::files::{copy_whole, is_same, is_writable, move_pictures, prepare, write_whole};
+use crate::files::{
+    add_lines, copy_whole, is_same, is_writable, move_pictures, prepare, write_whole,
+};
 use crate::homes::Homes;
 use crate::place::Place;
 
@@ -98,6 +102,12 @@ impl Storage {
         self.folders.settings.join(SETTINGS_FILE)
     }
 
+    /// The file of what was changed in Steam.
+    #[must_use]
+    pub fn history(&self) -> PathBuf {
+        self.folders.settings.join(HISTORY_FILE)
+    }
+
     /// The folder of the pictures that were downloaded.
     #[must_use]
     pub fn pictures(&self) -> PathBuf {
@@ -106,7 +116,7 @@ impl Storage {
 
     /// Move everything to another place, and remember it.
     ///
-    /// Nothing may be written to the settings or the pictures meanwhile. This copies files, so
+    /// Nothing may be written to the settings, the history or the pictures meanwhile. This copies files, so
     /// it can take a while.
     ///
     /// # Errors
@@ -127,9 +137,15 @@ impl Storage {
         let pictures_move = moves(&self.folders.cache, &next.folders.cache);
 
         // Everything the next start needs is there before anything here is given up.
-        if settings_move && self.settings().is_file() && !self.settings().is_symlink() {
-            copy_whole(&self.settings(), &next.settings())
-                .map_err(|error| StorageError::not_writable(next.folder(), &error))?;
+        let goes_along = |file: &Path| settings_move && file.is_file() && !file.is_symlink();
+        let not_writable = |error| StorageError::not_writable(next.folder(), &error);
+
+        if goes_along(&self.settings()) {
+            copy_whole(&self.settings(), &next.settings()).map_err(not_writable)?;
+        }
+
+        if goes_along(&self.history()) {
+            add_lines(&self.history(), &next.history()).map_err(not_writable)?;
         }
 
         write_note(&self.homes, &next.place).map_err(|error| StorageError::NotNoted {
@@ -146,6 +162,7 @@ impl Storage {
         if settings_move {
             // The new ones are in use from here on. An old file that stays does no harm.
             let _ = fs::remove_file(self.settings());
+            let _ = fs::remove_file(self.history());
             let _ = fs::remove_dir(&self.folders.settings);
         }
 

@@ -2291,3 +2291,97 @@ fn a_backup_is_not_restored_while_steam_is_asked(cx: &mut TestAppContext) {
     assert!(samrr.is_unlocked_in_steam(0));
     assert_eq!(samrr.game(unstored), 0);
 }
+
+/// What the history says, a text for each time something was changed.
+fn history(samrr: &mut Samrr<'_>, entries: usize) -> Vec<String> {
+    samrr.let_time_pass();
+
+    (0..entries)
+        .map(|place| samrr.text(("history-entry", place)))
+        .collect()
+}
+
+#[gpui_kit::test]
+fn writes_down_what_it_changes_in_steam(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("history");
+    samrr.let_time_pass();
+    assert!(samrr.is_there("no-history"));
+    samrr.press("escape");
+    samrr.let_time_pass();
+
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    samrr.click("undo-stored");
+    samrr.wait_for_game(KEEP);
+    samrr.click("more");
+    samrr.click_label("Reset…");
+    samrr.click_label("Reset statistics");
+    samrr.wait_for_game(KEEP);
+    samrr.click("back");
+    samrr.open_game(TIDE);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(TIDE);
+
+    samrr.click("more");
+    samrr.click_label("History");
+    assert_eq!(history(&mut samrr, 1), ["Tidebreaker: 1 change stored"]);
+    assert!(!samrr.is_there("clear-history"));
+    samrr.press("escape");
+    samrr.let_time_pass();
+
+    samrr.click("back");
+    samrr.click("history");
+    assert_eq!(
+        history(&mut samrr, 4),
+        [
+            "Tidebreaker: 1 change stored",
+            "Lantern Keep: reset",
+            "Lantern Keep: 1 change undone",
+            "Lantern Keep: 1 change stored",
+        ]
+    );
+    let written = samrr.read("app/samrr-data/history.jsonl");
+    assert!(written.contains(r#""locked":{"id":"#), "{written}");
+    assert!(written.contains(r#""unlocked_at":"#), "{written}");
+
+    samrr.click("clear-history");
+    samrr.click_label("Cancel");
+    assert!(samrr.is_there("clear-history"));
+    samrr.click("clear-history");
+    samrr.click_label("Clear");
+    samrr.let_time_pass();
+    assert!(samrr.is_there("no-history"));
+    assert!(
+        !samrr
+            .computer
+            .path()
+            .join("app/samrr-data/history.jsonl")
+            .exists()
+    );
+}
+
+#[gpui_kit::test]
+fn a_history_that_does_not_go_says_so(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    samrr.click("back");
+    samrr.click("history");
+    samrr.let_time_pass();
+
+    // Something else has its place now, which is not removed.
+    let place = samrr.computer.path().join("app/samrr-data/history.jsonl");
+    fs::remove_file(&place).unwrap();
+    fs::create_dir(&place).unwrap();
+    samrr.click("clear-history");
+    samrr.click_label("Clear");
+
+    samrr.wait_for_notifications(1);
+    assert!(place.is_dir());
+}

@@ -1,5 +1,7 @@
 //! What each command prints and changes, with the fake Steam.
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID};
@@ -25,9 +27,26 @@ fn apps() -> [FakeApp; 4] {
     ]
 }
 
+/// The program in a folder of its own beside `steam`, as it writes beside itself what it changes.
+fn program(steam: &FakeSteam) -> PathBuf {
+    let original = Path::new(env!("CARGO_BIN_EXE_samrr-cli"));
+    let folder = steam.install().root().join("samrr");
+    let program = folder.join(original.file_name().unwrap());
+
+    if !program.exists() {
+        fs::create_dir_all(&folder).unwrap();
+        // The same file under another name takes no room, but has to be on the same disk.
+        fs::hard_link(original, &program)
+            .or_else(|_| fs::copy(original, &program).map(drop))
+            .unwrap();
+    }
+
+    program
+}
+
 /// Run a command on `steam`.
 fn run(steam: &FakeSteam, arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_samrr-cli"))
+    Command::new(program(steam))
         .args(arguments)
         .envs(steam.environment())
         .output()
@@ -389,4 +408,60 @@ fn says_what_of_a_backup_does_not_go_back() {
 
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Left out 4"));
+}
+
+#[test]
+fn lists_what_was_changed() {
+    let steam = FakeSteam::new(&apps());
+    assert_eq!(succeed(&steam, &["history"]), "Nothing was changed yet.\n");
+
+    succeed(&steam, &["unlock", "10", "LAMP"]);
+    succeed(&steam, &["set-stat", "10", "Lamps", "7"]);
+    succeed(&steam, &["reset", "10", "--achievements", "--yes"]);
+    succeed(&steam, &["unlock", "20", "SAIL"]);
+    // This changes nothing, so there is nothing to tell of it.
+    succeed(&steam, &["unlock", "20", "SAIL"]);
+
+    let printed = succeed(&steam, &["history", "10"]);
+    // The times are of now, and everything else is known.
+    let told: Vec<_> = printed
+        .lines()
+        .filter_map(|line| Some(line.split_once("  ")?.1))
+        .map(|line| line.split(" (had been").next().unwrap())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "Lantern Keep (10), reset",
+            "locked LAMP  First light",
+            "set Lamps  Lamps lit: 7 to 0",
+            "set Depth  Depth: -1.5 to 0",
+            "Lantern Keep (10), stored",
+            "set Lamps  Lamps lit: 3 to 7",
+            "Lantern Keep (10), stored",
+            "unlocked LAMP  First light",
+        ]
+    );
+    assert!(
+        printed.contains("First light (had been unlocked 20"),
+        "{printed}"
+    );
+
+    let all: serde_json::Value =
+        serde_json::from_str(&succeed(&steam, &["history", "--json"])).unwrap();
+    assert_eq!(all.as_array().unwrap().len(), 4);
+    assert_eq!(all[0]["name"], "Tidebreaker");
+}
+
+#[test]
+fn a_change_that_cannot_be_written_down_is_still_made() {
+    let steam = FakeSteam::new(&apps());
+    let data = program(&steam).with_file_name("samrr-data");
+    fs::create_dir_all(data.join("history.jsonl")).unwrap();
+
+    let output = run(&steam, &["unlock", "10", "LAMP"]);
+
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("The history could not be written"));
+    assert!(succeed(&steam, &["show", "10"]).contains("[x] LAMP"));
 }

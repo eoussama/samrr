@@ -6509,6 +6509,7 @@ dependencies = [
  "samrr-backup",
  "samrr-core",
  "samrr-fake-steam",
+ "samrr-history",
  "samrr-library",
  "samrr-pictures",
  "samrr-storage",
@@ -6552,12 +6553,15 @@ name = "samrr-cli"
 version = "0.3.0"
 dependencies = [
  "clap",
+ "jiff 1.1.1",
  "samrr-agent",
  "samrr-backup",
  "samrr-core",
  "samrr-fake-steam",
+ "samrr-history",
  "samrr-library",
  "samrr-locate",
+ "samrr-storage",
  "serde",
  "serde_json",
  "tempfile",
@@ -6590,6 +6594,16 @@ dependencies = [
  "cc",
  "samrr-keyvalues",
  "samrr-locate",
+ "tempfile",
+]
+
+[[package]]
+name = "samrr-history"
+version = "0.3.0"
+dependencies = [
+ "samrr-core",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

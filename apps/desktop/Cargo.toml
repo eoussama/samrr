@@ -20,6 +20,7 @@ path = "src/main.rs"
 samrr-agent.workspace = true
 samrr-backup.workspace = true
 samrr-core.workspace = true
+samrr-history.workspace = true
 samrr-library.workspace = true
 samrr-pictures.workspace = true
 samrr-storage.workspace = true

@@ -39,6 +39,7 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::SetStat { app_id, id, value } => commands::set_stat(app_id, &id, &value),
         Command::Backup { app_id, file } => commands::back_up(app_id, &file),
         Command::Restore { app_id, file, yes } => commands::restore(app_id, &file, yes),
+        Command::History { app_id, json } => commands::history(app_id, json),
         Command::Reset {
             app_id,
             achievements,

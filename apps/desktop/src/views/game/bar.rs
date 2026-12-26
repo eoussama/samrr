@@ -7,6 +7,7 @@ use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, Context, Window};
 
+use super::super::history::open_history;
 use super::view::{GameView, Task};
 use crate::actions::Reload;
 use crate::helpers::{Clickable as _, button, menu_row};
@@ -78,6 +79,9 @@ impl GameView {
 
                 menu.item(row("Back up…", Self::back_up))
                     .item(row("Restore a backup…", Self::restore))
+                    .item(row("History", |this, window, cx| {
+                        open_history(Some(&this.app), window, cx);
+                    }))
                     .separator()
                     .item(row("Reset…", Self::ask_to_reset))
             })

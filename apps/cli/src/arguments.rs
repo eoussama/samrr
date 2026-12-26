@@ -100,6 +100,16 @@ pub(crate) enum Command {
         yes: bool,
     },
 
+    /// List what Samrr changed in Steam, the latest first
+    History {
+        /// The number Steam knows a game by, for that game only
+        app_id: Option<u32>,
+
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Set every statistic of a game back to where it started
     Reset {
         /// The number Steam knows the game by

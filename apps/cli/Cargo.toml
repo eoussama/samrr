@@ -13,9 +13,12 @@ publish.workspace = true
 samrr-agent.workspace = true
 samrr-backup.workspace = true
 samrr-core.workspace = true
+samrr-history.workspace = true
 samrr-library.workspace = true
 samrr-locate.workspace = true
+samrr-storage.workspace = true
 clap.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

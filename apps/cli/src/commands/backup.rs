@@ -1,8 +1,8 @@
 //! Keeping where the player stands with a game in a file, and going back there.
 
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 
+use jiff::Timestamp;
 use samrr_backup::{Backup, BackupError};
 use samrr_core::Editor;
 
@@ -23,9 +23,9 @@ pub(crate) fn back_up(app_id: u32, file: &Path) -> Result<(), Failure> {
     let mut agent = connect(Some(app_id))?;
     let game = agent.load()?;
     let name = agent.describe_app(app_id)?.name;
-    let now = UNIX_EPOCH.elapsed().unwrap_or_default().as_secs();
+    let now = Timestamp::now().as_second();
 
-    Backup::new(app_id, &name, &game, now.cast_signed()).save(file)?;
+    Backup::new(app_id, &name, &game, now).save(file)?;
 
     print(&format!("Saved as {}.\n", file.display()))
 }
@@ -42,7 +42,7 @@ pub(crate) fn restore(app_id: u32, file: &Path, sure: bool) -> Result<(), Failur
         eprintln!("Left out {left_out} that the game does not have or does not let go back.");
     }
 
-    store_when_sure(&mut agent, &editor, sure)
+    store_when_sure(&mut agent, app_id, &editor, sure)
 }
 
 impl From<BackupError> for Failure {
