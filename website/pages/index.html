@@ -1,0 +1,59 @@
+<section class="top">
+  <h1>See every change before Steam does.</h1>
+  <p class="lead">Samrr manages the achievements and statistics of your Steam games. You choose what to change, Samrr lists it, and nothing goes to Steam until you store it.</p>
+  <p class="actions">
+    <a class="button main" id="download" href="#downloads">Download Samrr</a>
+    <a class="button" id="others" href="#downloads" hidden>Other systems</a>
+  </p>
+  <p class="small">Version {version}, free and open source, for Windows, Linux and macOS.</p>
+  <p class="small">Use it at your own risk. Changing achievements can go against the rules of Steam or of a game. <a href="/disclaimer.html">Read the disclaimer</a></p>
+</section>
+
+<picture class="window">
+  <source media="(prefers-color-scheme: dark)" srcset="/dark.webp" width="1975" height="1264">
+  <img src="/light.webp" width="1952" height="1256" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
+</picture>
+
+<section>
+  <h2>What it does</h2>
+  <dl class="table">
+    <div><dt>Shows your whole library</dt><dd>Every game on the account with its picture, found by its name or its number. Those without achievements are left out until you ask for them.</dd></div>
+    <div><dt>Unlocks and locks achievements</dt><dd>One, several or all of them. You see where Steam has each one now, and where it will be after storing.</dd></div>
+    <div><dt>Edits statistics</dt><dd>A value the game does not allow is refused as you write it, and what only the game's servers can change is marked.</dd></div>
+    <div><dt>Lists changes first</dt><dd>Each can be taken back on its own. Samrr asks before anything is lost for good, such as the date an achievement was unlocked.</dd></div>
+    <div><dt>Undoes what was stored</dt><dd>What you stored last can be taken back with one click, as far as Steam allows it.</dd></div>
+    <div><dt>Keeps its files together</dt><dd>There is nothing to install. Its settings and pictures stay in a folder beside it, or in one you choose.</dd></div>
+    <div><dt>Works from a terminal too</dt><dd><code>samrr-cli</code> does the same, and prints JSON for your scripts.</dd></div>
+  </dl>
+</section>
+
+<section id="downloads">
+  <h2>Downloads</h2>
+  <p>Unpack it anywhere and start it. Steam has to be running, with your account signed in. It needs Windows 10, macOS 12, or a Linux that runs Steam games, or anything newer.</p>
+  <ul class="table files">
+    <li data-system="windows"><span>Windows</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-windows.zip">samrr-{version}-x86_64-windows.zip</a></li>
+    <li data-system="linux"><span>Linux</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-linux.tar.gz">samrr-{version}-x86_64-linux.tar.gz</a></li>
+    <li data-system="mac"><span>macOS, chip from Apple</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-aarch64-macos.tar.gz">samrr-{version}-aarch64-macos.tar.gz</a></li>
+    <li><span>macOS, chip from Intel</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-macos.tar.gz">samrr-{version}-x86_64-macos.tar.gz</a></li>
+  </ul>
+  <p class="small">What changed is told with <a href="https://github.com/eoussama/samrr/releases">each release</a>. To update, put the new files over the old ones: your settings and pictures stay.</p>
+
+  <h3>The first time you open it</h3>
+  <p>Samrr is not signed, which costs money every year, so Windows and macOS warn you once.</p>
+  <dl class="table">
+    <div><dt>Windows</dt><dd>Choose <b>More info</b>, then <b>Run anyway</b>.</dd></div>
+    <div><dt>macOS</dt><dd>Press <b>Done</b>, then choose <b>Open Anyway</b> in <b>System Settings &gt; Privacy &amp; Security</b>. The <a href="https://github.com/eoussama/samrr#on-a-mac">README</a> has another way.</dd></div>
+    <div><dt>Linux</dt><dd>It just starts. <code>./install.sh</code> adds it to your menu, if you want that.</dd></div>
+  </dl>
+</section>
+
+<section class="tip">
+  <h2>Samrr is free</h2>
+  <p>There is nothing to buy in it, and no advertising. If it is useful to you, a tip helps to keep it going.</p>
+  <p class="actions">
+    <a class="button main" href="https://to.ouss.es/tip">Leave a tip</a>
+    <a class="button" href="https://github.com/sponsors/eoussama">Sponsor on GitHub</a>
+  </p>
+</section>
+
+<script src="/download.js"></script>

@@ -1,0 +1,74 @@
+name: Website
+
+# Puts the website together and publishes it: with every push, and once a release has its files,
+# as it leads to those of the last one.
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time; a newer one waits for the running one instead of leaving it half published.
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the toolchain pinned by rust-toolchain.toml.
+      - name: Setup Rust
+        run: rustup toolchain install
+
+      # A release gets its files one after the other once it is published: four packages, each
+      # with its checksum. Until it has them all, the one before it is offered.
+      - name: Find the Last Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '
+            map(select((.draft or .prerelease | not) and (.assets | length) >= 8))[0].tag_name')
+          echo "SAMRR_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo xtask website
+
+      - name: Keep the Website
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/website
+
+  # Apart from the build, so that nothing that is built can publish anything else.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+
+    steps:
+      - name: Publish
+        id: publish
+        uses: actions/deploy-pages@v5

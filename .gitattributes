@@ -3,6 +3,7 @@
 
 # Binary files are never converted.
 *.png -text
+*.webp -text
 *.ico -text
 *.icns -text
 *.bin -text

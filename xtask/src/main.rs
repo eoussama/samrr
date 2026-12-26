@@ -3,15 +3,19 @@
 //!
 //! `cargo xtask check` runs every step in order and stops at the first that fails.
 //! `cargo xtask <step>` runs one of them. `cargo xtask package` puts together what a release
-//! hands out for the platform it runs on.
+//! hands out for the platform it runs on, and `cargo xtask website` the website.
 
 mod package;
+mod website;
 
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use package::{Packer, cargo, run};
+
+/// Names the version that the website offers, when it is not the one of the workspace.
+const VERSION_ENV: &str = "SAMRR_VERSION";
 
 /// One thing the workspace is held to.
 struct Step {
@@ -87,6 +91,27 @@ fn main() -> ExitCode {
         };
     }
 
+    if wanted.as_deref() == Some("website") {
+        // The version in the workspace may still be on its way, and one that is out is offered.
+        let released = env::var(VERSION_ENV)
+            .ok()
+            .filter(|version| !version.is_empty());
+        let version = released.as_deref().unwrap_or(env!("CARGO_PKG_VERSION"));
+
+        return match website::build(Path::new("."), None, version.trim_start_matches('v')) {
+            Ok(folder) => {
+                println!("\nThe website is in {}", folder.display());
+
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("\nThe website failed: {error}");
+
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let steps: Vec<&Step> = match wanted.as_deref() {
         Some("check") => STEPS.iter().collect(),
         Some(name) => STEPS.iter().filter(|step| step.name == name).collect(),
@@ -114,8 +139,9 @@ fn main() -> ExitCode {
 
 /// Say what can be asked for.
 fn print_usage() {
-    eprintln!("Usage: cargo xtask <check|package|step>\n");
+    eprintln!("Usage: cargo xtask <check|package|website|step>\n");
     eprintln!("  {:<8} What a release hands out, in dist", "package");
+    eprintln!("  {:<8} The website, in dist/website", "website");
     eprintln!("  {:<8} Every step below, in order", "check");
 
     for step in STEPS {
