@@ -1,9 +1,11 @@
 //! Showing what tells an app from another of the same name.
 
-use gpui_kit::component::{ActiveTheme as _, Icon, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::{Div, px};
 use samrr_library::{App, Difference, System};
+
+use crate::language::{h_flex, say_with};
 
 /// The marks of the systems an app is for, or its number, for one that shares its name with
 /// another. They go beside the name.
@@ -29,11 +31,13 @@ pub(crate) fn difference_mark(app: &App, cx: &gpui_kit::App) -> Option<Div> {
 pub(crate) fn difference_text(app: &App) -> Option<String> {
     Some(match app.told_apart_by.as_ref()? {
         Difference::Systems(systems) => {
-            let names: Vec<_> = systems.iter().map(|system| system.name()).collect();
+            let names = systems.iter().map(|system| system.name().to_owned());
+            let names = names
+                .reduce(|one, other| say_with("list.and", &[("one", &one), ("other", &other)]));
 
-            format!("The version for {}", names.join(" and "))
+            say_with("twin.systems", &[("systems", &names.unwrap_or_default())])
         }
-        Difference::Number => format!("App {}, one of several with this name", app.id),
+        Difference::Number => say_with("twin.number", &[("number", &app.id)]),
     })
 }
 

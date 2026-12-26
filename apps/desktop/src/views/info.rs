@@ -2,18 +2,20 @@
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Pixels, SharedString, TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use samrr_agent::AgentError;
-use samrr_library::{Details, Genre, System};
+use samrr_library::{Details, System};
 
 use super::library::{LibraryView, OpenApp};
 use crate::helpers::{
-    app_picture, button, date, dialog_title, duration, error_title, spoken, text_bone,
+    app_picture, button, date, dialog_title, duration, error_title, genre_name, listed, long,
+    percent, text_bone,
 };
+use crate::language::{Directed as _, h_flex, say, say_with};
 use crate::services::{Connector, ask};
 
 /// How wide it is.
@@ -85,22 +87,25 @@ impl InfoView {
         }
     }
 
-    /// Each line there is: what it is about, and what is known of that.
+    /// Each line there is: the text that says what it is about, and what is known of that.
     fn lines(&self) -> Vec<(&'static str, String)> {
         let activity = self.app.activity;
-        let progress = activity
-            .progress
-            .map(|it| format!("{} of {} unlocked", it.unlocked, it.total));
+        let progress = activity.progress.map(|it| {
+            say_with(
+                "progress",
+                &[("unlocked", &it.unlocked), ("total", &it.total)],
+            )
+        });
 
         let of_steam = match &self.details {
             Some(Ok(details)) => details_lines(details),
             _ => Vec::new(),
         };
         let of_the_player = [
-            ("Achievements", progress),
-            ("Time played", activity.minutes.map(duration)),
-            ("Last played", activity.last_played.map(date)),
-            ("AppID", Some(self.app.id.to_string())),
+            ("achievements", progress),
+            ("info.played", activity.minutes.map(duration)),
+            ("info.last_played", activity.last_played.map(date)),
+            ("info.number", Some(self.app.id.to_string())),
         ];
         let of_the_player = of_the_player
             .into_iter()
@@ -114,12 +119,12 @@ impl InfoView {
         let app_id = self.app.id;
 
         h_flex()
-            .justify_end()
+            .to_the_end()
             .gap_2()
             .child(
                 button("info-store")
                     .outline()
-                    .label("Store page")
+                    .label(say("info.store"))
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("https://store.steampowered.com/app/{app_id}/"));
                     }),
@@ -127,7 +132,7 @@ impl InfoView {
             .child(
                 button("info-steam")
                     .outline()
-                    .label("Show in Steam")
+                    .label(say("show_in_steam"))
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("steam://nav/games/details/{app_id}"));
                     }),
@@ -135,7 +140,7 @@ impl InfoView {
             .children(self.library.clone().map(|library| {
                 button("info-open")
                     .primary()
-                    .label("Open")
+                    .label(say("info.open"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let app = this.app.clone();
 
@@ -151,31 +156,39 @@ impl Render for InfoView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let row = |about: &'static str| {
-            h_flex()
-                .items_start()
-                .gap_3()
-                .text_sm()
-                .child(div().flex_none().w(ABOUT).text_color(muted).child(about))
+            h_flex().items_start().gap_3().text_sm().child(
+                div()
+                    .flex_none()
+                    .w(ABOUT)
+                    .text_color(muted)
+                    .child(say(about)),
+            )
         };
 
         let lines = self.lines().into_iter().map(|(about, text)| {
-            row(about).child(spoken(about, text).test_support().flex_1().min_w_0())
+            row(about).child(long(about, text).test_support().flex_1().min_w_0())
         });
         let lines: Vec<_> = lines.collect();
         // As many as most games have, so that little moves once they are there.
         let coming = self.details.is_none().then(|| {
-            ["Developer", "Publisher", "Released", "Genres", "Systems"]
-                .into_iter()
-                .enumerate()
-                .map(|(place, about)| {
-                    row(about).child(div().flex_1().py_1().child(text_bone(place, px(12.))))
-                })
+            [
+                "info.developer",
+                "info.publisher",
+                "info.released",
+                "info.genres",
+                "info.systems",
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(place, about)| {
+                row(about).child(div().flex_1().py_1().child(text_bone(place, px(12.))))
+            })
         });
         let failure = self.details.as_ref().and_then(|details| {
             let error = details.as_ref().err()?;
 
             Some(
-                spoken("info-failure", format!("{}.", error_title(error.kind)))
+                long("info-failure", format!("{}.", error_title(error.kind)))
                     .test_support()
                     .text_sm()
                     .text_color(cx.theme().danger),
@@ -184,6 +197,7 @@ impl Render for InfoView {
 
         v_flex()
             .id("info")
+            .text_start()
             .test_support()
             .gap_4()
             .child(app_picture(&self.app, WIDTH - PADDING * 2. - px(2.), cx))
@@ -198,22 +212,26 @@ impl Render for InfoView {
     }
 }
 
-/// Each line about what Steam knows of a game: what it is about, and what is known.
+/// Each line about what Steam knows of a game: the text that says what it is about, and what is
+/// known.
 fn details_lines(details: &Details) -> Vec<(&'static str, String)> {
-    let genres: Vec<_> = details.genres.iter().copied().map(Genre::name).collect();
-    let systems: Vec<_> = details.systems.iter().copied().map(System::name).collect();
+    let genres = details.genres.iter().copied().map(genre_name);
+    let systems = details.systems.iter().copied().map(System::name);
 
     let lines = [
-        ("Developer", details.developers.join(", ")),
-        ("Publisher", details.publishers.join(", ")),
-        ("Released", details.released.map_or_default(date)),
-        ("Genres", genres.join(", ")),
-        ("Systems", systems.join(", ")),
+        ("info.developer", listed(details.developers.clone())),
+        ("info.publisher", listed(details.publishers.clone())),
+        ("info.released", details.released.map_or_default(date)),
+        ("info.genres", listed(genres)),
+        ("info.systems", listed(systems)),
         (
-            "Reviews",
-            details
-                .reviews
-                .map_or_default(|percent| format!("{percent}% positive")),
+            "info.reviews",
+            details.reviews.map_or_default(|number| {
+                say_with(
+                    "info.reviews.text",
+                    &[("percent", &percent(&number.to_string()))],
+                )
+            }),
         ),
     ];
 

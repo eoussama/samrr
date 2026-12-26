@@ -1,17 +1,15 @@
 //! What the two tables of a game have in common.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, ElementId, Pixels, TestSupportExt as _, Window, px};
 
 use crate::helpers::{Clickable as _, button};
+use crate::language::{h_flex, say, say_with};
 
 /// How high a row is.
 pub(super) const ROW: Pixels = px(56.);
-
-/// What is said of an achievement or a statistic that Steam lets nobody else change.
-pub(super) const GUARDED: &str = "Only the game's servers can change it";
 
 /// The line over a table, for what each of its columns holds.
 pub(super) fn head(cx: &App) -> Div {
@@ -62,7 +60,7 @@ pub(super) fn undo_button(id: impl Into<ElementId>, name: &str, can: bool) -> Bu
     button(id)
         .ghost()
         .xsmall()
-        .label("Undo")
-        .accessibility_label(format!("Undo the change to {name}"))
+        .label(say("undo"))
+        .accessibility_label(say_with("undo.change", &[("name", &name)]))
         .clickable(can)
 }

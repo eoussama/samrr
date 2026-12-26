@@ -18,7 +18,7 @@ use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
-use samrr_desktop::{Files, GameView, Settings};
+use samrr_desktop::{Files, GameView, Language, Settings};
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeDetails, FakeStat, FakeStatValue, FakeSteam};
 
 /// The key that goes back.
@@ -494,9 +494,9 @@ fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
             .contains("\"unmanageable\": true")
     );
 
-    samrr.click("Demos");
+    samrr.click("kind.demo");
     assert_eq!(samrr.text("library-count"), "4 apps");
-    samrr.click("Demos");
+    samrr.click("kind.demo");
 
     samrr.click("unmanageable");
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
@@ -755,7 +755,7 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_window_closes_once_its_files_are_moved(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
-    samrr.click("Demos");
+    samrr.click("kind.demo");
     let note = samrr.computer.path().join("app/samrr-location.json");
 
     // A folder is where the choice is to be written down, so nothing moves, and the window says so.
@@ -1039,7 +1039,7 @@ fn waits_for_steam_to_be_started(cx: &mut TestAppContext) {
 fn remembers_which_kinds_are_shown(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
-    samrr.click("Demos");
+    samrr.click("kind.demo");
 
     assert_eq!(
         samrr.shown(),
@@ -1090,7 +1090,7 @@ fn draws_only_the_rows_in_sight_of_a_library_of_thousands(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn keeps_everything_beside_itself_until_told_otherwise(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
-    samrr.click("Demos");
+    samrr.click("kind.demo");
 
     assert!(samrr.exists("app/samrr-data/settings.json"));
     assert!(!samrr.exists("home"));
@@ -1151,7 +1151,7 @@ fn a_folder_that_cannot_be_used_leaves_everything_where_it_is(cx: &mut TestAppCo
     samrr.wait_until_moved();
 
     let problem = samrr.text("files-problem");
-    assert!(problem.starts_with("Nothing was moved: "), "{problem}");
+    assert!(problem.starts_with("Nothing was moved. "), "{problem}");
     samrr.click_label("Dark");
     assert!(samrr.read("app/samrr-data/settings.json").contains("dark"));
 }
@@ -1748,11 +1748,11 @@ fn says_why_no_app_is_shown(cx: &mut TestAppContext) {
     samrr.press("escape");
 
     // Of a kind the account has nothing of, and then of no kind at all.
-    samrr.click("Mods");
-    samrr.click("Games");
+    samrr.click("kind.mod");
+    samrr.click("kind.game");
     assert_eq!(samrr.shown(), [] as [&str; 0]);
     assert!(samrr.says("The account has no apps of the kinds that are shown."));
-    samrr.click("Mods");
+    samrr.click("kind.mod");
     assert!(samrr.says("Choose at least one kind of app to show."));
     samrr.press("down");
     samrr.press("enter");
@@ -1885,8 +1885,8 @@ fn games_of_the_same_name_are_told_apart(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open_on(cx, steam, computer());
 
     assert!(samrr.hover(("app", 1_u32)));
-    samrr.click("Software");
-    samrr.click("Mods");
+    samrr.click("kind.software");
+    samrr.click("kind.mod");
     assert!(samrr.is_there(("app", 6_u32)));
 
     // In the menu the mark is what explains itself.
@@ -2498,21 +2498,21 @@ fn tells_what_there_is_to_know_about_a_game(cx: &mut TestAppContext) {
 
     samrr.act(|window, cx| window.hover(("app", 1_u32), cx));
     samrr.click(("info", 1_u32));
-    samrr.wait_until_there("Developer");
+    samrr.wait_until_there("info.developer");
     for (about, said) in [
-        ("Developer", "Small House"),
-        ("Publisher", "Big House"),
-        ("Genres", "Adventure, Indie"),
-        ("Systems", "Windows, Linux"),
-        ("Reviews", "92% positive"),
-        ("Achievements", "1 of 2 unlocked"),
-        ("Time played", "1.5 h"),
-        ("AppID", "1"),
+        ("info.developer", "Small House"),
+        ("info.publisher", "Big House"),
+        ("info.genres", "Adventure, Indie"),
+        ("info.systems", "Windows, Linux"),
+        ("info.reviews", "92% positive"),
+        ("achievements", "1 of 2 unlocked"),
+        ("info.played", "1.5 h"),
+        ("info.number", "1"),
     ] {
         assert_eq!(samrr.text(about), said, "{about}");
     }
-    assert!(samrr.text("Released").ends_with("Sep 2020"));
-    assert!(samrr.text("Last played").ends_with("Nov 2023"));
+    assert!(samrr.text("info.released").ends_with("Sep 2020"));
+    assert!(samrr.text("info.last_played").ends_with("Nov 2023"));
 
     samrr.click("info-store");
     let store = Some("https://store.steampowered.com/app/1/");
@@ -2531,7 +2531,7 @@ fn tells_what_there_is_to_know_about_a_game(cx: &mut TestAppContext) {
     samrr.click("more");
     samrr.click_label("About this game");
     samrr.let_time_pass();
-    assert_eq!(samrr.text("Achievements"), "2 of 2 unlocked");
+    assert_eq!(samrr.text("achievements"), "2 of 2 unlocked");
     assert!(!samrr.is_there("info-open"));
 }
 
@@ -2547,8 +2547,8 @@ fn says_when_there_is_nothing_to_know_about_a_game(cx: &mut TestAppContext) {
     samrr.wait_until_there("info-failure");
 
     assert_eq!(samrr.text("info-failure"), "Steam is not running.");
-    assert_eq!(samrr.text("AppID"), KEEP.to_string());
-    assert!(!samrr.is_there("Developer"));
+    assert_eq!(samrr.text("info.number"), KEEP.to_string());
+    assert!(!samrr.is_there("info.developer"));
 }
 
 /// A game of whose achievements it is known how many players have them, but for one.
@@ -2613,4 +2613,102 @@ fn a_game_is_exported_as_a_table(cx: &mut TestAppContext) {
     samrr.click_label("Export as a table…");
     samrr.answer_new_file(Some(nowhere));
     samrr.wait_for_notifications(2);
+}
+
+/// Open the window on a computer whose system speaks a language.
+fn open_in<'a>(cx: &'a mut TestAppContext, language: &str, steam: FakeSteam) -> Samrr<'a> {
+    Samrr::open_asking_in(cx, steam, computer(), None, Some(language.to_owned()))
+}
+
+#[gpui_kit::test]
+fn speaks_the_language_of_the_system_until_another_is_chosen(cx: &mut TestAppContext) {
+    let mut samrr = open_in(cx, "fr-FR", FakeSteam::new(&apps()));
+    assert_eq!(samrr.text("library-count"), "2 sur 4 applications");
+    samrr.click("settings");
+    samrr.let_time_pass();
+
+    samrr.click("language");
+    samrr.click_label("Deutsch");
+    samrr.let_time_pass();
+    assert_eq!(samrr.text("library-count"), "2 von 4 Apps");
+    assert!(
+        samrr
+            .read("app/samrr-data/settings.json")
+            .contains("\"language\": \"german\"")
+    );
+    // The first of them is what the system speaks, as it is with the colors.
+    samrr.click("language");
+    samrr.press("down");
+    samrr.press("enter");
+    samrr.let_time_pass();
+    assert_eq!(samrr.text("library-count"), "2 sur 4 applications");
+}
+
+#[gpui_kit::test]
+fn a_language_from_the_right_turns_everything_around(cx: &mut TestAppContext) {
+    let sides = |samrr: &mut Samrr<'_>, one: &'static str, other: &'static str| {
+        let left = |samrr: &mut Samrr<'_>, id| samrr.find(id).bounds().left();
+
+        left(samrr, one) < left(samrr, other)
+    };
+    let mut samrr = open_in(cx, "ar", FakeSteam::new(&apps()));
+    assert!(sides(&mut samrr, "library-order", "search-library"));
+    samrr.open_game(KEEP);
+    assert!(sides(&mut samrr, "changes", "search-achievements"));
+    assert!(sides(&mut samrr, "more", "back"));
+    drop(samrr);
+
+    let mut samrr = open_in(cx, "it", FakeSteam::new(&apps()));
+    assert!(sides(&mut samrr, "search-library", "library-order"));
+    samrr.open_game(KEEP);
+    assert!(sides(&mut samrr, "search-achievements", "changes"));
+    assert!(sides(&mut samrr, "back", "more"));
+}
+
+#[gpui_kit::test]
+fn everything_has_its_place_in_every_language(cx: &mut TestAppContext) {
+    for language in Language::ALL {
+        let mut samrr = open_in(cx, language.code(), FakeSteam::new(&apps()));
+        samrr.resize(900., 540.);
+        let inside = |samrr: &mut Samrr<'_>, ids: &[&'static str]| {
+            for id in ids {
+                let bounds = samrr.find(*id).bounds();
+
+                assert!(
+                    bounds.left() >= px(0.) && bounds.right() <= px(900.),
+                    "{language:?}: {id} is at {bounds:?}"
+                );
+            }
+        };
+
+        inside(
+            &mut samrr,
+            &[
+                "library-order",
+                "reload-library",
+                "unmanageable",
+                "search-library",
+            ],
+        );
+        samrr.open_game(KEEP);
+        inside(&mut samrr, &BAR);
+        inside(
+            &mut samrr,
+            &[
+                "unlock",
+                "lock",
+                "search-achievements",
+                "status",
+                "order",
+                "store",
+            ],
+        );
+        samrr.unlock(&[0]);
+        samrr.click("settings");
+        samrr.let_time_pass();
+        inside(
+            &mut samrr,
+            &["surface", "language", "appearance-dark", "tip", "sponsor"],
+        );
+    }
 }

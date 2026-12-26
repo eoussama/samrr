@@ -87,23 +87,4 @@ impl Genre {
             _ => None,
         }
     }
-
-    /// What the player calls it.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Action => "Action",
-            Self::Strategy => "Strategy",
-            Self::RolePlaying => "RPG",
-            Self::Casual => "Casual",
-            Self::Racing => "Racing",
-            Self::Sports => "Sports",
-            Self::Indie => "Indie",
-            Self::Adventure => "Adventure",
-            Self::Simulation => "Simulation",
-            Self::MassivelyMultiplayer => "Massively Multiplayer",
-            Self::FreeToPlay => "Free To Play",
-            Self::EarlyAccess => "Early Access",
-        }
-    }
 }

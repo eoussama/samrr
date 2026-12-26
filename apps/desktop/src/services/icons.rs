@@ -10,6 +10,7 @@ icon_assets!(
     [
         AppWindow,
         ArrowLeft,
+        ArrowRight,
         ChartNoAxesColumn,
         Check,
         Coffee,

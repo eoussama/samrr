@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use gpui_kit::{App, AppContext as _, Global, Task};
 use samrr_history::{Entry, History};
 
+use crate::language::{say, say_with};
+
 /// The history, and what is still to be added to it.
 #[derive(Default)]
 pub(crate) struct Record {
@@ -60,11 +62,11 @@ impl Record {
     /// Forget all of it, or say why it stays.
     pub(crate) fn clear(cx: &App) -> Result<(), String> {
         cx.global::<Self>().history.as_ref().map_or_else(
-            || Err("Samrr is still moving its files.".to_owned()),
+            || Err(say("history.moving").to_owned()),
             |history| {
                 history
                     .clear()
-                    .map_err(|error| format!("The history could not be cleared: {error}"))
+                    .map_err(|error| say_with("history.not_cleared", &[("error", &error)]))
             },
         )
     }

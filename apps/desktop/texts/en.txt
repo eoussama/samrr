@@ -1,0 +1,350 @@
+# What the window says in English, which is what every other language is translated from.
+# A line is the name of a text, " = ", and the text. What stands in braces is filled in, and a text
+# about a number has a line for each way the language counts, which is the end of its name.
+
+# How things are written
+list.comma = {one}, {other}
+list.and = {one} and {other}
+number.point = .
+number.percent = {number}%
+time.minutes = {number} min
+time.hours = {number} h
+date.day = {day} {month} {year}
+date.moment = {date}, {time}
+month.1 = Jan
+month.2 = Feb
+month.3 = Mar
+month.4 = Apr
+month.5 = May
+month.6 = Jun
+month.7 = Jul
+month.8 = Aug
+month.9 = Sep
+month.10 = Oct
+month.11 = Nov
+month.12 = Dec
+
+# What more than one place says
+cancel = Cancel
+close = Close
+undo = Undo
+try_again = Try again
+unlock = Unlock
+lock = Lock
+unlocked = Unlocked
+locked = Locked
+achievements = Achievements
+statistics = Statistics
+history = History
+settings = Settings
+show_in_steam = Show in Steam
+leave_as_is = Leave everything as it is
+progress = {unlocked} of {total} unlocked
+progress.short = {unlocked} of {total}
+undo.change = Undo the change to {name}
+from_to = {from} to {to}
+
+# The menu of a Mac
+menu.settings = Settings…
+menu.quit = Quit Samrr
+
+# What went wrong with Steam
+trouble.not_installed = Steam was not found
+trouble.not_installed.text = Install Steam and start it once.
+trouble.not_running = Steam is not running
+trouble.not_running.text = Start Steam, sign in, and try again.
+trouble.not_owned = This game is not on the account
+trouble.not_owned.text = The account that is signed in does not own it.
+trouble.nothing = Nothing to manage here
+trouble.nothing.text = {game} has no achievements and no statistics.
+trouble.refused = Steam did not take the changes
+trouble.refused.text = Nothing was stored. The changes are still listed here.
+trouble.unanswered = Steam did not answer
+trouble.unanswered.text = Look at where you stand before you try again.
+trouble.other_account = Another account is signed in
+trouble.other_account.text = Reload to see where the new one stands.
+trouble.unread = Done, but not read back
+trouble.unread.text = Steam did it, but where you stand now could not be read.
+trouble.something = Something went wrong
+trouble.library.text = Samrr talks to Steam through the Steam client. Start it, sign in, and try again.
+trouble.open_steam = Open Steam
+
+# Before Samrr is used for the first time
+risk.title = Before you start
+risk.text = You use Samrr at your own risk. Changing achievements and statistics can go against the rules of Steam or of a game, and what comes of it for your account is your own responsibility. Samrr is not made for games that are played against others.
+risk.read = Read the disclaimer
+risk.understood = I understand
+risk.link = Use it at your own risk
+
+# The library
+library.search = Search by name or AppID
+library.search.about = Search the library
+library.reload = Read the library again
+library.reading = Reading the library…
+library.playing = Steam shows you playing a game while it is open here
+library.count.one = {number} app
+library.count.other = {number} apps
+library.shown = {shown} of {all}
+library.not_again = Could not be read again
+library.missing = Some may be missing
+library.missing.text = Not everything Steam keeps about its apps could be read.
+kind.game = Games
+kind.demo = Demos
+kind.mod = Mods
+kind.software = Software
+kind.without = Without achievements
+kind.without.number = Without achievements ({number})
+kind.without.about = Also show those with no achievements and no statistics
+sort.about = What the games are in the order of
+sort.name = By name
+sort.last_played = Last played
+sort.played = Most played
+sort.progress = Most complete
+card.pin = Pin to the top
+card.unpin = Unpin
+card.about = About this game
+card.about.name = About {name}
+card.never_played = Never played
+nothing.not_found = Not found
+nothing.not_found.text = No app that is shown has this in its name.
+nothing.unknown = Not in this list
+nothing.unknown.text = Steam can still be asked whether the account owns an app with this number.
+nothing.no_kind = Nothing is shown
+nothing.no_kind.text = Choose at least one kind of app to show.
+nothing.unmanageable = Nothing with achievements
+nothing.unmanageable.text.one = {number} app is left out, with no achievements and no statistics.
+nothing.unmanageable.text.other = {number} apps are left out, with no achievements and no statistics.
+nothing.unmanageable.show.one = Show it
+nothing.unmanageable.show.other = Show them
+nothing.empty = Nothing here
+nothing.empty.text = The account has no apps of the kinds that are shown.
+nothing.ask = Ask for app {number}
+twin.systems = The version for {systems}
+twin.number = App {number}, one of several with this name
+
+# What there is to know about a game
+info.developer = Developer
+info.publisher = Publisher
+info.released = Released
+info.genres = Genres
+info.systems = Systems
+info.reviews = Reviews
+info.reviews.text = {percent} positive
+info.played = Time played
+info.last_played = Last played
+info.number = AppID
+info.store = Store page
+info.open = Open
+genre.action = Action
+genre.strategy = Strategy
+genre.role_playing = RPG
+genre.casual = Casual
+genre.racing = Racing
+genre.sports = Sports
+genre.indie = Indie
+genre.adventure = Adventure
+genre.simulation = Simulation
+genre.massively_multiplayer = Massively Multiplayer
+genre.free_to_play = Free To Play
+genre.early_access = Early Access
+
+# The bar of an open game
+bar.back = Back to the library
+bar.switch = Choose another game
+bar.switch.name = {name}, choose another game
+bar.reload = Reload
+bar.reload.about = Ask Steam again where you stand
+bar.more = More
+bar.backup = Back up…
+bar.restore = Restore a backup…
+bar.export = Export as a table…
+bar.reset = Reset…
+bar.playing = Steam shows you playing this game while it is open here
+tab.changed = {name} ({number} changed)
+wait.steam = Samrr goes on once Steam has answered.
+wait.files = Samrr closes once its files are moved.
+
+# The achievements
+achievements.search = Search achievements
+achievements.none = No achievements
+achievements.none.text = This game only has statistics.
+achievements.no_match = None of them
+achievements.no_match.text = No achievement matches what is searched for and what is shown.
+achievements.select = Select achievements to change them
+achievements.selected.one = {number} selected
+achievements.selected.other = {number} selected
+achievements.select_all = Select all that are shown
+status.about = Which are shown
+status.all = All
+status.changed = Changed
+order.about = Order
+order.game = Game order
+order.name = By name
+order.unlocked = Unlocked last first
+order.rarity = Rarest first
+column.achievement = Achievement
+column.players = Players
+column.players.about = How many of all players have it
+column.now = In Steam now
+column.after = After storing
+column.statistic = Statistic
+column.new = New value
+row.unlocked = {name}, unlocked
+row.locked = {name}, locked
+row.selected = {row}, selected
+secret.text = Hidden until it is unlocked
+secret.show = Show
+now.unlocked = Unlocked {date}
+after.unlocked = Will be unlocked
+after.locked = Will be locked
+after.locked.lost = Will be locked, date lost
+guarded = Only the game's servers can change it
+
+# The statistics
+statistics.none = No statistics
+statistics.none.text = This game only has achievements.
+statistics.warning = Games act on these numbers. A wrong one can unlock or break things.
+statistics.will = Will change from {value}
+statistics.wrong = {problem} Not stored until it fits.
+rule.any = Any number
+rule.between = {min} to {max}
+rule.least = At least {min}
+rule.most = At most {max}
+rule.grows = only grows
+rule.step = by {step} at a time
+wrong.integer = Has to be a whole number.
+wrong.number = Has to be a number.
+wrong.low = Cannot be less than {min}.
+wrong.high = Cannot be more than {max}.
+wrong.shrinks = Can only grow from {from}.
+wrong.far = Can only change by {step} at a time from {from}.
+
+# What is to change
+changes.none = No changes
+changes.none.text = What you change is listed here first.
+changes.resetting = Resetting in Steam…
+changes.unstored.one = {number} change not stored
+changes.unstored.other = {number} changes not stored
+changes.text = Steam changes only when you store.
+changes.lock.loses = Lock, loses {date}
+changes.undo = Undo this change
+changes.dates.one = {number} unlock date will be lost
+changes.dates.other = {number} unlock dates will be lost
+changes.misfits.one = {number} statistic does not fit
+changes.misfits.other = {number} statistics do not fit
+changes.misfits.rest.one = {number} statistic does not fit and will be left out
+changes.misfits.rest.other = {number} statistics do not fit and will be left out
+changes.discard = Discard all
+changes.dismiss = Dismiss
+store = Store
+store.number.one = Store {number} change
+store.number.other = Store {number} changes
+store.about = Store in Steam what is listed here
+
+# What came of it
+done.stored.one = {number} change stored in Steam.
+done.stored.other = {number} changes stored in Steam.
+done.undone.one = {number} change undone in Steam.
+done.undone.other = {number} changes undone in Steam.
+done.stay.one = {number} cannot be undone.
+done.stay.other = {number} cannot be undone.
+done.taken_back.one = Steam took back {number} change, which the game does not allow.
+done.taken_back.other = Steam took back {number} changes, which the game does not allow.
+done.reset = {game} was reset in Steam.
+
+# What is asked before something is lost
+ask.store.one = Store {number} change in {game}?
+ask.store.other = Store {number} changes in {game}?
+ask.store.go.one = Store and lose {number} date
+ask.store.go.other = Store and lose {number} dates
+ask.lose.this = Locking {name} erases the date it was unlocked.
+ask.lose.this.date = Locking {name} erases the date it was unlocked, {date}.
+ask.lose.many.one = Locking {number} achievement erases the date it was unlocked.
+ask.lose.many.other = Locking {number} achievements erases the dates they were unlocked.
+ask.lose.end = Steam keeps no copy, and unlocking again later sets a new date.
+ask.unstored.one = {number} change is not stored in Steam yet.
+ask.unstored.other = {number} changes are not stored in Steam yet.
+ask.leave = Leave {game} without storing?
+ask.leave.stay = Keep editing
+ask.leave.go = Discard changes
+ask.reload = Discard changes and reload?
+ask.reload.go = Discard and reload
+ask.reset = Reset {game}?
+ask.reset.text = Every statistic goes back to where a new player starts. Steam does this at once, and it cannot be undone.
+ask.reset.drops.one = It also drops {number} change that is not stored yet.
+ask.reset.drops.other = It also drops {number} changes that are not stored yet.
+ask.reset.too = Also lock every achievement, which loses the dates they were unlocked
+ask.reset.go = Reset statistics
+ask.reset.go.all = Reset and lock all
+
+# Files that are saved and opened
+file.no_picker = No file can be chosen: {error}
+file.saved = Saved as {file}.
+file.table_not_saved = The table could not be saved: {error}
+backup.word = backup
+backup.restore = Restore
+backup.busy = Steam was still being asked. Restore the backup again.
+backup.same = You stand where you stood on {date}.
+backup.nothing = Nothing can go back to where it was on {date}.
+backup.changes.one = {number} change to store, to be back where you stood on {date}.
+backup.changes.other = {number} changes to store, to be back where you stood on {date}.
+backup.rest.one = {number} other thing cannot go back.
+backup.rest.other = {number} other things cannot go back.
+backup.not_saved = The backup could not be saved: {error}
+backup.not_read = The file could not be read: {error}
+backup.not_one = This file is no backup of Samrr.
+backup.newer = This backup is of a newer Samrr.
+backup.other_game = This backup is of {game}, and not of this game.
+
+# The history
+history.about = What Samrr changed in Steam
+history.of = History of {game}
+history.none = Nothing yet
+history.none.text = What you store, undo or reset in Steam is listed here.
+history.stored.one = {game}: {number} change stored
+history.stored.other = {game}: {number} changes stored
+history.undone.one = {game}: {number} change undone
+history.undone.other = {game}: {number} changes undone
+history.reset = {game}: reset
+history.locked = Locked, had been unlocked {date}
+history.set = Set to {to}
+history.clear = Clear history…
+history.clear.ask = Clear the history?
+history.clear.text = Nothing changes in Steam, but the days that locked achievements had been unlocked are kept nowhere else.
+history.clear.go = Clear
+history.not_cleared = The history could not be cleared: {error}
+history.moving = Samrr is still moving its files.
+
+# The settings
+settings.appearance = Appearance
+settings.system = System
+settings.light = Light
+settings.dark = Dark
+settings.language = Language
+settings.files = Files
+settings.files.text = Where Samrr keeps its settings, its history and the pictures it downloads.
+settings.program = Beside Samrr
+settings.program.text = Take its folder along, and everything comes with it.
+settings.profile = In your user profile
+settings.profile.text = Where the system expects programs to keep their files.
+settings.folder = In a folder you choose
+settings.folder.text = Samrr makes a folder of its own in it.
+settings.folder.change = Change…
+settings.folder.pick = Keep files here
+settings.folder.no_picker = No folder can be chosen: {error}
+settings.moving = Moving everything…
+settings.fallback = Your user profile is used for now.
+settings.not_moved = Nothing was moved.
+settings.about = About
+settings.made_by = Made by
+settings.tip = Leave a tip
+settings.sponsor = Sponsor on GitHub
+settings.updates = Tell me when there is a newer Samrr
+settings.updates.about = Asks GitHub once a day, when Samrr opens
+settings.newer = Get Samrr {version}
+place.missing = {folder} is not there.
+place.not_writable = Nothing can be written in {folder}: {error}
+place.unknown = The system does not say where this is.
+place.not_noted = The choice could not be saved: {error}
+newer.out = Samrr {version} is out.
+newer.see = See what is new

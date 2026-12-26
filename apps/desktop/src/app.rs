@@ -16,8 +16,10 @@ use gpui_kit::{
 use samrr_storage::Homes;
 use samrr_updates::RELEASES;
 
-use crate::actions::{bind_keys, fill_menu_bar};
-use crate::services::{Connector, Files, Icons, Updates, apply_appearance, load_theme};
+use crate::actions::bind_keys;
+use crate::services::{
+    Connector, Files, Icons, Updates, apply_appearance, init_language, load_theme,
+};
 use crate::views::{BAR_HEIGHT, MainView};
 
 /// The name the system knows the window by, which ties it to its icon and its launcher.
@@ -38,6 +40,9 @@ pub struct Setup {
     /// computer.
     pub downloads: bool,
 
+    /// The language of the system, by the name it gives it, or nothing when it does not say.
+    pub language: Option<String>,
+
     /// Where the releases of Samrr are listed, to look for a newer one, or nothing to never look.
     pub releases: Option<String>,
 }
@@ -49,6 +54,7 @@ impl Default for Setup {
             connector: Connector::default(),
             homes: Homes::of_this_program(),
             downloads: true,
+            language: sys_locale::get_locale(),
             releases: Some(RELEASES.to_owned()),
         }
     }
@@ -103,9 +109,9 @@ pub fn setup(setup: Setup, cx: &mut App) {
     gpui_kit::init(cx);
     load_theme(cx);
     bind_keys(cx);
-    fill_menu_bar(cx);
 
     Files::init(setup.homes, setup.downloads, cx);
+    init_language(setup.language.as_deref(), cx);
     Updates::init(setup.releases, cx);
     cx.set_global(setup.connector);
 

@@ -7,35 +7,36 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Div, Pixels, SharedString, WeakEntity, Window, div, px, relative};
 use samrr_core::{Achievement, AchievementOrder, AchievementStatus};
 use samrr_library::achievement_icon_url;
 
-use super::table::{GUARDED, ROW, bones, head, undo_button};
+use super::table::{ROW, bones, head, undo_button};
 use super::view::{GameView, is_wide};
 use crate::helpers::{
-    Clickable as _, bone, button, choice_button, date, notice, picture_frame, search_field, spoken,
-    text_bone,
+    Clickable as _, bone, button, choice_button, date, notice, percent, picture_frame,
+    search_field, spoken, text_bone,
 };
+use crate::language::{Directed as _, h_flex, say, say_number, say_with};
 use crate::services::{Picture, Pictures};
 
 /// The ways to choose which achievements are shown, in the order they are offered.
 const STATUSES: [(AchievementStatus, &str); 4] = [
-    (AchievementStatus::All, "All"),
-    (AchievementStatus::Unlocked, "Unlocked"),
-    (AchievementStatus::Locked, "Locked"),
-    (AchievementStatus::Changed, "Changed"),
+    (AchievementStatus::All, "status.all"),
+    (AchievementStatus::Unlocked, "unlocked"),
+    (AchievementStatus::Locked, "locked"),
+    (AchievementStatus::Changed, "status.changed"),
 ];
 
 /// The orders achievements can be shown in.
 const ORDERS: [(AchievementOrder, &str); 4] = [
-    (AchievementOrder::Game, "Game order"),
-    (AchievementOrder::Name, "By name"),
-    (AchievementOrder::Unlocked, "Unlocked last first"),
-    (AchievementOrder::Rarity, "Rarest first"),
+    (AchievementOrder::Game, "order.game"),
+    (AchievementOrder::Name, "order.name"),
+    (AchievementOrder::Unlocked, "order.unlocked"),
+    (AchievementOrder::Rarity, "order.rarity"),
 ];
 
 /// How wide a column is, with room to spare and without.
@@ -120,23 +121,18 @@ impl ListDelegate for AchievementsDelegate {
         let place = *game.shown.get(index.row)?;
         let achievement = game.editor()?.game().achievements.get(place)?;
 
-        Some(
-            format!(
-                "{}, {}{}",
-                achievement.name,
-                if achievement.unlocked {
-                    "unlocked"
-                } else {
-                    "locked"
-                },
-                if game.selected.contains(&place) {
-                    ", selected"
-                } else {
-                    ""
-                },
-            )
-            .into(),
-        )
+        let name = if achievement.unlocked {
+            "row.unlocked"
+        } else {
+            "row.locked"
+        };
+        let row = say_with(name, &[("name", &achievement.name)]);
+
+        Some(if game.selected.contains(&place) {
+            say_with("row.selected", &[("row", &row)]).into()
+        } else {
+            row.into()
+        })
     }
 
     fn render_empty(
@@ -154,8 +150,8 @@ impl ListDelegate for AchievementsDelegate {
             notice(
                 "no-achievements",
                 IconName::Trophy,
-                "No achievements",
-                "This game only has statistics.",
+                say("achievements.none"),
+                say("achievements.none.text"),
                 cx,
             )
             .test_support()
@@ -163,8 +159,8 @@ impl ListDelegate for AchievementsDelegate {
             notice(
                 "no-match",
                 IconName::SearchX,
-                "None of them",
-                "No achievement matches what is searched for and what is shown.",
+                say("achievements.no_match"),
+                say("achievements.no_match.text"),
                 cx,
             )
             .test_support()
@@ -226,7 +222,7 @@ impl GameView {
             .child(
                 button("unlock")
                     .map(|button| if can_unlock { button.info() } else { button })
-                    .label(numbered("Unlock", unlocks))
+                    .label(numbered(say("unlock"), unlocks))
                     .clickable(can_unlock)
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(true, cx))),
             )
@@ -239,7 +235,7 @@ impl GameView {
                             button
                         }
                     })
-                    .label(numbered("Lock", locks))
+                    .label(numbered(say("lock"), locks))
                     .clickable(can_lock)
                     .on_click(cx.listener(|this, _, _, cx| this.change_selected(false, cx))),
             )
@@ -247,7 +243,7 @@ impl GameView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pl_1()
+                    .pad_start(px(4.))
                     .text_sm()
                     .truncate()
                     .text_color(cx.theme().muted_foreground)
@@ -258,14 +254,14 @@ impl GameView {
                 search_field(
                     &self.search,
                     "search-achievements",
-                    "Search achievements",
+                    say("achievements.search"),
                     cx,
                 )
                 .w(px(if wide { 210. } else { 160. })),
             )
             .child(choice_button(
                 "status",
-                "Which are shown",
+                say("status.about"),
                 &STATUSES,
                 self.filter.status,
                 |this: &mut Self, status, cx| {
@@ -276,7 +272,7 @@ impl GameView {
             ))
             .child(choice_button(
                 "order",
-                "Order",
+                say("order.about"),
                 &ORDERS,
                 self.filter.order,
                 |this: &mut Self, order, cx| {
@@ -296,14 +292,14 @@ impl GameView {
             .gap_3()
             .child(
                 Checkbox::new("select-shown")
-                    .accessibility_label("Select all that are shown")
-                    .tooltip("Select all that are shown")
+                    .accessibility_label(say("achievements.select_all"))
+                    .tooltip(say("achievements.select_all"))
                     .checked(selected > 0 && selected == selectable)
                     .indeterminate(selected > 0 && selected < selectable)
                     .clickable(selectable > 0 && self.task.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.select_shown(cx))),
             )
-            .child(div().flex_1().min_w_0().child("Achievement"))
+            .child(div().flex_1().min_w_0().child(say("column.achievement")))
             .when(wide, |head| {
                 head.child(
                     div()
@@ -311,18 +307,23 @@ impl GameView {
                         .test_support()
                         .flex_none()
                         .w(PLAYERS)
-                        .child("Players")
+                        .child(say("column.players"))
                         .tooltip(|window, cx| {
-                            Tooltip::new("How many of all players have it").build(window, cx)
+                            Tooltip::new(say("column.players.about")).build(window, cx)
                         }),
                 )
             })
-            .child(div().flex_none().w(NOW.width(wide)).child("In Steam now"))
+            .child(
+                div()
+                    .flex_none()
+                    .w(NOW.width(wide))
+                    .child(say("column.now")),
+            )
             .child(
                 div()
                     .flex_none()
                     .w(AFTER.width(wide))
-                    .child("After storing"),
+                    .child(say("column.after")),
             )
     }
 
@@ -371,7 +372,7 @@ impl GameView {
                     .child(self.render_description(place, &achievement, cx)),
             )
             .when(wide, |row| {
-                let players = achievement.players().map_or_default(|it| it + "%");
+                let players = achievement.players().map_or_default(|it| percent(&it));
 
                 row.child(
                     spoken(("rarity", place), players)
@@ -424,11 +425,11 @@ impl GameView {
             );
         }
 
-        line.child("Hidden until it is unlocked").child(
+        line.child(say("secret.text")).child(
             button(("reveal", place))
                 .link()
                 .xsmall()
-                .label("Show")
+                .label(say("secret.show"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The row is not to take this for a click on itself.
                     cx.stop_propagation();
@@ -445,7 +446,7 @@ impl GameView {
         if achievement.protected {
             return cell
                 .text_color(theme.muted_foreground)
-                .child(div().min_w_0().truncate().child(GUARDED));
+                .child(div().min_w_0().truncate().child(say("guarded")));
         }
 
         let Some(editor) = self
@@ -457,9 +458,9 @@ impl GameView {
         };
 
         let (text, color) = match (editor.is_unlocked(place), achievement.unlocked_at) {
-            (true, _) => ("Will be unlocked", theme.link),
-            (false, Some(_)) => ("Will be locked, date lost", theme.danger),
-            (false, None) => ("Will be locked", theme.danger),
+            (true, _) => (say("after.unlocked"), theme.link),
+            (false, Some(_)) => (say("after.locked.lost"), theme.danger),
+            (false, None) => (say("after.locked"), theme.danger),
         };
 
         cell.child(
@@ -489,8 +490,8 @@ impl GameView {
 /// How many achievements are selected, or what that is for.
 fn selected_text(selected: usize) -> String {
     match selected {
-        0 => "Select achievements to change them".to_owned(),
-        selected => format!("{selected} selected"),
+        0 => say("achievements.select").to_owned(),
+        selected => say_number("achievements.selected", selected, &[]),
     }
 }
 
@@ -569,10 +570,10 @@ fn render_now(achievement: &Achievement, wide: bool, cx: &gpui_kit::App) -> Div 
 /// Where Steam has an achievement in words, which are fewer where there is less room.
 fn now_text(unlocked: bool, at: Option<u32>, wide: bool) -> String {
     match (unlocked, at) {
-        (true, Some(at)) if wide => format!("Unlocked {}", date(at)),
+        (true, Some(at)) if wide => say_with("now.unlocked", &[("date", &date(at))]),
         (true, Some(at)) => date(at),
-        (true, None) => "Unlocked".to_owned(),
-        (false, _) => "Locked".to_owned(),
+        (true, None) => say("unlocked").to_owned(),
+        (false, _) => say("locked").to_owned(),
     }
 }
 

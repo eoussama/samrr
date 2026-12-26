@@ -6,7 +6,7 @@ use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Pixels, SharedString, TestSupportExt as _, div, px, uniform_list,
@@ -19,6 +19,7 @@ use crate::helpers::{
     app_picture, artwork_height, bone, button, date, difference_mark, difference_text, duration,
     text_bone,
 };
+use crate::language::{Directed as _, h_flex, say, say_with};
 use crate::services::Settings;
 
 /// How much room there is on both sides of the page.
@@ -206,7 +207,7 @@ impl LibraryView {
                 div()
                     .absolute()
                     .top(px(AROUND + 6.))
-                    .right(px(AROUND + 6.))
+                    .at_end(px(AROUND + 6.))
                     // What is pinned says so. Otherwise it is there for who reaches for it.
                     .when(!pinned && !marked, |corner| {
                         corner.invisible().group_hover(CARD, Styled::visible)
@@ -217,7 +218,7 @@ impl LibraryView {
                 div()
                     .absolute()
                     .top(px(AROUND + 6.))
-                    .left(px(AROUND + 6.))
+                    .at_start(px(AROUND + 6.))
                     .when(!marked, |corner| {
                         corner.invisible().group_hover(CARD, Styled::visible)
                     })
@@ -252,7 +253,7 @@ fn render_pin(
     pinned: bool,
     cx: &mut Context<LibraryView>,
 ) -> impl IntoElement {
-    let about = if pinned { "Unpin" } else { "Pin to the top" };
+    let about = say(if pinned { "card.unpin" } else { "card.pin" });
 
     button(("pin", app_id))
         .small()
@@ -275,8 +276,8 @@ fn render_info(app: App, cx: &mut Context<LibraryView>) -> impl IntoElement {
         .outline()
         .bg(cx.theme().background)
         .icon(IconName::Info)
-        .tooltip("About this game")
-        .accessibility_label(format!("About {}", app.name))
+        .tooltip(say("card.about"))
+        .accessibility_label(say_with("card.about.name", &[("name", &app.name)]))
         .on_click(cx.listener(move |_, _, window, cx| {
             let library = cx.weak_entity();
 
@@ -289,15 +290,18 @@ fn render_info(app: App, cx: &mut Context<LibraryView>) -> impl IntoElement {
 /// What is known of a game, for both ends of a line: how much of it is unlocked, and what the
 /// games are in the order of.
 fn details_text(activity: &Activity, order: AppOrder) -> [String; 2] {
-    let progress = activity
-        .progress
-        .map_or_default(|it| format!("{} of {}", it.unlocked, it.total));
+    let progress = activity.progress.map_or_default(|it| {
+        say_with(
+            "progress.short",
+            &[("unlocked", &it.unlocked), ("total", &it.total)],
+        )
+    });
 
     let played = match order {
         AppOrder::Name | AppOrder::Progress => String::new(),
         AppOrder::LastPlayed => activity
             .last_played
-            .map_or_else(|| "Never played".to_owned(), date),
+            .map_or_else(|| say("card.never_played").to_owned(), date),
         AppOrder::Played => activity.minutes.map_or_default(duration),
     };
 

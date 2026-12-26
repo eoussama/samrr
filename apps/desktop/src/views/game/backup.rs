@@ -4,18 +4,19 @@ use std::fmt::Display;
 use std::path::Path;
 
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::notification::Notification;
+use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{Context, PathPromptOptions, Window};
-use samrr_backup::{Backup, BackupError, Restored};
+use samrr_backup::{Backup, Restored};
 use samrr_export::table;
 use samrr_storage::write_whole;
 
 use super::view::GameView;
-use crate::helpers::{count, date, day_of_today, documents, file_name, now};
+use crate::helpers::{backup_error_text, date, day_of_today, documents, file_name, now, passing};
+use crate::language::{say, say_number, say_with};
 
 /// What is said when the system has no way to ask for a file.
 fn no_picker(error: &impl Display) -> String {
-    format!("No file can be chosen: {error}")
+    say_with("file.no_picker", &[("error", error)])
 }
 
 impl GameView {
@@ -29,13 +30,14 @@ impl GameView {
         let backup = Backup::new(self.app.id, &self.app.name, editor.game(), now());
         let name = file_name(
             &self.app.name,
-            &format!("backup {}", day_of_today()),
+            &format!("{} {}", say("backup.word"), day_of_today()),
             "json",
         );
 
         Self::save_as(
             &name,
-            move |path| backup.save(path).map_err(|error| wrong_with(&error)),
+            move |path| backup.save(path),
+            backup_error_text,
             window,
             cx,
         );
@@ -53,19 +55,19 @@ impl GameView {
 
         Self::save_as(
             &name,
-            move |path| {
-                write_whole(path, table.as_bytes())
-                    .map_err(|error| format!("The table could not be saved: {error}"))
-            },
+            move |path| write_whole(path, table.as_bytes()),
+            |error| say_with("file.table_not_saved", &[("error", error)]),
             window,
             cx,
         );
     }
 
-    /// Ask where to save something as a file, have `write` do it, and say what came of it.
-    pub(super) fn save_as(
+    /// Ask where to save something as a file, have `write` do it on a thread that may wait, and say
+    /// what came of it. `why` puts into words that it was not.
+    pub(super) fn save_as<E: Send + 'static>(
         name: &str,
-        write: impl FnOnce(&Path) -> Result<(), String> + Send + 'static,
+        write: impl FnOnce(&Path) -> Result<(), E> + Send + 'static,
+        why: impl FnOnce(&E) -> String + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -75,7 +77,9 @@ impl GameView {
             // A window that is closed answers nothing, as does one that is told never mind.
             let saved = match chosen.await.unwrap_or(Ok(None)) {
                 Ok(None) => return,
-                Ok(Some(path)) => blocking::unblock(move || write(&path).map(|()| path)).await,
+                Ok(Some(path)) => blocking::unblock(move || write(&path).map(|()| path))
+                    .await
+                    .map_err(|error| why(&error)),
                 Err(error) => Err(no_picker(&error)),
             };
 
@@ -83,8 +87,11 @@ impl GameView {
             let _ = this.update_in(cx, |_, window, cx| {
                 window.push_notification(
                     match saved {
-                        Ok(path) => Notification::success(format!("Saved as {}.", path.display())),
-                        Err(error) => Notification::error(error),
+                        Ok(path) => passing(
+                            NotificationType::Success,
+                            say_with("file.saved", &[("file", &path.display())]),
+                        ),
+                        Err(error) => passing(NotificationType::Error, error),
                     },
                     cx,
                 );
@@ -100,7 +107,7 @@ impl GameView {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Restore".into()),
+            prompt: Some(say("backup.restore").into()),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -110,7 +117,7 @@ impl GameView {
                 Ok(None) => return,
                 Ok(Some(path)) => blocking::unblock(move || Backup::open(&path, app_id))
                     .await
-                    .map_err(|error| wrong_with(&error)),
+                    .map_err(|error| backup_error_text(&error)),
                 Err(error) => Err(no_picker(&error)),
             };
 
@@ -120,8 +127,8 @@ impl GameView {
 
                 window.push_notification(
                     match said {
-                        Ok(text) => Notification::info(text),
-                        Err(error) => Notification::error(error),
+                        Ok(text) => passing(NotificationType::Info, text),
+                        Err(error) => passing(NotificationType::Error, error),
                     },
                     cx,
                 );
@@ -134,7 +141,7 @@ impl GameView {
     fn go_back_to(&mut self, backup: &Backup, cx: &mut Context<Self>) -> Result<String, String> {
         // It may have been reloaded or stored while the file was chosen.
         let Some(editor) = self.editor.as_mut().filter(|_| self.task.is_none()) else {
-            return Err("Steam was still being asked. Restore the backup again.".to_owned());
+            return Err(say("backup.busy").to_owned());
         };
 
         let restored = backup.restore(editor);
@@ -148,33 +155,23 @@ impl GameView {
     }
 }
 
-/// What is wrong with a file that was chosen, as a sentence.
-fn wrong_with(error: &BackupError) -> String {
-    let error = error.to_string();
-    let (first, rest) = error.split_at(1);
-
-    format!("{}{rest}.", first.to_uppercase())
-}
-
 /// What came of going back to where the player stood on a day.
 fn restored_text(restored: Restored, day: &str) -> String {
     let Restored { changed, left_out } = restored;
 
+    let date: &dyn Display = &day;
+
     match (changed, left_out) {
-        (0, 0) => format!("You stand where you stood on {day}."),
-        (0, _) => format!("Nothing can go back to where it was on {day}."),
+        (0, 0) => say_with("backup.same", &[("date", date)]),
+        (0, _) => say_with("backup.nothing", &[("date", date)]),
         _ => {
-            let changes = count(changed, "change", "changes");
-            let rest = (left_out > 0).then(|| {
-                let others = count(left_out, "other thing", "other things");
+            let changes = say_number("backup.changes", changed, &[("date", date)]);
 
-                format!(" {others} cannot go back.")
-            });
-
-            format!(
-                "{changes} to store, to be back where you stood on {day}.{}",
-                rest.unwrap_or_default(),
-            )
+            if left_out == 0 {
+                changes
+            } else {
+                format!("{changes} {}", say_number("backup.rest", left_out, &[]))
+            }
         }
     }
 }
@@ -200,14 +197,6 @@ mod tests {
         assert_eq!(
             text(0, 2),
             "Nothing can go back to where it was on 1 Jan 2026."
-        );
-    }
-
-    #[test]
-    fn says_what_is_wrong_with_a_file_as_a_sentence() {
-        assert_eq!(
-            wrong_with(&BackupError::NotBackup),
-            "This file is no backup of Samrr."
         );
     }
 }

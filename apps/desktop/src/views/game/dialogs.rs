@@ -7,7 +7,8 @@ use gpui_kit::{Context, SharedString, Window};
 use samrr_core::Editor;
 
 use super::view::{GameView, Task};
-use crate::helpers::{Question, answers, count, date};
+use crate::helpers::{Question, answers, date, told};
+use crate::language::{say, say_number, say_with};
 
 impl GameView {
     /// Store the changes, when there are any. Locking an achievement loses the day it was
@@ -23,17 +24,14 @@ impl GameView {
         };
 
         let question = Question {
-            title: format!(
-                "Store {} in {}?",
-                count(editor.change_count(), "change", "changes"),
-                self.app.name,
+            title: say_number(
+                "ask.store",
+                editor.change_count(),
+                &[("game", &self.app.name)],
             ),
             explanation: loss_text(editor),
-            never_mind: "Cancel",
-            answer: format!(
-                "Store and lose {}",
-                count(editor.lock_count(), "date", "dates")
-            ),
+            never_mind: say("cancel"),
+            answer: say_number("ask.store.go", editor.lock_count(), &[]),
         };
 
         question.ask(
@@ -45,19 +43,16 @@ impl GameView {
 
     /// How much is lost when the changes go, in words.
     fn unstored_text(&self) -> String {
-        format!(
-            "{} not stored in Steam yet.",
-            count(self.change_count(), "change is", "changes are")
-        )
+        say_number("ask.unstored", self.change_count(), &[])
     }
 
     /// What is asked before the game is left with its changes.
     pub(crate) fn leaving(&self) -> Question {
         Question {
-            title: format!("Leave {} without storing?", self.app.name),
+            title: say_with("ask.leave", &[("game", &self.app.name)]),
             explanation: self.unstored_text(),
-            never_mind: "Keep editing",
-            answer: "Discard changes".to_owned(),
+            never_mind: say("ask.leave.stay"),
+            answer: say("ask.leave.go").to_owned(),
         }
     }
 
@@ -70,10 +65,10 @@ impl GameView {
         }
 
         let question = Question {
-            title: "Discard changes and reload?".to_owned(),
+            title: say("ask.reload").to_owned(),
             explanation: self.unstored_text(),
-            never_mind: "Cancel",
-            answer: "Discard and reload".to_owned(),
+            never_mind: say("cancel"),
+            answer: say("ask.reload.go").to_owned(),
         };
 
         // They go once Steam said where the player stands, and stay when it does not.
@@ -87,7 +82,7 @@ impl GameView {
     /// Set the statistics back to where they started, and lock the achievements when that is
     /// ticked. Neither can be undone, so ask first.
     pub(super) fn ask_to_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let title = SharedString::from(format!("Reset {}?", self.app.name));
+        let title = SharedString::from(say_with("ask.reset", &[("game", &self.app.name)]));
         let explanation = SharedString::from(reset_text(self.change_count()));
         let this = cx.weak_entity();
         let ticked = cx.new(|_| false);
@@ -97,14 +92,10 @@ impl GameView {
             let achievements_too = *ticked.read(cx);
             let ticking = ticked.clone();
 
-            alert
-                .title(title.clone())
-                .description(explanation.clone())
+            told(alert, title.clone(), explanation.clone())
                 .child(
                     Checkbox::new("reset-achievements")
-                        .label(
-                            "Also lock every achievement, which loses the dates they were unlocked",
-                        )
+                        .label(say("ask.reset.too"))
                         .checked(achievements_too)
                         .cursor_pointer()
                         .on_change(move |on, window, cx| {
@@ -113,11 +104,11 @@ impl GameView {
                         }),
                 )
                 .footer(answers(
-                    "Cancel",
+                    say("cancel"),
                     if achievements_too {
-                        "Reset and lock all"
+                        say("ask.reset.go.all")
                     } else {
-                        "Reset statistics"
+                        say("ask.reset.go")
                     },
                     move |window, cx| {
                         // Once the game is closed, there is nothing left to do it to.
@@ -132,17 +123,13 @@ impl GameView {
 
 /// What a reset does, also to the changes that Steam does not have yet.
 fn reset_text(unstored: usize) -> String {
-    let done = "Every statistic goes back to where a new player starts. Steam does this at once, and \
-                it cannot be undone.";
+    let done = say("ask.reset.text");
 
     if unstored == 0 {
         return done.to_owned();
     }
 
-    format!(
-        "{done} It also drops {} not stored yet.",
-        count(unstored, "change that is", "changes that are"),
-    )
+    format!("{done} {}", say_number("ask.reset.drops", unstored, &[]))
 }
 
 /// What locking the achievements that are to be locked loses.
@@ -153,19 +140,19 @@ fn loss_text(editor: &Editor) -> String {
         .collect();
 
     let lost = match locked.as_slice() {
-        [one] => format!(
-            "Locking {} erases the date it was unlocked{}.",
-            one.name,
-            one.unlocked_at
-                .map_or_default(|at| format!(", {}", date(at))),
+        [one] => one.unlocked_at.map_or_else(
+            || say_with("ask.lose.this", &[("name", &one.name)]),
+            |at| {
+                say_with(
+                    "ask.lose.this.date",
+                    &[("name", &one.name), ("date", &date(at))],
+                )
+            },
         ),
-        many => format!(
-            "Locking {} achievements erases the dates they were unlocked.",
-            many.len()
-        ),
+        many => say_number("ask.lose.many", many.len(), &[]),
     };
 
-    format!("{lost} Steam keeps no copy, and unlocking again later sets a new date.")
+    format!("{lost} {}", say("ask.lose.end"))
 }
 
 #[cfg(test)]

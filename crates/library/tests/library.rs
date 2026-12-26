@@ -878,11 +878,7 @@ fn what_an_older_client_wrote_is_told_too() {
 }
 
 #[test]
-fn every_genre_has_a_name_of_its_own() {
-    let genres: Vec<_> = (0..100).filter_map(Genre::from_steam).collect();
-    let names: BTreeSet<_> = genres.iter().map(|genre| genre.name()).collect();
-
-    assert_eq!(genres.len(), 12);
-    assert_eq!(names.len(), genres.len());
-    assert_eq!(Genre::from_steam(1).unwrap().name(), "Action");
+fn knows_the_genres_of_games() {
+    assert_eq!((0..100).filter_map(Genre::from_steam).count(), 12);
+    assert_eq!(Genre::from_steam(1), Some(Genre::Action));
 }

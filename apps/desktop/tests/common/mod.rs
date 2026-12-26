@@ -120,6 +120,17 @@ impl<'a> Samrr<'a> {
         computer: TempDir,
         releases: Option<String>,
     ) -> Self {
+        Self::open_asking_in(cx, steam, computer, releases, None)
+    }
+
+    /// Open the window as before, where the system speaks a language.
+    pub fn open_asking_in(
+        cx: &'a mut TestAppContext,
+        steam: FakeSteam,
+        computer: TempDir,
+        releases: Option<String>,
+        language: Option<String>,
+    ) -> Self {
         // Agents are programs of their own, which the clock of the test knows nothing about.
         cx.executor().allow_parking();
 
@@ -141,6 +152,7 @@ impl<'a> Samrr<'a> {
                     homes: homes(&computer),
                     // No test reaches for the servers of Steam.
                     downloads: false,
+                    language,
                     releases,
                 },
                 cx,

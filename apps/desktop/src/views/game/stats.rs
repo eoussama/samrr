@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Context, Div, Entity, Pixels, SharedString, Subscription, TestSupportExt as _, Window, div, px,
@@ -14,9 +14,10 @@ use gpui_kit::{
 };
 use samrr_core::{Stat, StatError, StatRules};
 
-use super::table::{GUARDED, ROW, bones, head, undo_button};
+use super::table::{ROW, bones, head, undo_button};
 use super::view::GameView;
-use crate::helpers::{bone, notice, spoken, text_bone};
+use crate::helpers::{bone, listed, notice, spoken, stat_error_text, text_bone};
+use crate::language::{Directed as _, h_flex, say, say_with};
 
 /// How wide the column is of what Steam has.
 const NOW: Pixels = px(110.);
@@ -50,8 +51,8 @@ impl GameView {
                 notice(
                     "no-stats",
                     IconName::ChartNoAxesColumn,
-                    "No statistics",
-                    "This game only has achievements.",
+                    say("statistics.none"),
+                    say("statistics.none.text"),
                     cx,
                 )
                 .test_support(),
@@ -67,14 +68,14 @@ impl GameView {
                     .py_3()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Games act on these numbers. A wrong one can unlock or break things."),
+                    .child(say("statistics.warning")),
             )
             .child(
                 head(cx)
                     .gap_4()
-                    .child(div().flex_1().min_w_0().child("Statistic"))
-                    .child(div().flex_none().w(NOW).text_right().child("In Steam now"))
-                    .child(div().flex_none().w(NEW).child("New value"))
+                    .child(div().flex_1().min_w_0().child(say("column.statistic")))
+                    .child(div().flex_none().w(NOW).text_end().child(say("column.now")))
+                    .child(div().flex_none().w(NEW).child(say("column.new")))
                     .child(div().flex_none().w(UNDO)),
             )
             .child(
@@ -128,13 +129,13 @@ impl GameView {
         let theme = cx.theme();
         let (note, color) = match error {
             Some(error) => (
-                format!(
-                    "{}. Not stored until it fits.",
-                    capitalized(&error.to_string())
-                ),
+                say_with("statistics.wrong", &[("problem", &stat_error_text(error))]),
                 theme.danger,
             ),
-            None if changed => (format!("Will change from {}", stat.value), theme.link),
+            None if changed => (
+                say_with("statistics.will", &[("value", &stat.value)]),
+                theme.link,
+            ),
             None => (rules_text(&stat), theme.muted_foreground),
         };
         let id = SharedString::from(stat.id.clone());
@@ -179,7 +180,7 @@ impl GameView {
                     .flex_none()
                     .w(NOW)
                     .text_sm()
-                    .text_right()
+                    .text_end()
                     .truncate()
                     .child(stat.value.to_string()),
             )
@@ -264,7 +265,7 @@ fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
                 h_flex()
                     .flex_none()
                     .w(NOW)
-                    .justify_end()
+                    .to_the_end()
                     .child(bone(px(36.), px(12.))),
             )
             .child(bone(NEW, px(32.)))
@@ -283,29 +284,29 @@ fn rules_text(stat: &Stat) -> String {
     } = stat.rules;
 
     if protected {
-        return GUARDED.to_owned();
+        return say("guarded").to_owned();
     }
 
     let range = match (min, max) {
-        (Some(min), Some(max)) => Some(format!("{min} to {max}")),
-        (Some(min), None) => Some(format!("At least {min}")),
-        (None, Some(max)) => Some(format!("At most {max}")),
+        (Some(min), Some(max)) => Some(say_with("rule.between", &[("min", &min), ("max", &max)])),
+        (Some(min), None) => Some(say_with("rule.least", &[("min", &min)])),
+        (None, Some(max)) => Some(say_with("rule.most", &[("max", &max)])),
         (None, None) => None,
     };
 
     let rules = [
         range,
-        increment_only.then(|| "only grows".to_owned()),
-        max_change.map(|change| format!("by {change} at a time")),
+        increment_only.then(|| say("rule.grows").to_owned()),
+        max_change.map(|change| say_with("rule.step", &[("step", &change)])),
     ];
 
     let rules: Vec<_> = rules.into_iter().flatten().collect();
 
     if rules.is_empty() {
-        return "Any number".to_owned();
+        return say("rule.any").to_owned();
     }
 
-    capitalized(&rules.join(", "))
+    capitalized(&listed(rules))
 }
 
 /// A text with its first letter in upper case.

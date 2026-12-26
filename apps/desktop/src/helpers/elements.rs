@@ -3,13 +3,13 @@
 use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::dialog::{Cancel, DialogClose, DialogFooter};
+use gpui_kit::component::dialog::{AlertDialog, Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, WindowExt as _, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use samrr_library::AppKind;
 
+use crate::language::{Directed as _, h_flex, is_from_the_right, prose, say};
 use crate::services::{DecodedPictures, Picture, PictureSource, Pictures};
 
 /// Where the keys of a dialog work.
@@ -173,7 +174,8 @@ fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     .rounded(px(4.))
 }
 
-/// A button that says what is chosen, and offers what else there is.
+/// A button that says what is chosen, and offers what else there is. Each choice has the name of a
+/// text.
 pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
     id: &'static str,
     about: &'static str,
@@ -186,7 +188,7 @@ pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
     let name = choices
         .iter()
         .find(|(choice, _)| *choice == chosen)
-        .map_or("", |(_, name)| name);
+        .map_or("", |(_, name)| say(name));
 
     button(id)
         .outline()
@@ -198,13 +200,11 @@ pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
             choices.iter().fold(menu, |menu, (choice, name)| {
                 let (view, choice) = (view.clone(), *choice);
 
-                menu.item(
-                    menu_row(name)
-                        .checked(choice == chosen)
-                        .on_click(move |_, _, cx| {
-                            view.update(cx, |view, cx| choose(view, choice, cx));
-                        }),
-                )
+                menu.item(menu_row(say(name)).checked(choice == chosen).on_click(
+                    move |_, _, cx| {
+                        view.update(cx, |view, cx| choose(view, choice, cx));
+                    },
+                ))
             })
         })
 }
@@ -218,8 +218,8 @@ pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
                 .absolute()
                 .top(px(-8.))
                 .bottom(px(-8.))
-                .left(px(-32.))
-                .right(px(-8.))
+                .at_start(px(-32.))
+                .at_end(px(-8.))
                 .cursor_pointer(),
         )
     })
@@ -237,7 +237,7 @@ pub(crate) fn dialog_title(title: impl Into<SharedString>) -> impl IntoElement {
                 .ghost()
                 .small()
                 .icon(IconName::X)
-                .tooltip_with_action("Close", &Cancel, Some(DIALOG))
+                .tooltip_with_action(say("close"), &Cancel, Some(DIALOG))
                 .cursor_pointer()
         })))
 }
@@ -272,18 +272,47 @@ impl Question {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (view, go_on) = (view.clone(), go_on.clone());
 
-            alert
-                .title(title.clone())
-                .description(explanation.clone())
-                .footer(answers(
-                    self.never_mind,
-                    answer.clone(),
-                    move |window, cx| {
-                        // Once the view is gone, so is what was to be done with it.
-                        let _ = view.update(cx, |view, cx| go_on(view, window, cx));
-                    },
-                ))
+            told(alert, title.clone(), explanation.clone()).footer(answers(
+                self.never_mind,
+                answer.clone(),
+                move |window, cx| {
+                    // Once the view is gone, so is what was to be done with it.
+                    let _ = view.update(cx, |view, cx| go_on(view, window, cx));
+                },
+            ))
         });
+    }
+}
+
+/// Give an alert its title and what it says, each along the side where reading starts.
+///
+/// Where the component can lay them out it is given the texts alone, as it reads them to who cannot
+/// see the window as well.
+pub(crate) fn told(
+    alert: AlertDialog,
+    title: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+) -> AlertDialog {
+    let (title, text) = (title.into(), text.into());
+
+    if is_from_the_right() {
+        alert
+            .title(spoken("alert-title", title).w_full().text_start())
+            .description(long("alert-text", text))
+    } else {
+        alert.title(title).description(text)
+    }
+}
+
+/// Something that is said in passing, in a corner of the window.
+pub(crate) fn passing(kind: NotificationType, text: impl Into<SharedString>) -> Notification {
+    let text = text.into();
+    let said = Notification::new().with_type(kind);
+
+    if is_from_the_right() {
+        said.content(move |_, _, _| long("passing", text.clone()).text_sm().into_any_element())
+    } else {
+        said.message(text)
     }
 }
 
@@ -303,7 +332,7 @@ pub(crate) fn answers(
         .child(div().child(DialogClose::new().trigger(|button| {
             button
                 .label(never_mind)
-                .tooltip_with_action("Leave everything as it is", &Cancel, Some(DIALOG))
+                .tooltip_with_action(say("leave_as_is"), &Cancel, Some(DIALOG))
                 .cursor_pointer()
         })))
         .child(
@@ -321,12 +350,20 @@ pub(crate) fn answers(
 pub(crate) fn spoken(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();
 
-    div()
-        .id(id)
-        // A text is named by its value. A label on it is passed on to nobody.
-        .role(Role::Label)
-        .aria_value(text.clone())
-        .child(text)
+    named(id, text.clone(), div().child(text))
+}
+
+/// The same for a text that may take more than one line.
+pub(crate) fn long(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+
+    named(id, text.clone(), prose(text))
+}
+
+/// What shows a text, for who cannot see it. A text is named by its value. A label on it is passed
+/// on to nobody.
+fn named(id: impl Into<ElementId>, text: SharedString, shown: Div) -> Stateful<Div> {
+    shown.id(id).role(Role::Label).aria_value(text)
 }
 
 /// Something to say in the middle of an empty place: an icon, what it is, and what to do.
@@ -360,7 +397,7 @@ pub(crate) fn notice(
                 .text_sm()
                 .text_center()
                 .text_color(cx.theme().muted_foreground)
-                .child(explanation),
+                .child(prose(explanation)),
         )
 }
 

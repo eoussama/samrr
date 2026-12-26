@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::notification::Notification;
+use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Pixels, SharedString, TestSupportExt as _, UniformListScrollHandle,
@@ -14,7 +14,8 @@ use gpui_kit::{
 };
 use samrr_history::{Change, Deed, Entry};
 
-use crate::helpers::{Question, button, count, date, dialog_title, moment, notice, spoken};
+use crate::helpers::{Question, button, date, dialog_title, moment, notice, passing, spoken};
+use crate::language::{Directed as _, h_flex, say, say_number, say_with};
 use crate::services::Record;
 
 /// How wide it is.
@@ -53,8 +54,8 @@ struct HistoryView {
 /// Show what was changed over the window, in one game or in all of them.
 pub(crate) fn open_history(only: Option<&samrr_library::App>, window: &mut Window, cx: &mut App) {
     let title = only.map_or_else(
-        || SharedString::from("History"),
-        |app| format!("History of {}", app.name).into(),
+        || SharedString::from(say("history")),
+        |app| say_with("history.of", &[("game", &app.name)]).into(),
     );
     let only = only.map(|app| app.id);
     let view = cx.new(|cx| HistoryView::new(only, cx));
@@ -110,18 +111,16 @@ impl HistoryView {
     /// Forget all of it, once that is what is wanted.
     fn ask_to_clear(window: &mut Window, cx: &mut Context<Self>) {
         let question = Question {
-            title: "Clear the history?".to_owned(),
-            explanation: "Nothing changes in Steam, but the days that locked achievements had \
-                          been unlocked are kept nowhere else."
-                .to_owned(),
-            never_mind: "Cancel",
-            answer: "Clear".to_owned(),
+            title: say("history.clear.ask").to_owned(),
+            explanation: say("history.clear.text").to_owned(),
+            never_mind: say("cancel"),
+            answer: say("history.clear.go").to_owned(),
         };
 
         question.ask(
             |this: &mut Self, window, cx| match Record::clear(cx) {
                 Ok(()) => this.show(Vec::new(), cx),
-                Err(error) => window.push_notification(Notification::error(error), cx),
+                Err(error) => window.push_notification(passing(NotificationType::Error, error), cx),
             },
             window,
             cx,
@@ -155,8 +154,8 @@ impl Render for HistoryView {
             notice(
                 "no-history",
                 IconName::RotateCcwClock,
-                "Nothing yet",
-                "What you store, undo or reset in Steam is listed here.",
+                say("history.none"),
+                say("history.none.text"),
                 cx,
             )
             .test_support()
@@ -176,6 +175,7 @@ impl Render for HistoryView {
 
         v_flex()
             .id("history")
+            .text_start()
             .test_support()
             .gap_3()
             .child(div().h(LINE * LINES).child(list))
@@ -185,7 +185,7 @@ impl Render for HistoryView {
                         button("clear-history")
                             .small()
                             .outline()
-                            .label("Clear history…")
+                            .label(say("history.clear"))
                             .on_click(
                                 cx.listener(|_, _, window, cx| Self::ask_to_clear(window, cx)),
                             ),
@@ -198,7 +198,7 @@ impl Render for HistoryView {
 /// The game and the time of an entry, on a line.
 fn render_entry(place: usize, entry: &Entry, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let name = format!("{}: {}", entry.name, deed_text(entry));
+    let name = deed_text(entry);
 
     h_flex()
         .h(LINE)
@@ -252,28 +252,29 @@ fn render_change(change: &Change, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// What was done, in words.
+/// What was done to which game, in words.
 fn deed_text(entry: &Entry) -> String {
-    let changes = count(entry.changes.len(), "change", "changes");
+    let (changes, game) = (entry.changes.len(), &entry.name);
 
     match entry.deed {
-        Deed::Stored => format!("{changes} stored"),
-        Deed::Undone => format!("{changes} undone"),
-        Deed::Reset => "reset".to_owned(),
+        Deed::Stored => say_number("history.stored", changes, &[("game", game)]),
+        Deed::Undone => say_number("history.undone", changes, &[("game", game)]),
+        Deed::Reset => say_with("history.reset", &[("game", game)]),
     }
 }
 
 /// What came of a change, in words.
 fn change_text(change: &Change) -> String {
     match change {
-        Change::Unlocked { .. } => "Unlocked".to_owned(),
+        Change::Unlocked { .. } => say("unlocked").to_owned(),
         Change::Locked { unlocked_at, .. } => unlocked_at.map_or_else(
-            || "Locked".to_owned(),
-            |at| format!("Locked, had been unlocked {}", date(at)),
+            || say("locked").to_owned(),
+            |at| say_with("history.locked", &[("date", &date(at))]),
         ),
-        Change::Set { from, to, .. } => {
-            from.map_or_else(|| format!("Set to {to}"), |from| format!("{from} to {to}"))
-        }
+        Change::Set { from, to, .. } => from.map_or_else(
+            || say_with("history.set", &[("to", to)]),
+            |from| say_with("from_to", &[("from", &from), ("to", to)]),
+        ),
     }
 }
 

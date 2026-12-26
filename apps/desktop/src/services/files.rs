@@ -7,6 +7,8 @@ use super::image_cache::DecodedPictures;
 use super::pictures::Pictures;
 use super::record::Record;
 use super::settings::Settings;
+use crate::helpers::storage_error_text;
+use crate::language::say;
 
 /// Where everything Samrr saves is. A view that shows it observes this.
 pub struct Files {
@@ -68,7 +70,9 @@ impl Files {
 
     /// The same in words.
     pub(crate) fn error_text(&self) -> Option<String> {
-        Some(format!("Nothing was moved: {}.", self.error()?))
+        let why = storage_error_text(self.error()?);
+
+        Some(format!("{} {why}", say("settings.not_moved")))
     }
 
     /// Move everything to another place, on a thread that may wait.

@@ -5,7 +5,7 @@ use std::ops::Range;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, SharedString, TestSupportExt as _, Window, div, px,
@@ -15,7 +15,8 @@ use samrr_core::Editor;
 
 use super::view::{GameView, Task};
 use crate::actions::StoreChanges;
-use crate::helpers::{Clickable as _, button, count, date, spoken};
+use crate::helpers::{Clickable as _, button, date, error_text, long, spoken};
+use crate::language::{Directed as _, h_flex, prose, say, say_number, say_with};
 
 /// How wide the pane is.
 const WIDTH: f32 = 280.;
@@ -51,14 +52,11 @@ impl GameView {
         let theme = cx.theme();
 
         let (title, explanation) = match self.task {
-            Some(Task::Reset { .. }) => ("Resetting in Steam…".to_owned(), ""),
-            _ if changed == 0 => (
-                "No changes".to_owned(),
-                "What you change is listed here first.",
-            ),
+            Some(Task::Reset { .. }) => (say("changes.resetting").to_owned(), ""),
+            _ if changed == 0 => (say("changes.none").to_owned(), say("changes.none.text")),
             _ => (
-                format!("{} not stored", count(changed, "change", "changes")),
-                "Steam changes only when you store.",
+                say_number("changes.unstored", changed, &[]),
+                say("changes.text"),
             ),
         };
 
@@ -68,7 +66,7 @@ impl GameView {
             .flex_none()
             .w(px(WIDTH))
             .h_full()
-            .border_l_1()
+            .line_start(px(1.))
             .border_color(theme.border)
             .bg(theme.title_bar)
             .child(
@@ -86,7 +84,7 @@ impl GameView {
                         div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child(explanation),
+                            .child(prose(explanation)),
                     ),
             )
             .child(
@@ -134,11 +132,13 @@ impl GameView {
             Change::Achievement(place) => {
                 let achievement = game.achievements.get(place)?;
                 let (says, color) = if editor.is_unlocked(place) {
-                    ("Unlock".to_owned(), will_change)
+                    (say("unlock").to_owned(), will_change)
                 } else {
                     let lost = achievement.unlocked_at.map(date);
-                    let says =
-                        lost.map_or_else(|| "Lock".to_owned(), |day| format!("Lock, loses {day}"));
+                    let says = lost.map_or_else(
+                        || say("lock").to_owned(),
+                        |day| say_with("changes.lock.loses", &[("date", &day)]),
+                    );
 
                     (says, will_be_lost)
                 };
@@ -152,7 +152,8 @@ impl GameView {
             }
             Change::Stat(place) => {
                 let stat = game.stats.get(place)?;
-                let says = format!("{} to {}", stat.value, editor.stat_value(place)?);
+                let to = editor.stat_value(place)?;
+                let says = say_with("from_to", &[("from", &stat.value), ("to", &to)]);
 
                 (("drop-stat", place).into(), &stat.name, says, will_change)
             }
@@ -161,8 +162,8 @@ impl GameView {
         let row = h_flex()
             .w_full()
             .h(px(52.))
-            .pl_4()
-            .pr_3()
+            .pad_start(px(16.))
+            .pad_end(px(12.))
             .gap_2()
             .child(
                 v_flex()
@@ -182,8 +183,8 @@ impl GameView {
                     .ghost()
                     .xsmall()
                     .icon(IconName::X)
-                    .tooltip("Undo this change")
-                    .accessibility_label(format!("Undo the change to {name}"))
+                    .tooltip(say("changes.undo"))
+                    .accessibility_label(say_with("undo.change", &[("name", name)]))
                     .clickable(self.task.is_none())
                     .on_click(cx.listener(move |this, _, _, cx| match change {
                         Change::Achievement(place) => this.revert_achievement(place, cx),
@@ -202,23 +203,16 @@ impl GameView {
         let danger = cx.theme().danger;
 
         let warnings = [
-            self.error.as_ref().map(|error| error.message.clone()),
-            (locks > 0).then(|| {
-                format!(
-                    "{} will be lost",
-                    count(locks, "unlock date", "unlock dates")
-                )
-            }),
+            self.error.as_ref().map(error_text),
+            (locks > 0).then(|| say_number("changes.dates", locks, &[])),
             (mistakes > 0).then(|| {
-                format!(
-                    "{} not fit{}",
-                    count(mistakes, "statistic does", "statistics do"),
-                    if changed > 0 {
-                        " and will be left out"
-                    } else {
-                        ""
-                    },
-                )
+                let name = if changed > 0 {
+                    "changes.misfits.rest"
+                } else {
+                    "changes.misfits"
+                };
+
+                say_number(name, mistakes, &[])
             }),
         ];
 
@@ -234,7 +228,7 @@ impl GameView {
                     .flatten()
                     .enumerate()
                     .map(|(place, text)| {
-                        spoken(("store-warning", place), text)
+                        long(("store-warning", place), text)
                             .test_support()
                             .text_xs()
                             .text_color(danger)
@@ -243,11 +237,11 @@ impl GameView {
             .child(
                 button("store")
                     .primary()
-                    .tooltip_with_action("Store in Steam what is listed here", &StoreChanges, None)
+                    .tooltip_with_action(say("store.about"), &StoreChanges, None)
                     .label(if changed == 0 {
-                        "Store".to_owned()
+                        say("store").to_owned()
                     } else {
-                        format!("Store {}", count(changed, "change", "changes"))
+                        say_number("store.number", changed, &[])
                     })
                     .loading(self.task == Some(Task::Store))
                     .clickable(self.can_store())
@@ -260,9 +254,9 @@ impl GameView {
                         button("discard")
                             .ghost()
                             .label(if changed == 0 && mistakes == 0 {
-                                "Dismiss"
+                                say("changes.dismiss")
                             } else {
-                                "Discard all"
+                                say("changes.discard")
                             })
                             .clickable(self.task.is_none())
                             .on_click(cx.listener(|this, _, _, cx| this.discard(cx))),

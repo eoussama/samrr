@@ -1,12 +1,13 @@
 //! The two sides of the game, and what was stored last.
 
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, TestSupportExt as _, div, px};
 
 use super::view::{GameView, Page, Task};
 use crate::helpers::{Clickable as _, button, spoken};
+use crate::language::{Directed as _, h_flex, say, say_with};
 
 impl GameView {
     /// The two sides of the game, each with how much of it is to change.
@@ -28,19 +29,19 @@ impl GameView {
             .child(
                 Tab::new()
                     .cursor_pointer()
-                    .label(tab_name("Achievements", achievements)),
+                    .label(tab_name(say("achievements"), achievements)),
             )
             .child(
                 Tab::new()
                     .cursor_pointer()
-                    .label(tab_name("Statistics", stats)),
+                    .label(tab_name(say("statistics"), stats)),
             )
             .when(wide, |bar| {
                 bar.suffix(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Steam shows you playing this game while it is open here"),
+                        .child(say("bar.playing")),
                 )
             })
             .on_click(cx.listener(|this, index: &usize, _, cx| {
@@ -65,8 +66,8 @@ impl GameView {
             .gap_3()
             .mx_5()
             .mt_3()
-            .pl_3()
-            .pr_2()
+            .pad_start(px(12.))
+            .pad_end(px(8.))
             .h(px(38.))
             .rounded(px(6.))
             .bg(theme.link.opacity(0.1))
@@ -83,7 +84,7 @@ impl GameView {
                     button("undo-stored")
                         .small()
                         .outline()
-                        .label("Undo")
+                        .label(say("undo"))
                         .loading(self.task == Some(Task::Undo))
                         .clickable(self.task.is_none())
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -101,6 +102,6 @@ fn tab_name(name: &str, changed: usize) -> SharedString {
     if changed == 0 {
         name.to_owned().into()
     } else {
-        format!("{name} ({changed} changed)").into()
+        say_with("tab.changed", &[("name", &name), ("number", &changed)]).into()
     }
 }

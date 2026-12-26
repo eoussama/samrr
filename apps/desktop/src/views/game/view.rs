@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
-use gpui_kit::component::{IndexPath, h_flex, v_flex};
+use gpui_kit::component::{IndexPath, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, Focusable as _, SharedString, Subscription, TestSupportExt as _,
@@ -18,8 +18,9 @@ use samrr_library::App;
 
 use super::achievements::AchievementsDelegate;
 use super::stats::StatField;
-use crate::helpers::{button, count, error_title, notice, now};
-use crate::services::{Connection, Connector, Pictures, Record, ask};
+use crate::helpers::{button, error_text, error_title, notice, now};
+use crate::language::{h_flex, say, say_number, say_with};
+use crate::services::{Connection, Connector, Pictures, Record, ask, when_spoken};
 
 /// Whether the window has room for what can be done without.
 pub(crate) fn is_wide(window: &Window) -> bool {
@@ -126,7 +127,7 @@ impl GameView {
         let connection = Connector::global(cx).connect(Some(app.id));
         let search = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search achievements")
+                .placeholder(say("achievements.search"))
                 .clean_on_escape()
         });
         let delegate = AchievementsDelegate::new(cx.weak_entity());
@@ -147,6 +148,11 @@ impl GameView {
                 }
             }),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
+            when_spoken(window, cx, |this, window, cx| {
+                this.search.update(cx, |search, cx| {
+                    search.set_placeholder(say("achievements.search"), window, cx);
+                });
+            }),
         ];
 
         let mut this = Self {
@@ -292,7 +298,10 @@ impl GameView {
                 let changes = self.change_count();
                 let stay = changes - undo.len();
 
-                (done_text(changes, "stored", stay, taken_back.len()), undo)
+                (
+                    done_text("done.stored", changes, stay, taken_back.len()),
+                    undo,
+                )
             }
             Task::Undo => {
                 let changes = self.stored.as_ref().map_or(0, |stored| stored.undo.len());
@@ -300,12 +309,12 @@ impl GameView {
 
                 // What was not undone can still be.
                 (
-                    done_text(undone, "undone", 0, taken_back.len()),
+                    done_text("done.undone", undone, 0, taken_back.len()),
                     taken_back.clone(),
                 )
             }
             Task::Reset { .. } => (
-                format!("{} was reset in Steam.", self.app.name),
+                say_with("done.reset", &[("game", &self.app.name)]),
                 Changes::default(),
             ),
         };
@@ -588,32 +597,33 @@ impl GameView {
         let (icon, explanation) = match error.kind {
             AgentErrorKind::NothingToManage => (
                 IconName::Trophy,
-                format!("{} has no achievements and no statistics.", self.app.name),
+                say_with("trouble.nothing.text", &[("game", &self.app.name)]),
             ),
-            AgentErrorKind::NotRunning => (
-                IconName::Unplug,
-                "Start Steam, sign in, and try again.".to_owned(),
-            ),
-            _ => (IconName::TriangleAlert, error.message.clone()),
+            AgentErrorKind::NotRunning => {
+                (IconName::Unplug, say("trouble.not_running.text").to_owned())
+            }
+            _ => (IconName::TriangleAlert, error_text(error)),
         };
 
-        let failure =
-            notice(
-                "game-failure",
-                icon,
-                error_title(error.kind),
-                explanation,
-                cx,
-            )
-            .test_support()
-            .when(error.kind != AgentErrorKind::NothingToManage, |this| {
-                this.child(button("try-game-again").mt_4().label("Try again").on_click(
-                    cx.listener(|this, _, window, cx| {
+        let failure = notice(
+            "game-failure",
+            icon,
+            error_title(error.kind),
+            explanation,
+            cx,
+        )
+        .test_support()
+        .when(error.kind != AgentErrorKind::NothingToManage, |this| {
+            this.child(
+                button("try-game-again")
+                    .mt_4()
+                    .label(say("try_again"))
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.start(Task::Load, window, cx);
-                    }),
-                ))
-            })
-            .into_any_element();
+                    })),
+            )
+        })
+        .into_any_element();
 
         Some(failure)
     }
@@ -651,21 +661,21 @@ impl Render for GameView {
     }
 }
 
-/// What came of changes that were stored or undone, as `what` says. Some of them `stay` whatever is
-/// done, and some of them Steam took back again.
-fn done_text(done: usize, what: &str, stay: usize, taken_back: usize) -> String {
+/// What came of changes that were stored or undone, as the text `done` says. Some of them `stay`
+/// whatever is done, and some of them Steam took back again.
+fn done_text(done: &str, number: usize, stay: usize, taken_back: usize) -> String {
     let parts = [
-        (done > 0).then(|| format!("{} {what} in Steam.", count(done, "change", "changes"))),
-        (stay > 0).then(|| format!("{stay} cannot be undone.")),
-        (taken_back > 0).then(|| {
-            format!(
-                "Steam took back {}, which the game does not allow.",
-                count(taken_back, "change", "changes"),
-            )
-        }),
+        (done, number),
+        ("done.stay", stay),
+        ("done.taken_back", taken_back),
     ];
+    let parts: Vec<_> = parts
+        .into_iter()
+        .filter(|(_, number)| *number > 0)
+        .map(|(name, number)| say_number(name, number, &[]))
+        .collect();
 
-    parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    parts.join(" ")
 }
 
 #[cfg(test)]
@@ -674,14 +684,17 @@ mod tests {
 
     #[test]
     fn says_what_came_of_storing() {
-        assert_eq!(done_text(1, "stored", 0, 0), "1 change stored in Steam.");
         assert_eq!(
-            done_text(3, "stored", 1, 2),
+            done_text("done.stored", 1, 0, 0),
+            "1 change stored in Steam."
+        );
+        assert_eq!(
+            done_text("done.stored", 3, 1, 2),
             "3 changes stored in Steam. 1 cannot be undone. \
              Steam took back 2 changes, which the game does not allow.",
         );
         assert_eq!(
-            done_text(0, "undone", 0, 1),
+            done_text("done.undone", 0, 0, 1),
             "Steam took back 1 change, which the game does not allow.",
         );
     }

@@ -1,9 +1,9 @@
 //! What can be done to the whole game, in the bar at the top of the window.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, Context, Window};
 use samrr_library::Progress;
@@ -13,6 +13,7 @@ use super::super::info::open_info;
 use super::view::{GameView, Task};
 use crate::actions::Reload;
 use crate::helpers::{Clickable as _, button, menu_row};
+use crate::language::{h_flex, say, say_with};
 
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
@@ -28,7 +29,10 @@ impl GameView {
     pub(crate) fn progress_text(&self) -> Option<String> {
         let Progress { unlocked, total } = self.progress()?;
 
-        Some(format!("{unlocked} of {total} unlocked"))
+        Some(say_with(
+            "progress",
+            &[("unlocked", &unlocked), ("total", &total)],
+        ))
     }
 
     /// Whether Steam is still asked for the game, and there is nothing of it to show yet.
@@ -49,8 +53,8 @@ impl GameView {
                     .ghost()
                     .small()
                     .icon(IconName::RefreshCw)
-                    .label("Reload")
-                    .tooltip_with_action("Ask Steam again where you stand", &Reload, None)
+                    .label(say("bar.reload"))
+                    .tooltip_with_action(say("bar.reload.about"), &Reload, None)
                     .loading(self.task == Some(Task::Load))
                     .clickable(idle)
                     .on_click(cx.listener(|this, _, window, cx| this.ask_to_reload(window, cx))),
@@ -59,7 +63,7 @@ impl GameView {
                 button("show-in-steam")
                     .ghost()
                     .small()
-                    .label("Show in Steam")
+                    .label(say("show_in_steam"))
                     .on_click(move |_, _, cx| {
                         cx.open_url(&format!("steam://nav/games/details/{app_id}"));
                     }),
@@ -82,7 +86,7 @@ impl GameView {
         button("more")
             .ghost()
             .small()
-            .label("More")
+            .label(say("bar.more"))
             .dropdown_caret(true)
             .clickable(self.task.is_none() && self.editor.is_some())
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
@@ -94,16 +98,16 @@ impl GameView {
                     })
                 };
 
-                menu.item(row("About this game", Self::show_info))
+                menu.item(row(say("card.about"), Self::show_info))
                     .separator()
-                    .item(row("Back up…", Self::back_up))
-                    .item(row("Restore a backup…", Self::restore))
-                    .item(row("Export as a table…", Self::export))
-                    .item(row("History", |this, window, cx| {
+                    .item(row(say("bar.backup"), Self::back_up))
+                    .item(row(say("bar.restore"), Self::restore))
+                    .item(row(say("bar.export"), Self::export))
+                    .item(row(say("history"), |this, window, cx| {
                         open_history(Some(&this.app), window, cx);
                     }))
                     .separator()
-                    .item(row("Reset…", Self::ask_to_reset))
+                    .item(row(say("bar.reset"), Self::ask_to_reset))
             })
     }
 }

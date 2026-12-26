@@ -9,9 +9,11 @@
 mod actions;
 mod app;
 mod helpers;
+mod language;
 mod services;
 mod views;
 
 pub use app::{Setup, open_main_window, run, setup};
+pub use language::Language;
 pub use services::{Appearance, Connector, Files, Settings};
 pub use views::{GameView, LibraryView, MainView};

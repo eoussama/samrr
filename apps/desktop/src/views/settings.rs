@@ -9,7 +9,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, WindowExt as _, h_flex,
+    ActiveTheme as _, Icon, Sizable as _, StyledExt as _, ThemeConfig, WindowExt as _,
     try_parse_color, v_flex,
 };
 use gpui_kit::prelude::*;
@@ -21,15 +21,35 @@ use samrr_storage::Place;
 
 use super::disclaimer::DISCLAIMER;
 use super::main_view::DOWNLOAD;
-use crate::helpers::{Clickable as _, button, dialog_title, logo, spoken};
-use crate::services::{Appearance, Files, Settings, Updates, VERSION, apply_appearance};
+use crate::helpers::{
+    Clickable as _, button, choice_button, dialog_title, logo, long, spoken, storage_error_text,
+};
+use crate::language::{Directed as _, Language, h_flex, say, say_with};
+use crate::services::{
+    Appearance, Files, Settings, Updates, VERSION, apply_appearance, apply_language,
+};
 
 /// The ways the window can look, in the order they are offered.
 const APPEARANCES: [(Appearance, &str, &str); 3] = [
-    (Appearance::System, "appearance-system", "System"),
-    (Appearance::Light, "appearance-light", "Light"),
-    (Appearance::Dark, "appearance-dark", "Dark"),
+    (Appearance::System, "appearance-system", "settings.system"),
+    (Appearance::Light, "appearance-light", "settings.light"),
+    (Appearance::Dark, "appearance-dark", "settings.dark"),
 ];
+
+/// The languages the window can speak, each by the name it has in itself.
+const LANGUAGES: [(Option<Language>, &str); 11] = {
+    let mut languages = [(None, "settings.system"); 11];
+    let mut place = 0;
+
+    while place < Language::ALL.len() {
+        let language = Language::ALL[place];
+
+        languages[place + 1] = (Some(language), language.name());
+        place += 1;
+    }
+
+    languages
+};
 
 /// How wide the settings are.
 const WIDTH: Pixels = px(600.);
@@ -59,7 +79,7 @@ pub(crate) fn open_settings(window: &mut Window, cx: &mut App) {
 
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
-            .title(dialog_title("Settings"))
+            .title(dialog_title(say("settings")))
             .close_button(false)
             .w(WIDTH)
             .p(px(20.))
@@ -94,7 +114,7 @@ impl SettingsView {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Keep files here".into()),
+            prompt: Some(say("settings.folder.pick").into()),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -120,7 +140,8 @@ impl SettingsView {
                 }
             }
             Err(error) => {
-                self.no_picker = Some(format!("No folder can be chosen: {error}").into());
+                self.no_picker =
+                    Some(say_with("settings.folder.no_picker", &[("error", &error)]).into());
                 cx.notify();
             }
         }
@@ -142,7 +163,7 @@ impl SettingsView {
                 .border_1()
                 .border_color(cx.theme().border);
 
-            choice(id, name, chosen, true, cx)
+            choice(id, say(name), chosen, true, cx)
                 .flex_1()
                 .min_w_0()
                 .p(CARD_PADDING)
@@ -165,7 +186,7 @@ impl SettingsView {
                             .absolute()
                             .top_0()
                             .bottom_0()
-                            .right_0()
+                            .at_end(px(0.))
                             .w(PREVIEW.0 / 2.)
                             .overflow_hidden()
                             .child(
@@ -173,7 +194,7 @@ impl SettingsView {
                                     .id("dark-whole")
                                     .test_support()
                                     .w(PREVIEW.0)
-                                    .ml(-PREVIEW.0 / 2.)
+                                    .space_start(-PREVIEW.0 / 2.)
                                     .child(dark.draw()),
                             ),
                     ),
@@ -184,7 +205,7 @@ impl SettingsView {
                         .gap_2()
                         .text_sm()
                         .child(dot(chosen, cx))
-                        .child(name),
+                        .child(say(name)),
                 )
                 .on_click(cx.listener(move |_, _, window, cx| {
                     Settings::update(cx, |settings| settings.appearance = it);
@@ -194,7 +215,27 @@ impl SettingsView {
                 .test_support()
         });
 
-        section("Appearance", None, cx).child(h_flex().gap_3().children(cards))
+        let language = choice_button(
+            "language",
+            say("settings.language"),
+            &LANGUAGES,
+            Settings::get(cx).language,
+            |_: &mut Self, language, cx| {
+                Settings::update(cx, |settings| settings.language = language);
+                apply_language(cx);
+            },
+            cx,
+        );
+
+        v_flex()
+            .gap_3()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(div().font_semibold().child(say("settings.appearance")))
+                    .child(language),
+            )
+            .child(h_flex().gap_3().children(cards))
     }
 
     /// Where everything is kept, and where else it can be.
@@ -204,18 +245,13 @@ impl SettingsView {
         let can = !files.is_moving();
         let in_folder = matches!(place, Place::Folder(_));
 
-        section(
-            "Files",
-            Some("Where Samrr keeps its settings and the pictures it downloads."),
-            cx,
-        )
-        .child(
+        section(say("settings.files"), Some(say("settings.files.text")), cx).child(
             group(cx)
                 .child(
                     Self::render_place(
                         "place-program",
-                        "Beside Samrr",
-                        "Take its folder along, and everything comes with it.",
+                        say("settings.program"),
+                        say("settings.program.text"),
                         place == Place::Program,
                         can,
                         |this, _, cx| this.move_to(Place::Program, cx),
@@ -226,8 +262,8 @@ impl SettingsView {
                 .child(
                     Self::render_place(
                         "place-profile",
-                        "In your user profile",
-                        "Where the system expects programs to keep their files.",
+                        say("settings.profile"),
+                        say("settings.profile.text"),
                         place == Place::Profile,
                         can,
                         |this, _, cx| this.move_to(Place::Profile, cx),
@@ -238,8 +274,8 @@ impl SettingsView {
                 .child(
                     Self::render_place(
                         "place-folder",
-                        "In a folder you choose",
-                        "Samrr makes a folder of its own in it.",
+                        say("settings.folder"),
+                        say("settings.folder.text"),
                         in_folder,
                         can,
                         Self::choose_folder,
@@ -251,7 +287,7 @@ impl SettingsView {
                                 .small()
                                 .outline()
                                 .flex_none()
-                                .label("Change…")
+                                .label(say("settings.folder.change"))
                                 .clickable(can)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     // The row is not to take this for a click on itself.
@@ -280,9 +316,7 @@ impl SettingsView {
         let over = theme.list_hover;
 
         choice(id, name, chosen, can, cx)
-            .flex()
-            .flex_row()
-            .items_center()
+            .in_a_row()
             .gap_3()
             .px_4()
             .py_1p5()
@@ -317,7 +351,7 @@ impl SettingsView {
         let storage = files.storage();
         let is_moving = files.is_moving();
         let state = if is_moving {
-            "Moving everything…".into()
+            say("settings.moving").into()
         } else {
             path_text(storage.folder())
         };
@@ -329,7 +363,9 @@ impl SettingsView {
             .or_else(|| {
                 let problem = storage.problem()?;
 
-                Some(format!("Your user profile is used for now, because {problem}.").into())
+                let why = storage_error_text(problem);
+
+                Some(format!("{why} {}", say("settings.fallback")).into())
             })
             .filter(|_| !is_moving);
 
@@ -339,7 +375,7 @@ impl SettingsView {
             .py_1p5()
             .text_xs()
             .children(wrong.map(|wrong| {
-                spoken("files-problem", wrong)
+                long("files-problem", wrong)
                     .test_support()
                     .text_color(theme.danger)
             }))
@@ -366,6 +402,7 @@ impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("settings-view")
+            .text_start()
             .pt_2()
             .gap_6()
             .child(Self::render_appearance(cx))
@@ -446,7 +483,7 @@ impl Look {
                             .p(px(6.))
                             .justify_between()
                             .bg(self.bar)
-                            .border_l_1()
+                            .line_start(px(1.))
                             .border_color(self.line)
                             .child(bar(24., 3.).bg(self.text))
                             .child(bar(31., 8.).bg(self.button)),
@@ -471,11 +508,11 @@ fn render_about(cx: &App) -> impl IntoElement {
         button("newer")
             .small()
             .primary()
-            .label(format!("Get Samrr {version}"))
+            .label(say_with("settings.newer", &[("version", &version)]))
             .on_click(|_, _, cx| cx.open_url(DOWNLOAD))
     });
 
-    section("About", None, cx).child(
+    section(say("settings.about"), None, cx).child(
         group(cx)
             .child(
                 h_flex()
@@ -500,7 +537,7 @@ fn render_about(cx: &App) -> impl IntoElement {
                                     .gap_1()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Made by")
+                                    .child(say("settings.made_by"))
                                     .child(
                                         div().id("author").test_support().child(
                                             Link::new("author-link")
@@ -510,10 +547,13 @@ fn render_about(cx: &App) -> impl IntoElement {
                                     ),
                             )
                             .child(
-                                div().id("disclaimer").test_support().text_xs().child(
-                                    Link::new("disclaimer-link")
-                                        .href(DISCLAIMER)
-                                        .child("Use it at your own risk"),
+                                // In a row it is as wide as its text, and so is the line under it.
+                                h_flex().text_xs().child(
+                                    div().id("disclaimer").test_support().child(
+                                        Link::new("disclaimer-link")
+                                            .href(DISCLAIMER)
+                                            .child(say("risk.link")),
+                                    ),
                                 ),
                             ),
                     )
@@ -524,13 +564,13 @@ fn render_about(cx: &App) -> impl IntoElement {
                             .gap_2()
                             .child(link_button(
                                 "tip",
-                                "Leave a tip",
+                                say("settings.tip"),
                                 IconName::Coffee,
                                 "https://to.ouss.es/tip",
                             ))
                             .child(link_button(
                                 "sponsor",
-                                "Sponsor on GitHub",
+                                say("settings.sponsor"),
                                 IconName::Heart,
                                 "https://to.ouss.es/sponsor",
                             )),
@@ -544,8 +584,8 @@ fn render_about(cx: &App) -> impl IntoElement {
 fn render_updates(cx: &App) -> Checkbox {
     Checkbox::new("updates")
         .small()
-        .label("Tell me when there is a newer Samrr")
-        .tooltip("Asks GitHub once a day, when Samrr opens")
+        .label(say("settings.updates"))
+        .tooltip(say("settings.updates.about"))
         .cursor_pointer()
         .checked(Settings::get(cx).updates)
         .on_click(|wanted, window, cx| {

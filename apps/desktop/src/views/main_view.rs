@@ -2,10 +2,10 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
-use gpui_kit::component::notification::Notification;
+use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Sizable as _, StyledExt as _, TitleBar, WindowExt as _, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -25,8 +25,10 @@ use crate::actions::{
     GoBack, OpenSettings, Quit, Reload, SearchAchievements, SearchLibrary, StoreChanges,
 };
 use crate::helpers::{
-    app_picture, bone, button, difference_mark, error_title, logo, notice, spoken,
+    app_picture, bone, button, difference_mark, error_text, error_title, logo, notice, passing,
+    spoken, storage_error_text,
 };
+use crate::language::{Directed as _, h_flex, is_from_the_right, say, say_with};
 use crate::services::{DecodedPictures, Files, Settings, Updates, apply_appearance};
 
 /// How high the bar at the top of the window is.
@@ -92,7 +94,7 @@ impl MainView {
 
                 // The settings say it themselves while they are open.
                 if let Some(wrong) = wrong.filter(|_| !window.has_active_dialog(cx)) {
-                    window.push_notification(Notification::error(wrong), cx);
+                    window.push_notification(passing(NotificationType::Error, wrong), cx);
                 }
 
                 this.go_on(Hold::Files, went_well, window, cx);
@@ -225,11 +227,11 @@ impl MainView {
         if let Some(hold) = self.held_by(&way, cx) {
             if self.waiting.replace((way, hold)).is_none() {
                 let text = match hold {
-                    Hold::Steam => "Samrr goes on once Steam has answered.",
-                    Hold::Files => "Samrr closes once its files are moved.",
+                    Hold::Steam => say("wait.steam"),
+                    Hold::Files => say("wait.files"),
                 };
 
-                window.push_notification(Notification::info(text), cx);
+                window.push_notification(passing(NotificationType::Info, text), cx);
             }
 
             return;
@@ -340,8 +342,8 @@ impl MainView {
                         .ghost()
                         .small()
                         .icon(IconName::RotateCcwClock)
-                        .tooltip("What Samrr changed in Steam")
-                        .accessibility_label("History")
+                        .tooltip(say("history.about"))
+                        .accessibility_label(say("history"))
                         .on_click(|_, window, cx| open_history(None, window, cx))
                         .into_any_element(),
                 ),
@@ -352,16 +354,28 @@ impl MainView {
             .h(BAR_HEIGHT)
             // Where the window draws its own buttons, this one closes it without asking.
             .on_close_window(cx.listener(|this, _, window, cx| this.close(window, cx)))
-            .child(left)
             .child(
-                on_the_bar().gap_1().mr_2().children(actions).child(
-                    button("settings")
-                        .ghost()
-                        .small()
-                        .icon(IconName::Settings)
-                        .tooltip_with_action("Settings", &OpenSettings, None)
-                        .on_click(|_, window, cx| open_settings(window, cx)),
-                ),
+                // The bar itself is always from left to right, with room at the left only.
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .when(is_from_the_right(), |bar| bar.pr(px(12.)))
+                    .justify_between()
+                    .child(left)
+                    .child(
+                        on_the_bar()
+                            .gap_1()
+                            .space_end(px(8.))
+                            .children(actions)
+                            .child(
+                                button("settings")
+                                    .ghost()
+                                    .small()
+                                    .icon(IconName::Settings)
+                                    .tooltip_with_action(say("settings"), &OpenSettings, None)
+                                    .on_click(|_, window, cx| open_settings(window, cx)),
+                            ),
+                    ),
             )
     }
 
@@ -380,8 +394,8 @@ impl MainView {
 
         let trigger = button("switch-game")
             .outline()
-            .accessibility_label(format!("{}, choose another game", app.name))
-            .tooltip_with_action("Choose another game", &SearchLibrary, None)
+            .accessibility_label(say_with("bar.switch.name", &[("name", &app.name)]))
+            .tooltip_with_action(say("bar.switch"), &SearchLibrary, None)
             .dropdown_caret(true)
             .child(
                 h_flex()
@@ -410,8 +424,12 @@ impl MainView {
                         button("back")
                             .ghost()
                             .small()
-                            .icon(IconName::ArrowLeft)
-                            .tooltip_with_action("Back to the library", &GoBack, None)
+                            .icon(if is_from_the_right() {
+                                IconName::ArrowRight
+                            } else {
+                                IconName::ArrowLeft
+                            })
+                            .tooltip_with_action(say("bar.back"), &GoBack, None)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx)),
                             ),
@@ -455,11 +473,8 @@ impl MainView {
     /// What the window shows when there is no library to show.
     fn render_failure(error: &AgentError, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let explanation = match error.kind {
-            AgentErrorKind::NotRunning => {
-                "Samrr talks to Steam through the Steam client. Start it, sign in, and try again."
-                    .to_owned()
-            }
-            _ => error.message.clone(),
+            AgentErrorKind::NotRunning => say("trouble.library.text").to_owned(),
+            _ => error_text(error),
         };
 
         notice(
@@ -477,14 +492,14 @@ impl MainView {
                 .when(error.kind == AgentErrorKind::NotRunning, |this| {
                     this.child(
                         button("open-steam")
-                            .label("Open Steam")
+                            .label(say("trouble.open_steam"))
                             .on_click(|_, _, cx| cx.open_url(OPEN_STEAM)),
                     )
                 })
                 .child(
                     button("try-again")
                         .primary()
-                        .label("Try again")
+                        .label(say("try_again"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.library
                                 .update(cx, |library, cx| library.load(window, cx));
@@ -512,6 +527,7 @@ impl Render for MainView {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .text_start()
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| this.ask_to_leave(window, cx)),
@@ -619,10 +635,14 @@ fn tell_of_newer(_: &mut MainView, window: &mut Window, cx: &mut Context<MainVie
         return;
     };
 
-    let notice = Notification::info(format!("Samrr {version} is out.")).action(|_, _, _| {
+    let notice = passing(
+        NotificationType::Info,
+        say_with("newer.out", &[("version", &version)]),
+    )
+    .action(|_, _, _| {
         button("get-newer")
             .primary()
-            .label("See what is new")
+            .label(say("newer.see"))
             .on_click(|_, _, cx| cx.open_url(DOWNLOAD))
     });
     window.push_notification(notice, cx);
@@ -634,17 +654,18 @@ fn warn_of_missing_folder(window: &Window, cx: &mut Context<MainView>) {
     let files = Files::global(cx);
     let problem = files.read(cx).storage().problem();
 
-    let Some(StorageError::Missing { folder }) = problem else {
+    let Some(problem @ StorageError::Missing { .. }) = problem else {
         return;
     };
 
     let text = format!(
-        "{} is not there. Your user profile is used for now.",
-        folder.display()
+        "{} {}",
+        storage_error_text(problem),
+        say("settings.fallback")
     );
 
     // The window can show something once it is there, which it is not quite.
     cx.defer_in(window, move |_, window, cx| {
-        window.push_notification(Notification::warning(text), cx);
+        window.push_notification(passing(NotificationType::Warning, text), cx);
     });
 }

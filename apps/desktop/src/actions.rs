@@ -2,6 +2,8 @@
 
 use gpui_kit::{App, KeyBinding, Menu, MenuItem, actions};
 
+use crate::language::say;
+
 actions!(
     samrr,
     [
@@ -57,9 +59,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
 /// Fill the bar at the top of the screen, which only a Mac has and any other system leaves out.
 pub(crate) fn fill_menu_bar(cx: &App) {
     cx.set_menus([Menu::new("Samrr").items([
-        MenuItem::action("Settings…", OpenSettings),
+        MenuItem::action(say("menu.settings"), OpenSettings),
         MenuItem::separator(),
-        MenuItem::action("Quit Samrr", Quit),
+        MenuItem::action(say("menu.quit"), Quit),
     ])]);
 }
 

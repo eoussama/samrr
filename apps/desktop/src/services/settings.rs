@@ -9,6 +9,8 @@ use samrr_library::{AppFilter, AppKind, AppOrder};
 use samrr_storage::write_whole;
 use serde::{Deserialize, Serialize};
 
+use crate::language::Language;
+
 /// Whether the window is light or dark.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,6 +32,9 @@ pub enum Appearance {
 pub struct Settings {
     /// Whether the window is light or dark.
     pub appearance: Appearance,
+
+    /// The language the window speaks, or `None` for that of the system.
+    pub language: Option<Language>,
 
     /// The kinds of apps the library shows.
     pub kinds: BTreeSet<AppKind>,
@@ -62,6 +67,7 @@ impl Default for Settings {
 
         Self {
             appearance: Appearance::default(),
+            language: None,
             kinds: filter.kinds,
             unmanageable: filter.unmanageable,
             order: filter.order,

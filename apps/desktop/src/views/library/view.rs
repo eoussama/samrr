@@ -7,7 +7,7 @@ use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{InputEvent, InputState, MoveDown, MoveLeft, MoveRight, MoveUp};
 use gpui_kit::component::list::{List, ListEvent, ListState};
-use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, EventEmitter, FocusHandle, Focusable as _, ScrollStrategy,
@@ -20,16 +20,17 @@ use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
 use crate::helpers::{
-    Clickable as _, button, choice_button, count, error_title, notice, search_field, spoken,
+    Clickable as _, button, choice_button, error_text, error_title, notice, search_field, spoken,
 };
-use crate::services::{Connector, Pictures, Settings, ask};
+use crate::language::{Language, h_flex, say, say_number, say_with, spoken_language};
+use crate::services::{Connector, Pictures, Settings, ask, when_spoken};
 
 /// The orders the games can be in, as they are offered.
 const ORDERS: [(AppOrder, &str); 4] = [
-    (AppOrder::Name, "By name"),
-    (AppOrder::LastPlayed, "Last played"),
-    (AppOrder::Played, "Most played"),
-    (AppOrder::Progress, "Most complete"),
+    (AppOrder::Name, "sort.name"),
+    (AppOrder::LastPlayed, "sort.last_played"),
+    (AppOrder::Played, "sort.played"),
+    (AppOrder::Progress, "sort.progress"),
 ];
 
 /// Tells that an app is to be opened.
@@ -131,7 +132,7 @@ impl LibraryView {
         let pictures = Pictures::global(cx);
         let search = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search by name or AppID")
+                .placeholder(say("library.search"))
                 .clean_on_escape()
         });
         let delegate = LibraryDelegate::new(cx.weak_entity());
@@ -145,6 +146,11 @@ impl LibraryView {
                 }
             }),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
+            when_spoken(window, cx, |this, window, cx| {
+                this.search.update(cx, |search, cx| {
+                    search.set_placeholder(say("library.search"), window, cx);
+                });
+            }),
         ];
 
         let mut this = Self {
@@ -462,7 +468,7 @@ impl LibraryView {
                 "library-failure",
                 IconName::Unplug,
                 error_title(error.kind),
-                error.message.clone(),
+                error_text(error),
                 cx,
             )
             .test_support()
@@ -470,30 +476,21 @@ impl LibraryView {
         }
 
         let (title, explanation): (&str, SharedString) = match (app_id, &self.not_found) {
-            (_, Some(reason)) => ("Not found", reason.clone()),
-            (Some(_), None) => (
-                "Not in this list",
-                "Steam can still be asked whether the account owns an app with this number.".into(),
-            ),
-            (None, None) if Settings::get(cx).kinds.is_empty() => (
-                "Nothing is shown",
-                "Choose at least one kind of app to show.".into(),
-            ),
+            (_, Some(reason)) => (say("nothing.not_found"), reason.clone()),
+            (Some(_), None) => (say("nothing.unknown"), say("nothing.unknown.text").into()),
+            (None, None) if Settings::get(cx).kinds.is_empty() => {
+                (say("nothing.no_kind"), say("nothing.no_kind.text").into())
+            }
             (None, None) if unmanageable > 0 => (
-                "Nothing with achievements",
-                format!(
-                    "{} left out, with no achievements and no statistics.",
-                    count(unmanageable, "app is", "apps are"),
-                )
-                .into(),
+                say("nothing.unmanageable"),
+                say_number("nothing.unmanageable.text", unmanageable, &[]).into(),
             ),
-            (None, None) if self.query.trim().is_empty() => (
-                "Nothing here",
-                "The account has no apps of the kinds that are shown.".into(),
-            ),
+            (None, None) if self.query.trim().is_empty() => {
+                (say("nothing.empty"), say("nothing.empty.text").into())
+            }
             (None, None) => (
-                "Not found",
-                "No app that is shown has this in its name.".into(),
+                say("nothing.not_found"),
+                say("nothing.not_found.text").into(),
             ),
         };
 
@@ -504,11 +501,7 @@ impl LibraryView {
                     button("show-unmanageable")
                         .mt_2()
                         .small()
-                        .label(if unmanageable == 1 {
-                            "Show it"
-                        } else {
-                            "Show them"
-                        })
+                        .label(say_number("nothing.unmanageable.show", unmanageable, &[]))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
                 )
             })
@@ -519,7 +512,7 @@ impl LibraryView {
                         button("look-for")
                             .mt_2()
                             .small()
-                            .label(format!("Ask for app {app_id}"))
+                            .label(say_with("nothing.ask", &[("number", &app_id)]))
                             .loading(self.is_asking)
                             .clickable(!self.is_asking)
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -539,7 +532,7 @@ impl LibraryView {
 
             Checkbox::new(name)
                 .small()
-                .label(name)
+                .label(say(name))
                 .cursor_pointer()
                 .checked(settings.kinds.contains(&kind))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_kind(kind, cx)))
@@ -556,10 +549,10 @@ impl LibraryView {
                 Checkbox::new("unmanageable")
                     .small()
                     .label(match self.found.unmanageable {
-                        0 => "Without achievements".to_owned(),
-                        number => format!("Without achievements ({number})"),
+                        0 => say("kind.without").to_owned(),
+                        number => say_with("kind.without.number", &[("number", &number)]),
                     })
-                    .tooltip("Also show those with no achievements and no statistics")
+                    .tooltip(say("kind.without.about"))
                     .cursor_pointer()
                     .checked(settings.unmanageable)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_unmanageable(cx))),
@@ -571,7 +564,7 @@ impl LibraryView {
         button("reload-library")
             .ghost()
             .icon(IconName::RefreshCw)
-            .tooltip_with_action("Read the library again", &Reload, None)
+            .tooltip_with_action(say("library.reload"), &Reload, None)
             .loading(self.is_loading())
             .clickable(!self.is_loading())
             .on_click(cx.listener(|this, _, window, cx| this.load(window, cx)))
@@ -583,7 +576,12 @@ impl LibraryView {
             .flex_none()
             .border_b_1()
             .border_color(cx.theme().border);
-        let search = search_field(&self.search, "search-library", "Search the library", cx);
+        let search = search_field(
+            &self.search,
+            "search-library",
+            say("library.search.about"),
+            cx,
+        );
 
         match self.layout() {
             Layout::Page => header.child(
@@ -599,7 +597,7 @@ impl LibraryView {
                             .gap_1()
                             .child(choice_button(
                                 "library-order",
-                                "What the games are in the order of",
+                                say("sort.about"),
                                 &ORDERS,
                                 Settings::get(cx).order,
                                 Self::sort,
@@ -629,16 +627,26 @@ impl LibraryView {
         let is_page = self.layout() == Layout::Page;
 
         let warning = match self.failure() {
-            Some(error) => Some(("Could not be read again", error.message.clone().into())),
-            None => self.warning.clone().map(|it| ("Some may be missing", it)),
+            Some(error) => Some((say("library.not_again"), error_text(error).into())),
+            None => self.warning.clone().map(|warning| {
+                let is_english = spoken_language() == Language::English;
+                let text = say("library.missing.text").into();
+
+                (
+                    say("library.missing"),
+                    if is_english { warning } else { text },
+                )
+            }),
         };
 
         let text = if self.is_loading() {
-            "Reading the library…".to_owned()
+            say("library.reading").to_owned()
         } else if shown == all {
-            count(all, "app", "apps")
+            say_number("library.count", all, &[])
         } else {
-            format!("{shown} of {}", count(all, "app", "apps"))
+            let all = say_number("library.count", all, &[]);
+
+            say_with("library.shown", &[("shown", &shown), ("all", &all)])
         };
 
         h_flex()
@@ -667,7 +675,7 @@ impl LibraryView {
                 )
             })
             .when(is_page, |this| {
-                let text = "Steam shows you playing a game while it is open here";
+                let text = say("library.playing");
 
                 this.child(div().flex_1())
                     .child(spoken("playing-note", text).test_support())
@@ -733,13 +741,13 @@ impl Render for LibraryView {
     }
 }
 
-/// What a kind of app is called in the plural.
+/// The text that says what a kind of app is called in the plural.
 fn kind_name(kind: AppKind) -> &'static str {
     match kind {
-        AppKind::Game => "Games",
-        AppKind::Demo => "Demos",
-        AppKind::Mod => "Mods",
-        AppKind::Software => "Software",
+        AppKind::Game => "kind.game",
+        AppKind::Demo => "kind.demo",
+        AppKind::Mod => "kind.mod",
+        AppKind::Software => "kind.software",
     }
 }
 
