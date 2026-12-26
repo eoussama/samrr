@@ -6501,10 +6501,12 @@ version = "0.3.0"
 dependencies = [
  "async-channel",
  "blocking",
+ "dirs 6.0.0",
  "gpui-kit",
  "image",
  "jiff 1.1.1",
  "samrr-agent",
+ "samrr-backup",
  "samrr-core",
  "samrr-fake-steam",
  "samrr-library",
@@ -6534,17 +6536,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "samrr-backup"
+version = "0.3.0"
+dependencies = [
+ "samrr-core",
+ "samrr-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "samrr-cli"
 version = "0.3.0"
 dependencies = [
  "clap",
  "samrr-agent",
+ "samrr-backup",
  "samrr-core",
  "samrr-fake-steam",
  "samrr-library",
  "samrr-locate",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

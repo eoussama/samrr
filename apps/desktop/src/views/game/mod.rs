@@ -1,6 +1,7 @@
 //! The game that is open.
 
 mod achievements;
+mod backup;
 mod bar;
 mod changes;
 mod dialogs;

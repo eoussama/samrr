@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 samrr-agent.workspace = true
+samrr-backup.workspace = true
 samrr-core.workspace = true
 samrr-library.workspace = true
 samrr-locate.workspace = true
@@ -20,6 +21,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 samrr-fake-steam.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

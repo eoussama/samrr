@@ -34,7 +34,18 @@ pub(crate) fn change(which: &Which, unlocked: bool, sure: bool) -> Result<(), Fa
             .map_err(|error| Failure::new(format!("{id}: {error}")))?;
     }
 
+    store_when_sure(&mut agent, &editor, sure)
+}
+
+/// Store what was changed. When that loses the date an achievement was unlocked, do it only when
+/// told to be `sure`.
+pub(super) fn store_when_sure(
+    agent: &mut Agent,
+    editor: &Editor,
+    sure: bool,
+) -> Result<(), Failure> {
     let locks = editor.lock_count();
+
     if locks > 0 && !sure {
         let what = if locks == 1 {
             "achievement"
@@ -47,7 +58,7 @@ pub(crate) fn change(which: &Which, unlocked: bool, sure: bool) -> Result<(), Fa
         )));
     }
 
-    store(&mut agent, &editor)
+    store(agent, editor)
 }
 
 /// Set a statistic of a game.

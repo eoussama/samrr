@@ -1,17 +1,16 @@
 //! Whether there is a newer Samrr, which is asked once a day.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 use gpui_kit::{App, Context, Global, Window};
 use samrr_updates::{is_newer, newer_than};
 
 use super::settings::Settings;
+use crate::helpers::now;
 
 /// The version of this Samrr.
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// How long an answer holds.
-const A_WHILE: Duration = Duration::from_hours(24);
+/// How many seconds an answer holds.
+const A_WHILE: i64 = 24 * 60 * 60;
 
 /// Where the releases are listed, or nothing where nobody is to ask.
 pub(crate) struct Updates(Option<String>);
@@ -75,16 +74,8 @@ impl Updates {
 
 /// Whether it is time to ask again. A clock that was put back would otherwise put it off for as
 /// long as it was wrong.
-fn is_due(asked_at: u64, now: u64) -> bool {
-    now < asked_at || now - asked_at >= A_WHILE.as_secs()
-}
-
-/// The time in seconds since 1970.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
+fn is_due(asked_at: i64, now: i64) -> bool {
+    now < asked_at || now - asked_at >= A_WHILE
 }
 
 #[cfg(test)]
@@ -93,14 +84,11 @@ mod tests {
 
     #[test]
     fn it_is_asked_once_a_day() {
-        let day = A_WHILE.as_secs();
-
         assert!(is_due(0, 1_800_000_000));
-        assert!(!is_due(1_800_000_000, 1_800_000_000 + day - 1));
-        assert!(is_due(1_800_000_000, 1_800_000_000 + day));
+        assert!(!is_due(1_800_000_000, 1_800_000_000 + A_WHILE - 1));
+        assert!(is_due(1_800_000_000, 1_800_000_000 + A_WHILE));
 
         // It was asked at a time that has not come yet.
         assert!(is_due(1_900_000_000, 1_800_000_000));
-        assert!(now() > 1_700_000_000);
     }
 }

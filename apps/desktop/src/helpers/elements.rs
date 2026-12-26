@@ -5,6 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex,
@@ -170,6 +171,23 @@ fn picture_of(source: PictureSource, width: Pixels, height: Pixels) -> Img {
     // One that stands in from another size is a little off in its shape.
     .object_fit(ObjectFit::Fill)
     .rounded(px(4.))
+}
+
+/// A row of a menu, which says with a hand that it can be clicked.
+pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
+    PopupMenuItem::element(move |_, _| {
+        div().w_full().child(name).child(
+            // The menu draws the row around this, so the hand reaches out over all of it.
+            div()
+                .absolute()
+                .top(px(-8.))
+                .bottom(px(-8.))
+                .left(px(-32.))
+                .right(px(-8.))
+                .cursor_pointer(),
+        )
+    })
+    .accessibility_label(name)
 }
 
 /// A question about something that loses what there is.

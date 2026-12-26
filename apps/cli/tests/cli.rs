@@ -344,3 +344,49 @@ fn says_what_steam_took_back() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Stored 0 changes."));
     assert!(String::from_utf8_lossy(&output.stderr).contains("took back 1 of what was changed"));
 }
+
+#[test]
+fn goes_back_to_where_a_backup_was_saved() {
+    let steam = FakeSteam::new(&apps());
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("keep.json");
+    let file = file.to_str().unwrap();
+
+    assert_eq!(
+        succeed(&steam, &["backup", "10", file]),
+        format!("Saved as {file}.\n"),
+    );
+    assert!(fail(&steam, &["backup", "10", file]).contains("there is a file at"));
+
+    succeed(&steam, &["set-stat", "10", "Lamps", "7"]);
+    assert!(succeed(&steam, &["restore", "10", file]).contains("Lamps = 3"));
+    assert!(succeed(&steam, &["restore", "10", file]).contains("nothing to change"));
+
+    // What was unlocked since then is locked only when that is sure.
+    succeed(&steam, &["unlock", "10", "LAMP"]);
+    assert!(fail(&steam, &["restore", "10", file]).contains("add --yes"));
+    assert!(succeed(&steam, &["restore", "10", file, "--yes"]).contains("0 of 3 unlocked"));
+
+    // It is of one game, and of no other.
+    assert!(fail(&steam, &["restore", "20", file]).contains("this backup is of Lantern Keep"));
+}
+
+#[test]
+fn says_what_of_a_backup_does_not_go_back() {
+    let steam = FakeSteam::new(&apps());
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("keep.json");
+    let file = file.to_str().unwrap();
+    succeed(&steam, &["backup", "10", file]);
+
+    // The game is another one since.
+    let changed = FakeApp::game(10, "Lantern Keep").with_achievement(FakeAchievement::new(
+        "LAMP",
+        "First light",
+        "Light a lamp",
+    ));
+    let output = run(&FakeSteam::new(&[changed]), &["restore", "10", file]);
+
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Left out 4"));
+}

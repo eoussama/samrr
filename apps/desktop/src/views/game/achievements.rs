@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IndexPath, Sizable as _, StyledExt as _, h_flex, v_flex,
 };
@@ -17,7 +17,7 @@ use samrr_library::achievement_icon_url;
 use super::table::{GUARDED, ROW, bones, head, undo_button};
 use super::view::{GameView, is_wide};
 use crate::helpers::{
-    Clickable as _, bone, button, date, notice, picture_frame, search_field, text_bone,
+    Clickable as _, bone, button, date, menu_row, notice, picture_frame, search_field, text_bone,
 };
 use crate::services::{Picture, Pictures};
 
@@ -495,23 +495,6 @@ fn render_choice<T: Copy + PartialEq + 'static>(
                 )
             })
         })
-}
-
-/// A row of a menu, which says with a hand that it can be clicked.
-fn menu_row(name: &'static str) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, _| {
-        div().w_full().child(name).child(
-            // The menu draws the row around this, so the hand reaches out over all of it.
-            div()
-                .absolute()
-                .top(px(-8.))
-                .bottom(px(-8.))
-                .left(px(-32.))
-                .right(px(-8.))
-                .cursor_pointer(),
-        )
-    })
-    .accessibility_label(name)
 }
 
 /// The achievements that are still to come.

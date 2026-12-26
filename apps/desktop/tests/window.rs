@@ -34,7 +34,7 @@ const BAR: [&str; 6] = [
     "switch-game",
     "reload-game",
     "show-in-steam",
-    "reset",
+    "more",
     "settings",
 ];
 
@@ -218,7 +218,7 @@ fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
     hold(&root);
     samrr.press("ctrl-r");
     assert!(samrr.game(GameView::is_busy));
-    assert_eq!(samrr.find("reset").disabled(), Some(true));
+    assert_eq!(samrr.find("more").disabled(), Some(true));
     let busy = state(&mut samrr);
     assert_eq!([busy[0], busy[1], busy[4]], [false, false, true]);
     let_go(&root);
@@ -720,7 +720,8 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
 
     // So is a reset that did not happen, with nothing left to store.
     samrr.click_label("Discard all");
-    samrr.click("reset");
+    samrr.click("more");
+    samrr.click_label("Reset…");
     hold(&root);
     samrr.click_label("Reset statistics");
     assert_eq!(samrr.text("changes-title"), "Resetting in Steam…");
@@ -805,12 +806,14 @@ fn a_reset_asks_first(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
 
-    samrr.click("reset");
+    samrr.click("more");
+    samrr.click_label("Reset…");
     samrr.click_label("Reset statistics");
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(1));
 
-    samrr.click("reset");
+    samrr.click("more");
+    samrr.click_label("Reset…");
     samrr.click("reset-achievements");
     samrr.click_label("Reset and lock all");
     samrr.wait_for_game(KEEP);
@@ -824,7 +827,8 @@ fn a_reset_that_steam_refuses_keeps_the_changes(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.unlock(&[0]);
 
-    samrr.click("reset");
+    samrr.click("more");
+    samrr.click_label("Reset…");
     samrr.click_label("Reset statistics");
     samrr.wait_for_game(KEEP);
 
@@ -1167,8 +1171,6 @@ fn does_without_a_folder_whose_disk_is_not_there(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
 
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
-    // What says so slides in over the title bar, and settles below it.
-    samrr.let_time_pass();
     assert_eq!(samrr.notifications(), 1);
     samrr.click("settings");
     assert!(samrr.is_there("files-problem"));
@@ -2114,7 +2116,7 @@ fn the_risk_is_understood_from_the_keyboard_too(cx: &mut TestAppContext) {
 fn tells_of_a_newer_samrr_once_a_day(cx: &mut TestAppContext) {
     let (address, asked) = releases("99.0.0");
     let steam = FakeSteam::new(&apps());
-    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address.clone()));
+    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address));
     samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
     samrr.let_time_pass();
 
@@ -2140,10 +2142,7 @@ fn tells_of_a_newer_samrr_once_a_day(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn does_not_ask_again_the_same_day_nor_when_it_must_not(cx: &mut TestAppContext) {
-    let today = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
+    let today = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
 
     for settings in [
         format!(r#"{{ "understood": true, "asked_at": {today} }}"#),
@@ -2191,8 +2190,6 @@ fn all_settings_are_in_sight_in_a_window_of_the_size_it_opens_with(cx: &mut Test
     let steam = FakeSteam::new(&apps());
     let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address));
     samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
-    // What tells of it slides in over the button of the settings.
-    samrr.let_time_pass();
     samrr.click("settings");
     samrr.let_time_pass();
 
@@ -2202,4 +2199,95 @@ fn all_settings_are_in_sight_in_a_window_of_the_size_it_opens_with(cx: &mut Test
         last.bottom() < settings.bottom(),
         "{last:?} in {settings:?}"
     );
+}
+
+#[gpui_kit::test]
+fn a_backup_leads_back_to_where_the_player_stood(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+    let file = samrr.computer.path().join("keep.json");
+    let before: Vec<_> = (0..3)
+        .map(|place| samrr.is_unlocked_in_steam(place))
+        .collect();
+
+    // What is not stored yet is not part of it.
+    samrr.unlock(&[0]);
+    samrr.click("more");
+    samrr.click_label("Back up…");
+    samrr.answer_new_file(Some(file.clone()));
+    samrr.wait_until(|_, _| file.is_file());
+    samrr.let_time_pass();
+    assert_eq!(samrr.notifications(), 1);
+
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+    assert!(samrr.is_unlocked_in_steam(0));
+
+    samrr.click("more");
+    samrr.click_label("Restore a backup…");
+    samrr.answer_folder(Some(file));
+    samrr.wait_until(|main, cx| main.game().unwrap().read(cx).change_count() == 1);
+    assert_eq!(samrr.notifications(), 2);
+
+    // It is stored like any other change, and asks about the date it loses.
+    samrr.press("ctrl-s");
+    samrr.click_label("Store and lose 1 date");
+    samrr.wait_for_game(KEEP);
+    let after: Vec<_> = (0..3)
+        .map(|place| samrr.is_unlocked_in_steam(place))
+        .collect();
+    assert_eq!(after, before);
+}
+
+#[gpui_kit::test]
+fn says_what_stands_in_the_way_of_a_backup(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.open_game(KEEP);
+
+    // Never mind is an answer too.
+    samrr.click("more");
+    samrr.click_label("Back up…");
+    samrr.answer_new_file(None);
+    samrr.click("more");
+    samrr.click_label("Restore a backup…");
+    samrr.answer_folder(None);
+    assert_eq!(samrr.notifications(), 0);
+
+    let nowhere = samrr.computer.path().join("no/keep.json");
+    samrr.click("more");
+    samrr.click_label("Back up…");
+    samrr.answer_new_file(Some(nowhere.clone()));
+    samrr.wait_for_notifications(1);
+    samrr.click("more");
+    samrr.click_label("Restore a backup…");
+    samrr.answer_folder(Some(nowhere));
+    samrr.wait_for_notifications(2);
+    assert_eq!(samrr.game(unstored), 0);
+}
+
+#[gpui_kit::test]
+fn a_backup_is_not_restored_while_steam_is_asked(cx: &mut TestAppContext) {
+    let steam = FakeSteam::new(&apps());
+    let root = steam.install().root().to_owned();
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+    let file = samrr.computer.path().join("keep.json");
+    samrr.click("more");
+    samrr.click_label("Back up…");
+    samrr.answer_new_file(Some(file.clone()));
+    samrr.wait_for_notifications(1);
+
+    samrr.unlock(&[0]);
+    samrr.click("more");
+    samrr.click_label("Restore a backup…");
+    hold(&root);
+    samrr.press("ctrl-s");
+    assert!(samrr.game(GameView::is_busy));
+    samrr.answer_folder(Some(file));
+    samrr.wait_for_notifications(2);
+    let_go(&root);
+    samrr.wait_for_game(KEEP);
+
+    assert!(samrr.is_unlocked_in_steam(0));
+    assert_eq!(samrr.game(unstored), 0);
 }

@@ -1,5 +1,7 @@
 //! What can be asked for.
 
+use std::path::PathBuf;
+
 use clap::{Args, Parser, Subcommand};
 
 /// Manage the achievements and statistics of the games on a Steam account.
@@ -74,6 +76,28 @@ pub(crate) enum Command {
         /// What to set it to
         #[arg(allow_hyphen_values = true)]
         value: String,
+    },
+
+    /// Save where you stand with a game as a file
+    Backup {
+        /// The number Steam knows the game by
+        app_id: u32,
+
+        /// The file to save it as
+        file: PathBuf,
+    },
+
+    /// Go back to where you stood with a game when a backup was saved
+    Restore {
+        /// The number Steam knows the game by
+        app_id: u32,
+
+        /// The backup
+        file: PathBuf,
+
+        /// Do it even if it locks achievements, which loses the dates they were unlocked
+        #[arg(long)]
+        yes: bool,
     },
 
     /// Set every statistic of a game back to where it started

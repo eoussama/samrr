@@ -1,14 +1,15 @@
 //! What can be done to the whole game, in the bar at the top of the window.
 
-use gpui_kit::Context;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::*;
+use gpui_kit::{Anchor, Context, Window};
 
 use super::view::{GameView, Task};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, button};
+use crate::helpers::{Clickable as _, button, menu_row};
 
 impl GameView {
     /// How many achievements Steam has as unlocked, or `None` while that is not known or there
@@ -25,7 +26,7 @@ impl GameView {
         self.editor.is_none() && self.task.is_some()
     }
 
-    /// Reloading, showing the game in Steam, and resetting it.
+    /// Reloading, showing the game in Steam, and what else there is.
     pub(crate) fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let app_id = self.app.id;
         let idle = self.task.is_none();
@@ -53,13 +54,32 @@ impl GameView {
                         cx.open_url(&format!("steam://nav/games/details/{app_id}"));
                     }),
             )
-            .child(
-                button("reset")
-                    .ghost()
-                    .small()
-                    .label("Reset…")
-                    .clickable(idle && self.editor.is_some())
-                    .on_click(cx.listener(|this, _, window, cx| this.ask_to_reset(window, cx))),
-            )
+            .child(self.render_more(cx))
+    }
+
+    /// What is done now and then, behind one button.
+    fn render_more(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let game = cx.entity();
+
+        button("more")
+            .ghost()
+            .small()
+            .label("More")
+            .dropdown_caret(true)
+            .clickable(self.task.is_none() && self.editor.is_some())
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                let row = |name, act: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                    let game = game.clone();
+
+                    menu_row(name).on_click(move |_, window, cx| {
+                        game.update(cx, |game, cx| act(game, window, cx));
+                    })
+                };
+
+                menu.item(row("Back up…", Self::back_up))
+                    .item(row("Restore a backup…", Self::restore))
+                    .separator()
+                    .item(row("Reset…", Self::ask_to_reset))
+            })
     }
 }

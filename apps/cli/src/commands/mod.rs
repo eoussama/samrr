@@ -1,5 +1,6 @@
 //! What each command does.
 
+mod backup;
 mod change;
 mod doctor;
 mod games;
@@ -10,6 +11,7 @@ use std::io::{self, ErrorKind, Write};
 use samrr_agent::Agent;
 use serde::Serialize;
 
+pub(crate) use backup::{back_up, restore};
 pub(crate) use change::{change, reset, set_stat};
 pub(crate) use doctor::doctor;
 pub(crate) use games::games;

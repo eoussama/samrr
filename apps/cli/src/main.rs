@@ -37,6 +37,8 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Unlock(which) => commands::change(&which, true, true),
         Command::Lock { which, yes } => commands::change(&which, false, yes),
         Command::SetStat { app_id, id, value } => commands::set_stat(app_id, &id, &value),
+        Command::Backup { app_id, file } => commands::back_up(app_id, &file),
+        Command::Restore { app_id, file, yes } => commands::restore(app_id, &file, yes),
         Command::Reset {
             app_id,
             achievements,

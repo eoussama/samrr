@@ -44,7 +44,7 @@ pub struct Settings {
     pub updates: bool,
 
     /// When that was answered last, in seconds since 1970.
-    pub asked_at: u64,
+    pub asked_at: i64,
 
     /// The newest version that was there then, when it was newer than the one that asked.
     pub newest: Option<String>,

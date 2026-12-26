@@ -1,7 +1,7 @@
 //! Putting things into words.
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use samrr_agent::AgentErrorKind;
 
 /// A number of things, in the singular or the plural.
@@ -10,17 +10,27 @@ pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
 }
 
 /// The day of a time in seconds since 1970, where the player is.
-pub(crate) fn date(seconds: u32) -> String {
-    date_in(seconds, TimeZone::system())
+pub(crate) fn date(seconds: impl Into<i64>) -> String {
+    date_in(seconds.into(), TimeZone::system())
 }
 
 /// The day of a time in seconds since 1970, in a time zone.
-fn date_in(seconds: u32, zone: TimeZone) -> String {
-    Timestamp::from_second(seconds.into()).map_or_default(|time| {
+fn date_in(seconds: i64, zone: TimeZone) -> String {
+    Timestamp::from_second(seconds).map_or_default(|time| {
         time.to_zoned_datetime(zone)
             .strftime("%-d %b %Y")
             .to_string()
     })
+}
+
+/// The time in seconds since 1970.
+pub(crate) fn now() -> i64 {
+    Timestamp::now().as_second()
+}
+
+/// The day it is where the player is, the way that sorts in the name of a file.
+pub(crate) fn day_of_today() -> String {
+    ZonedDateTime::now().strftime("%Y-%m-%d").to_string()
 }
 
 /// What an error comes down to, for whoever reads no further.

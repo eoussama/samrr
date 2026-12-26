@@ -498,6 +498,25 @@ impl<'a> Samrr<'a> {
         self.cx.run_until_parked();
     }
 
+    /// Answer the question of the system where to save a file, with a place or with never mind.
+    pub fn answer_new_file(&mut self, file: Option<std::path::PathBuf>) {
+        assert!(self.cx.did_prompt_for_new_path());
+
+        self.cx.simulate_new_path_selection(|_| file);
+        self.cx.run_until_parked();
+    }
+
+    /// Wait until the window says so many things in its corner.
+    pub fn wait_for_notifications(&mut self, count: usize) {
+        let started = Instant::now();
+
+        while self.notifications() < count {
+            assert!(started.elapsed() < PATIENT, "nothing is said");
+            thread::sleep(Duration::from_millis(5));
+            self.cx.run_until_parked();
+        }
+    }
+
     /// Wait until everything Samrr saves is where it is to be.
     pub fn wait_until_moved(&mut self) {
         self.wait_until(|_, cx| !Files::global(cx).read(cx).is_moving());
