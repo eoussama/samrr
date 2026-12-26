@@ -13,32 +13,33 @@
 </section>
 
 <section class="stage" aria-label="{try.label}">
-  <div class="app" id="try" dir="ltr" lang="en" translate="no">
-    <div class="app-bar"><span class="cover c0"></span><b>Lantern Keep</b><span class="quiet" data-count>3 of 6 unlocked</span></div>
+  <script type="application/json" id="words">{words}</script>
+  <div class="app" id="try" translate="no">
+    <div class="app-bar"><span class="cover c0"></span><b>Lantern Keep</b><span class="quiet" data-count>{app.progress|unlocked=3|total=6}</span></div>
     <div class="app-body">
       <div class="app-main">
-        <div class="app-tools"><button type="button" data-do="unlock" disabled>Unlock</button><button type="button" data-do="lock" disabled>Lock</button><span class="quiet" data-hint>Select achievements to change them</span></div>
-        <div class="app-row app-head quiet"><span></span><span></span><span>Achievement</span><span>In Steam now</span><span>After storing</span></div>
+        <div class="app-tools"><button type="button" data-do="unlock" disabled>{app.unlock}</button><button type="button" data-do="lock" disabled>{app.lock}</button><span class="quiet" data-hint>{app.achievements.select}</span></div>
+        <div class="app-row app-head quiet"><span></span><span></span><span>{app.column.achievement}</span><span>{app.column.now}</span><span>{app.column.after}</span></div>
         <div data-rows>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c1"></span><span><b>First Light</b><small>Light the lantern at the gate</small></span><span data-now>Unlocked 10 Mar 2025</span><span data-after></span></button>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c2"></span><span><b>Night Owl</b><small>Stay awake for three nights</small></span><span data-now>Unlocked 1 Apr 2025</span><span data-after></span></button>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c3"></span><span><b>Company</b><small>Let the dog in</small></span><span data-now>Unlocked 8 Apr 2025</span><span data-after></span></button>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c4 faded"></span><span><b>Quiet Hours</b><small>Cross the great hall without a sound</small></span><span data-now>Locked</span><span data-after></span></button>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c5 faded"></span><span><b>Bread and Salt</b><small>Share a meal with every guest</small></span><span data-now>Locked</span><span data-after></span></button>
-          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c6 faded"></span><span><b>Weather Eye</b><small>Foretell five storms</small></span><span data-now>Locked</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c1"></span><span><b>First Light</b><small dir="auto">Light the lantern at the gate</small></span><span data-now data-date="2025-03-10">{app.unlocked}</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c2"></span><span><b>Night Owl</b><small dir="auto">Stay awake for three nights</small></span><span data-now data-date="2025-04-01">{app.unlocked}</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c3"></span><span><b>Company</b><small dir="auto">Let the dog in</small></span><span data-now data-date="2025-04-08">{app.unlocked}</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c4 faded"></span><span><b>Quiet Hours</b><small dir="auto">Cross the great hall without a sound</small></span><span data-now>{app.locked}</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c5 faded"></span><span><b>Bread and Salt</b><small dir="auto">Share a meal with every guest</small></span><span data-now>{app.locked}</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c6 faded"></span><span><b>Weather Eye</b><small dir="auto">Foretell five storms</small></span><span data-now>{app.locked}</span><span data-after></span></button>
         </div>
-        <div class="app-done" data-done hidden><span></span><button type="button" data-do="undo">Undo</button></div>
+        <div class="app-done" data-done hidden><span></span><button type="button" data-do="undo">{app.undo}</button></div>
       </div>
       <div class="app-side">
-        <b data-title>No changes</b>
-        <span class="quiet" data-explanation>What you change is listed here first.</span>
+        <b data-title>{app.changes.none}</b>
+        <span class="quiet" data-explanation>{app.changes.none.text}</span>
         <div class="app-changes" data-changes></div>
         <span class="app-warning" data-warning hidden></span>
-        <button type="button" class="strong" data-do="store" disabled>Store</button>
+        <button type="button" class="strong" data-do="store" disabled>{app.store}</button>
       </div>
     </div>
     <div class="app-question" data-question hidden>
-      <div role="alertdialog" aria-labelledby="question" aria-describedby="answer"><b id="question"></b><p id="answer"></p><button type="button" data-do="cancel">Cancel</button><button type="button" class="danger" data-do="confirm"></button></div>
+      <div role="alertdialog" aria-labelledby="question" aria-describedby="answer"><b id="question"></b><p id="answer"></p><button type="button" data-do="cancel">{app.cancel}</button><button type="button" class="danger" data-do="confirm"></button></div>
     </div>
     <svg class="pointer" data-pointer viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M5 2.5v17l4.6-4.3 2.9 6.4 2.9-1.3-2.9-6.3h6.3z"/></svg>
   </div>
@@ -50,8 +51,8 @@
     <h2>{library.title}</h2>
     <p>{library.text}</p>
   </div>
-  <div class="shelf" id="library" dir="ltr" lang="en" translate="no">
-    <input type="search" aria-label="{library.search}" placeholder="Search by name or AppID" autocomplete="off" spellcheck="false">
+  <div class="shelf" id="library" translate="no">
+    <input type="search" aria-label="{library.search}" placeholder="{app.library.search}" autocomplete="off" spellcheck="false">
     <ul>
       <li><span class="cover c0"></span>Lantern Keep</li>
       <li><span class="cover c1"></span>Amber Causeway</li>
@@ -73,15 +74,15 @@
   <section class="ask">
     <h2>{ask.title}</h2>
     <p>{ask.text}</p>
-    <div class="scenery" dir="ltr" lang="en" translate="no" aria-hidden="true">
-      <div class="card"><b>Store 1 change in Lantern Keep?</b><p>Locking First Light erases the date it was unlocked, 10 Mar 2025. Steam keeps no copy, and unlocking again later sets a new date.</p><span class="fake">Cancel</span><span class="fake danger">Store and lose 1 date</span></div>
+    <div class="scenery" translate="no" aria-hidden="true">
+      <div class="card"><b>{app.ask.store|number=1|game=Lantern Keep}</b><p>{app.ask.lose.many|number=1} {app.ask.lose.end}</p><span class="fake">{app.cancel}</span><span class="fake danger">{app.ask.store.go|number=1}</span></div>
     </div>
   </section>
   <section class="fit">
     <h2>{fit.title}</h2>
     <p>{fit.text}</p>
-    <div class="card stat" id="fit" dir="ltr" lang="en" translate="no" aria-hidden="true">
-      <b>Guests hosted</b><span class="field" data-value>9</span><small data-note>0 to 40</small>
+    <div class="card stat" id="fit" translate="no" aria-hidden="true">
+      <b>Guests hosted</b><span class="field" data-value>9</span><small data-note>{app.rule.between|min=0|max=40}</small>
     </div>
   </section>
 </div>

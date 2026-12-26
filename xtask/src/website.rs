@@ -1,5 +1,6 @@
 //! Putting together the website, in every language.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -49,6 +50,46 @@ const MISSING: (&str, &str, &str) = (
     "{missing.description}",
 );
 
+/// Where the texts of the window are, one file for each language. The small Samrr on the first page
+/// says what the real one does.
+const WINDOW_TEXTS: &str = "apps/desktop/texts";
+
+/// The texts of the window that change while the page is looked at. One about a number of things has
+/// a form for each way to count them.
+const WORDS: [&str; 28] = [
+    "achievements.select",
+    "achievements.selected",
+    "after.locked",
+    "after.unlocked",
+    "ask.lose.end",
+    "ask.lose.many",
+    "ask.lose.this.date",
+    "ask.store",
+    "ask.store.go",
+    "changes.dates",
+    "changes.lock.loses",
+    "changes.none",
+    "changes.none.text",
+    "changes.text",
+    "changes.unstored",
+    "done.stored",
+    "done.undone",
+    "locked",
+    "now.unlocked",
+    "progress",
+    "rule.between",
+    "statistics.will",
+    "statistics.wrong",
+    "store",
+    "store.number",
+    "undo.change",
+    "unlock",
+    "wrong.high",
+];
+
+/// The endings of the names of the texts about a number of things.
+const FORMS: [&str; 5] = ["one", "two", "few", "many", "other"];
+
 /// What the pages use, and what it is called there.
 const FILES: [(&str, &str); 13] = [
     ("website/style.css", "style.css"),
@@ -78,6 +119,8 @@ pub(crate) fn build(root: &Path, folder: Option<&Path>, version: &str) -> io::Re
 
     for (language, _, direction) in LANGUAGES {
         let texts = fs::read_to_string(source.join(format!("texts/{language}.txt")))?;
+        let window = fs::read_to_string(root.join(format!("{WINDOW_TEXTS}/{language}.txt")))?;
+        let window: BTreeMap<_, _> = read_texts(&window).collect();
         let home = home(language);
         let missing = (language == LANGUAGES[0].0).then_some(MISSING);
 
@@ -96,12 +139,13 @@ pub(crate) fn build(root: &Path, folder: Option<&Path>, version: &str) -> io::Re
                 page = page.replace(&format!("{{{key}}}"), text);
             }
 
-            let page = page
+            let page = say_as_the_window(&page, &window)
                 .replace("{language}", language)
                 .replace("{direction}", direction)
                 .replace("{home}", &home)
                 .replace("{files}", &files(version))
-                .replace("{version}", version);
+                .replace("{version}", version)
+                .replace("{words}", &words(&window)?);
 
             fs::write(folder.join(&home[1..]).join(name), page)?;
 
@@ -118,6 +162,47 @@ pub(crate) fn build(root: &Path, folder: Option<&Path>, version: &str) -> io::Re
     }
 
     Ok(folder)
+}
+
+/// Put the texts of the window where a page asks for one, as `{app.store}` does. What goes into it
+/// is said with it: `{app.ask.store|number=1|game=Lantern Keep}`.
+fn say_as_the_window(page: &str, texts: &BTreeMap<&str, &str>) -> String {
+    let mut parts = page.split("{app.");
+    let mut filled = parts.next().unwrap_or_default().to_owned();
+
+    for (asked, rest) in parts.filter_map(|part| part.split_once('}')) {
+        let mut asked = asked.split('|');
+        let name = asked.next().unwrap_or_default();
+        // About a number of things there is one here at most, which not every language tells apart.
+        let text = ["", ".one", ".other"]
+            .into_iter()
+            .find_map(|form| texts.get(format!("{name}{form}").as_str()))
+            .copied()
+            .unwrap_or("{missing}");
+        let text = asked.filter_map(|value| value.split_once('=')).fold(
+            text.to_owned(),
+            |text, (name, value)| {
+                text.replace(&format!("{{{name}}}"), &format!("<bdi>{value}</bdi>"))
+            },
+        );
+
+        filled += &text;
+        filled += rest;
+    }
+
+    filled
+}
+
+/// The texts in [`WORDS`] by their names, for the page to read.
+fn words(texts: &BTreeMap<&str, &str>) -> io::Result<String> {
+    let is_wanted = |name: &str| {
+        let (word, form) = name.rsplit_once('.').unwrap_or((name, ""));
+
+        WORDS.contains(&name) || FORMS.contains(&form) && WORDS.contains(&word)
+    };
+    let words: BTreeMap<_, _> = texts.iter().filter(|(name, _)| is_wanted(name)).collect();
+
+    Ok(serde_json::to_string(&words)?)
 }
 
 /// Where the pages of a language are.
@@ -228,7 +313,16 @@ mod tests {
 
         for name in pages() {
             let page = String::from_utf8(read(&name).unwrap()).unwrap();
-            assert!(!page.contains('{'), "{name} has something left to fill in");
+            let written = page
+                .split_once("id=\"words\">")
+                .and_then(|(before, rest)| Some((before, rest.split_once("</script>")?)))
+                .map_or(page.clone(), |(before, (_, after))| {
+                    format!("{before}{after}")
+                });
+            assert!(
+                !written.contains('{'),
+                "{name} has something left to fill in"
+            );
 
             // Who made it and where to write to are linked wherever they stand.
             for (text, address) in [
@@ -325,6 +419,32 @@ mod tests {
                 );
 
                 assert!(links.contains(&address.as_str()), "{language}: {file}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_small_samrr_has_all_that_it_says() {
+        let script = fs::read_to_string(root().join("website/page.js")).unwrap();
+        let asked: Vec<_> = script
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|text| WORDS.contains(text))
+            .collect();
+
+        for (language, _, _) in LANGUAGES {
+            let texts = root().join(format!("{WINDOW_TEXTS}/{language}.txt"));
+            let texts = fs::read_to_string(texts).unwrap();
+            let words = words(&read_texts(&texts).collect()).unwrap();
+            let words: BTreeMap<String, String> = serde_json::from_str(&words).unwrap();
+
+            for word in WORDS {
+                assert!(asked.contains(&word), "{word} is said nowhere");
+                assert!(
+                    words.contains_key(word) || words.contains_key(&format!("{word}.other")),
+                    "{language}: {word}",
+                );
             }
         }
     }

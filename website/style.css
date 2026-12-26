@@ -376,7 +376,7 @@ svg {
   background: var(--page);
   box-shadow: 0 2px 4px rgb(0 0 0 / 8%), 0 30px 80px -20px rgb(0 0 0 / 38%);
   font: 14.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  text-align: left;
+  text-align: start;
 }
 
 .app b {
@@ -459,7 +459,7 @@ svg {
 }
 
 .app-tools span {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 
 .app button[data-do="unlock"]:enabled {
@@ -488,7 +488,7 @@ svg {
 
 .app-row {
   display: grid;
-  grid-template-columns: 18px 40px minmax(0, 1fr) 164px 126px;
+  grid-template-columns: 18px 40px minmax(0, 1fr) 158px 140px;
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -498,7 +498,7 @@ svg {
   border-bottom: 1px solid var(--line);
   background: none;
   font-size: 13px;
-  text-align: left;
+  text-align: start;
   transition: background 0.2s;
 }
 
@@ -512,6 +512,11 @@ svg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What a game says of an achievement is cut at its own end, and stands where the rest does. */
+[dir="rtl"] .app-row small {
+  text-align: right;
 }
 
 .app-row:not(.app-head):hover {
@@ -572,7 +577,7 @@ svg {
   flex-direction: column;
   gap: 4px;
   padding: 16px;
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   background: var(--side);
 }
 
@@ -678,7 +683,7 @@ svg {
 }
 
 .app-question button + button {
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 
 .pointer {
@@ -820,12 +825,6 @@ h2 + p {
   margin-bottom: 7px;
 }
 
-/* It reaches out of the page on the side where a line ends, which is the left one here. */
-[dir="rtl"] .shelf {
-  border-inline: 0 1px;
-  border-radius: 0 18px 18px 0;
-}
-
 /* Two that go together, and are not of one size. */
 .pair {
   display: grid;
@@ -871,7 +870,7 @@ h2 + p {
   background: var(--raised);
   box-shadow: 0 24px 60px -16px rgb(0 0 0 / 50%);
   font: 14.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  text-align: left;
+  text-align: start;
 }
 
 .card b {
@@ -920,7 +919,7 @@ h2 + p {
   display: inline-block;
   width: 2px;
   height: 1em;
-  margin-left: 2px;
+  margin-inline-start: 2px;
   background: currentColor;
   content: "";
   translate: 0 0.14em;
@@ -1313,7 +1312,7 @@ footer a {
   .app-side {
     min-height: 214px;
     border-top: 1px solid var(--line);
-    border-left: 0;
+    border-inline-start: 0;
   }
 
   .app-row {
@@ -1329,7 +1328,7 @@ footer a {
 
   .app-row [data-now] {
     max-width: 104px;
-    text-align: right;
+    text-align: end;
   }
 
   .app-row [data-after],

@@ -2,6 +2,27 @@
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pause = (time) => new Promise((done) => setTimeout(done, time));
 
+// What the window of Samrr says, in the language of the page.
+const words = JSON.parse(document.getElementById("words")?.textContent ?? "{}");
+const language = document.documentElement.lang;
+const wayToCount = new Intl.PluralRules(language);
+const dates = new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  numberingSystem: "latn",
+});
+
+/** A text of the window, with what goes into it. What runs the other way does not mix with it. */
+const say = (name, values = {}) => words[name].replace(/{(\w+)}/g, (_, key) => `\u2068${values[key]}\u2069`);
+
+/** The one of its texts about so many of something. */
+const count = (name, number, values = {}) => {
+  const own = `${name}.${wayToCount.select(number)}`;
+
+  return say(own in words ? own : `${name}.other`, { ...values, number });
+};
+
 /** Do something once an element is in sight. */
 const onceSeen = (element, act, part = 0.35) => {
   new IntersectionObserver(
@@ -40,18 +61,17 @@ const tryOut = (app) => {
   const button = (name) => app.querySelector(`[data-do="${name}"]`);
   const buttons = [...app.querySelectorAll(".app-row[aria-pressed]")];
   const rows = buttons.map((element) => {
-    const now = element.querySelector("[data-now]").textContent;
+    const { date } = element.querySelector("[data-now]").dataset;
 
     return {
       element,
       name: element.querySelector("b").textContent,
-      date: now.startsWith("Unlocked") ? now.slice(9) : null,
+      date: date ? dates.format(new Date(`${date}T12:00`)) : null,
       selected: false,
       changed: false,
     };
   });
-  const today = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
-  const counted = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+  const today = dates.format(new Date());
   let before = null;
   let busy = false;
 
@@ -64,22 +84,22 @@ const tryOut = (app) => {
       const after = row.element.querySelector("[data-after]");
 
       row.element.setAttribute("aria-pressed", row.selected);
-      row.element.querySelector("[data-now]").textContent = row.date ? `Unlocked ${row.date}` : "Locked";
+      row.element.querySelector("[data-now]").textContent = row.date ? say("now.unlocked", { date: row.date }) : say("locked");
       row.element.querySelector(".cover").classList.toggle("faded", !row.date);
-      after.textContent = row.changed ? (row.date ? "Will be locked" : "Will be unlocked") : "";
+      after.textContent = row.changed ? say(row.date ? "after.locked" : "after.unlocked") : "";
       after.className = row.changed ? (row.date ? "bad" : "good") : "";
     }
 
     button("unlock").disabled = busy || !chosen.some((row) => !row.date);
     button("lock").disabled = busy || !chosen.some((row) => row.date);
     button("store").disabled = busy || changed.length === 0;
-    button("store").textContent = busy ? "Storing…" : changed.length ? `Store ${counted(changed.length, "change", "changes")}` : "Store";
-    find("hint").textContent = chosen.length ? `${chosen.length} selected` : "Select achievements to change them";
-    find("count").textContent = `${rows.filter((row) => row.date).length} of ${rows.length} unlocked`;
-    find("title").textContent = changed.length ? `${counted(changed.length, "change", "changes")} not stored` : "No changes";
-    find("explanation").textContent = changed.length ? "Steam changes only when you store." : "What you change is listed here first.";
+    button("store").textContent = changed.length ? count("store.number", changed.length) : say("store");
+    find("hint").textContent = chosen.length ? count("achievements.selected", chosen.length) : say("achievements.select");
+    find("count").textContent = say("progress", { unlocked: rows.filter((row) => row.date).length, total: rows.length });
+    find("title").textContent = changed.length ? count("changes.unstored", changed.length) : say("changes.none");
+    find("explanation").textContent = say(changed.length ? "changes.text" : "changes.none.text");
     find("warning").hidden = lost === 0;
-    find("warning").textContent = `${counted(lost, "unlock date", "unlock dates")} will be lost`;
+    find("warning").textContent = count("changes.dates", lost);
 
     // Only what is new moves in, so the others stay as they are.
     const list = find("changes");
@@ -97,11 +117,11 @@ const tryOut = (app) => {
 
       item.dataset.name = row.name;
       name.textContent = row.name;
-      what.textContent = row.date ? "Lock, and lose its date" : "Unlock";
+      what.textContent = row.date ? say("changes.lock.loses", { date: row.date }) : say("unlock");
       what.className = row.date ? "bad" : "good";
       drop.type = "button";
       drop.textContent = "×";
-      drop.setAttribute("aria-label", `Undo the change to ${row.name}`);
+      drop.setAttribute("aria-label", say("undo.change", { name: row.name }));
       drop.addEventListener("click", () => {
         row.changed = false;
         draw();
@@ -112,7 +132,7 @@ const tryOut = (app) => {
     }
   };
 
-  const say = (text, canUndo) => {
+  const tell = (text, canUndo) => {
     find("done").hidden = !text;
     find("done").firstElementChild.textContent = text;
     button("undo").hidden = !canUndo;
@@ -123,7 +143,7 @@ const tryOut = (app) => {
       if (Boolean(row.date) !== unlock) row.changed = true;
       row.selected = false;
     }
-    say("");
+    tell("");
     draw();
   };
 
@@ -143,7 +163,7 @@ const tryOut = (app) => {
       row.element.classList.add("stored");
     }
     busy = false;
-    say(`${counted(changed.length, "change", "changes")} stored.`, true);
+    tell(count("done.stored", changed.length), true);
     draw();
   };
 
@@ -161,21 +181,21 @@ const tryOut = (app) => {
       if (lost.length === 0) return store();
 
       const all = rows.filter((row) => row.changed).length;
-      app.querySelector("#question").textContent = `Store ${counted(all, "change", "changes")} in Lantern Keep?`;
-      app.querySelector("#answer").textContent =
-        lost.length === 1
-          ? `Locking ${lost[0].name} erases the date it was unlocked, ${lost[0].date}. Steam keeps no copy.`
-          : `Locking ${lost.length} achievements erases the dates they were unlocked. Steam keeps no copy.`;
-      button("confirm").textContent = `Store and lose ${counted(lost.length, "date", "dates")}`;
+      app.querySelector("#question").textContent = count("ask.store", all, { game: "Lantern Keep" });
+      const loses = lost.length === 1 ? say("ask.lose.this.date", lost[0]) : count("ask.lose.many", lost.length);
+      app.querySelector("#answer").textContent = `${loses} ${say("ask.lose.end")}`;
+      button("confirm").textContent = count("ask.store.go", lost.length);
       find("question").hidden = false;
       button("cancel").focus({ preventScroll: true });
     },
     undo: () => {
+      const undone = rows.filter((row, place) => row.date !== before[place]).length;
+
       rows.forEach((row, place) => {
         row.date = before[place];
         row.changed = false;
       });
-      say("The changes were undone.", false);
+      tell(count("done.undone", undone), false);
       draw();
     },
   };
@@ -232,7 +252,7 @@ const tryOut = (app) => {
       await pause(2600);
       await click(button("undo"));
       await pause(1700);
-      if (playing) say("");
+      if (playing) tell("");
       await pause(600);
     }
   };
@@ -285,7 +305,9 @@ const refuse = (card) => {
 
   const value = card.querySelector("[data-value]");
   const note = card.querySelector("[data-note]");
-  const steps = [["4", "Will change from 9"], ["40", "Will change from 9"], ["400", "Cannot be more than 40. Not stored until it fits."]];
+  const will = say("statistics.will", { value: 9 });
+  const wrong = say("statistics.wrong", { problem: say("wrong.high", { max: 40 }) });
+  const steps = [["4", will], ["40", will], ["400", wrong]];
 
   onceSeen(card, async () => {
     for (;;) {
@@ -298,7 +320,7 @@ const refuse = (card) => {
       }
       await pause(3200);
       value.textContent = "9";
-      note.textContent = "0 to 40";
+      note.textContent = say("rule.between", { min: 0, max: 40 });
       card.classList.remove("wrong");
     }
   }, 0.6);

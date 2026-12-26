@@ -167,7 +167,7 @@ fn puts_the_website_together() {
     assert!(!failed.status.success());
     assert!(said(&failed).contains("The website failed: "));
 
-    for name in ["website", "assets"] {
+    for name in ["website", "assets", "apps"] {
         std::os::unix::fs::symlink(real.join(name), folder.path().join(name)).unwrap();
     }
 
