@@ -165,8 +165,7 @@ fn describe<A: Account>(
     let name = library
         .account
         .app_data(app_id, "name")
-        .or_else(|| text("name"))
-        .unwrap_or_else(|| format!("App {app_id}"));
+        .or_else(|| text("name"));
 
     let artwork = local_artwork(&library.install.library_cache(), app_id).map_or_else(
         || Artwork::Url(artwork_url(app_id, &artwork_file(common, library.language))),
@@ -175,31 +174,31 @@ fn describe<A: Account>(
 
     Some(App {
         id: app_id,
-        name,
         kind,
         artwork,
-        manageable: may_be_managed(library.install, app_id, common),
+        manageable: name.is_some() && may_be_managed(common)
+            || defines_something(library.install, app_id),
+        name: name.unwrap_or_else(|| format!("App {app_id}")),
         told_apart_by: None,
     })
 }
 
-/// Whether an app may have achievements or statistics.
+/// Whether an app that has a name may have achievements or statistics.
 ///
-/// Steam marks those whose achievements the community shows. One that is not marked is still
-/// taken to have some when the client keeps what it defines and that is not nothing, or when
-/// nothing describes it: what is shown for nothing is a smaller mistake than what is hidden.
-fn may_be_managed(install: &SteamInstall, app_id: u32, common: Option<&Section>) -> bool {
-    let is_marked = common.is_none_or(|common| {
+/// Steam marks those whose achievements the community shows. One that nothing describes is taken
+/// to have some: what is shown for nothing is a smaller mistake than what is hidden. That is not
+/// so for one without a name, which is an add-on or a test that Steam keeps out of sight as well.
+fn may_be_managed(common: Option<&Section>) -> bool {
+    common.is_none_or(|common| {
         common
             .get("community_visible_stats")
             .and_then(Value::to_text)
             .is_some_and(|mark| mark != "0")
-    });
-
-    is_marked || defines_something(install, app_id)
+    })
 }
 
-/// Whether the client keeps a schema of an app with an achievement or a statistic in it.
+/// Whether the client keeps a schema of an app with an achievement or a statistic in it, which
+/// settles that it has some whatever else is known.
 fn defines_something(install: &SteamInstall, app_id: u32) -> bool {
     fs::read(install.schema(app_id))
         .ok()

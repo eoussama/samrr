@@ -306,6 +306,29 @@ fn takes_an_app_for_empty_only_when_steam_says_so() {
 }
 
 #[test]
+fn takes_an_app_without_a_name_for_empty_until_it_defines_something() {
+    let steam = FakeSteam::new(&[]);
+    write(&steam.install().app_info(), badly_written());
+    let found = |names: &[(u32, &'static str)]| {
+        let account = FakeAccount {
+            owned: vec![20],
+            names: names.to_vec(),
+        };
+        let app = list_apps(&library(&steam, &account)).apps.remove(0);
+
+        (app.name, app.manageable)
+    };
+
+    // Steam says nothing about this one but its number.
+    assert_eq!(found(&[]), ("App 20".to_owned(), false));
+    assert_eq!(found(&[(20, "Named")]), ("Named".to_owned(), true));
+
+    let defined = FakeApp::game(20, "").with_achievement(FakeAchievement::new("ONE", "One", ""));
+    write(&steam.install().schema(20), schema_file(&defined));
+    assert_eq!(found(&[]), ("App 20".to_owned(), true));
+}
+
+#[test]
 fn describes_an_app_by_its_number_whatever_its_kind() {
     let steam = FakeSteam::new(&apps());
     let account = owner(&[20, 40, 70]);
