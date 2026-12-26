@@ -22,11 +22,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -103,8 +105,12 @@ const char* state_path() {
 }
 
 // Whether a test holds back every answer, for which it puts a file beside the state. It lets go of
-// them by taking the file away, so nothing depends on how fast either of the two is.
-bool is_held() { return std::ifstream(std::string(state_path()) + ".hold").good(); }
+// them by taking the file away, so nothing depends on how fast either of the two is. The file is not
+// opened to see whether it is there, as Windows takes no file away that somebody has open.
+bool is_held() {
+    std::error_code unknown;
+    return std::filesystem::exists(std::string(state_path()) + ".hold", unknown);
+}
 
 // Whether something was changed and not stored, which a file beside the state tells the tests. A
 // real client stores it once the program that changed it ends.
