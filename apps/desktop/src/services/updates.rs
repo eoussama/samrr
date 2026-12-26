@@ -84,8 +84,8 @@ mod tests {
     #[test]
     fn it_is_asked_once_a_day() {
         assert!(is_due(0, 1_800_000_000));
-        assert!(!is_due(1_800_000_000, 1_800_000_000 + A_WHILE - 1));
-        assert!(is_due(1_800_000_000, 1_800_000_000 + A_WHILE));
+        assert!(!is_due(1_800_000_000, 1_800_086_399));
+        assert!(is_due(1_800_000_000, 1_800_086_400));
 
         // It was asked at a time that has not come yet.
         assert!(is_due(1_900_000_000, 1_800_000_000));

@@ -251,6 +251,16 @@ mod tests {
     }
 
     #[test]
+    fn a_day_in_the_name_of_a_file_sorts() {
+        let day: jiff::civil::Date = day_of_today().parse().unwrap();
+        // Midnight may pass between the two.
+        let apart = ZonedDateTime::now().date() - day;
+
+        assert!((0..=1).contains(&apart.get_days()), "{day}");
+        assert_eq!(day_of_today().len(), "2026-12-26".len());
+    }
+
+    #[test]
     fn numbers_and_days_are_written_the_way_of_the_language() {
         let new_year = time_in(1_735_689_600, TimeZone::UTC).unwrap();
         let written = |language| {

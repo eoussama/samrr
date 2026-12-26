@@ -513,12 +513,7 @@ fn render_bones(window: &Window, cx: &gpui_kit::App) -> impl IntoElement {
                     .child(text_bone(row + 3, px(10.))),
             )
             .when(wide, |empty| {
-                empty.child(
-                    div()
-                        .flex_none()
-                        .w(PLAYERS)
-                        .child(text_bone(row + 4, px(10.))),
-                )
+                empty.child(div().flex_none().w(PLAYERS).child(text_bone(row, px(10.))))
             })
             .child(
                 div()

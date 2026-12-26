@@ -60,11 +60,16 @@ mod tests {
         );
         assert_eq!(file_name("../..\\up\n", "list", "csv"), "up list.csv");
         assert_eq!(file_name("???", "list", "csv"), "list.csv");
+        assert_eq!(
+            file_name("Bell\u{7}tower", "list", "csv"),
+            "Bell tower list.csv"
+        );
 
         let long = file_name(&"é".repeat(200), "list", "csv");
         assert_eq!(long.chars().count(), LONGEST_NAME + " list.csv".len());
         assert!(documents().is_absolute());
     }
+
     #[test]
     fn says_when_the_system_has_no_way_to_choose() {
         let answer = |answer| chosen_path::<()>(Ok(answer), "file.no_picker");

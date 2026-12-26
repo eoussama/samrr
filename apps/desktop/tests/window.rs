@@ -434,7 +434,8 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     assert!(wrong.ends_with(". Not stored until it fits."), "{wrong}");
     assert!(samrr.is_there("discard"));
     assert_eq!(samrr.game(unstored), 0);
-    assert!(samrr.is_there(("store-warning", 0_usize)));
+    let warning = samrr.text(("store-warning", 0_usize));
+    assert_eq!(warning, "1 statistic does not fit");
 
     // Taking it back empties the field of it too.
     samrr.click(("undo-stat", 0_usize));
@@ -1434,7 +1435,8 @@ fn what_does_not_fit_does_not_hold_up_what_does(cx: &mut TestAppContext) {
     samrr.click_label("Statistics");
     samrr.write_stat(0, "4000");
 
-    assert!(samrr.is_there(("store-warning", 0_usize)));
+    let warning = samrr.text(("store-warning", 0_usize));
+    assert_eq!(warning, "1 statistic does not fit and will be left out");
     samrr.click("store");
     samrr.wait_for_game(KEEP);
 
@@ -2299,6 +2301,7 @@ fn writes_down_what_it_changes_in_steam(cx: &mut TestAppContext) {
     samrr.click("history");
     samrr.let_time_pass();
     assert!(samrr.is_there("no-history"));
+    assert!(!samrr.is_there("clear-history"));
     samrr.press("escape");
     samrr.let_time_pass();
 
@@ -2531,6 +2534,12 @@ fn tells_what_there_is_to_know_about_a_game(cx: &mut TestAppContext) {
     ] {
         assert_eq!(samrr.text(about), said, "{about}");
     }
+    let (info, picture) = (samrr.find("info"), samrr.find("info-picture"));
+    let (info, picture) = (info.bounds(), picture.bounds());
+    assert_eq!(
+        (picture.left(), picture.right()),
+        (info.left(), info.right())
+    );
     assert!(samrr.text("info.released").ends_with("Sep 2020"));
     assert!(samrr.text("info.last_played").ends_with("Nov 2023"));
 
@@ -2799,5 +2808,22 @@ fn what_was_stored_is_said_in_a_language_that_is_chosen_later(cx: &mut TestAppCo
     assert_eq!(
         samrr.text("stored-text"),
         "1 Änderung in Steam gespeichert."
+    );
+}
+
+#[gpui_kit::test]
+fn a_row_of_a_menu_can_be_clicked_all_over(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.click("library-order");
+
+    let row = samrr.find("Last played").bounds();
+    let hand = samrr.find("Last played-hand").bounds();
+    assert!(
+        hand.left() < row.left() && hand.right() > row.right(),
+        "{hand:?} on {row:?}"
+    );
+    assert!(
+        hand.top() < row.top() && hand.bottom() > row.bottom(),
+        "{hand:?} on {row:?}"
     );
 }

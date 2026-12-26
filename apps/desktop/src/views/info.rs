@@ -144,11 +144,11 @@ impl Render for InfoView {
             .text_start(cx)
             .test_support()
             .gap_4()
-            .child(app_picture(
-                &self.app,
-                WIDTH - OVER_PADDING * 2. - px(2.),
-                cx,
-            ))
+            .child(
+                app_picture(&self.app, WIDTH - OVER_PADDING * 2. - px(2.), cx)
+                    .id("info-picture")
+                    .test_support(),
+            )
             .child(v_flex().gap_1p5().children(lines))
             .child(self.render_buttons(cx))
     }

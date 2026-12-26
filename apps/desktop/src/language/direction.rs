@@ -93,6 +93,20 @@ mod tests {
     }
 
     #[test]
+    fn only_a_text_from_the_right_is_put_together_word_by_word() {
+        let is_in_pieces = |language| {
+            speak(language);
+            let is_in_pieces = prose("7").style().flex_wrap.is_some();
+            speak(Language::English);
+
+            is_in_pieces
+        };
+
+        assert!(is_in_pieces(Language::Arabic));
+        assert!(!is_in_pieces(Language::Korean));
+    }
+
+    #[test]
     fn words_that_run_the_other_way_stay_together() {
         assert_eq!(
             phrases("صدر Samrr 0.4.0 في 7 مارس"),

@@ -216,16 +216,24 @@ pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
 /// A row of a menu, which says with a hand that it can be clicked.
 pub(crate) fn menu_row(name: &'static str) -> PopupMenuItem {
     PopupMenuItem::element(move |_, cx| {
-        div().w_full().text_start(cx).child(name).child(
-            // The menu draws the row around this, so the hand reaches out over all of it.
-            div()
-                .absolute()
-                .top(px(-8.))
-                .bottom(px(-8.))
-                .inset_s(px(-32.), cx)
-                .inset_e(px(-8.), cx)
-                .cursor_pointer(),
-        )
+        div()
+            .id(name)
+            .test_support()
+            .w_full()
+            .text_start(cx)
+            .child(name)
+            .child(
+                // The menu draws the row around this, so the hand reaches out over all of it.
+                div()
+                    .id(SharedString::from(format!("{name}-hand")))
+                    .test_support()
+                    .absolute()
+                    .top(px(-8.))
+                    .bottom(px(-8.))
+                    .inset_s(px(-32.), cx)
+                    .inset_e(px(-8.), cx)
+                    .cursor_pointer(),
+            )
     })
     .accessibility_label(name)
 }
