@@ -1,6 +1,6 @@
 //! What the player can decide about Samrr itself.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use gpui_kit::accesskit::{Role, Toggled};
@@ -117,16 +117,20 @@ impl SettingsView {
             };
 
             // Once the settings are closed, there is nobody to choose anything for.
-            let _ = this.update(cx, |this, cx| {
-                this.no_picker = chosen.as_ref().err().map(SharedString::from);
-                cx.notify();
-
-                if let Ok(folder) = chosen {
-                    this.move_to(Place::Folder(folder), cx);
-                }
-            });
+            let _ = this.update(cx, |this, cx| this.take_folder(chosen, cx));
         })
         .detach();
+    }
+
+    /// Keep everything in the folder that was chosen, or say why none could be.
+    fn take_folder(&mut self, chosen: Result<PathBuf, String>, cx: &mut Context<Self>) {
+        match chosen {
+            Ok(folder) => self.move_to(Place::Folder(folder), cx),
+            Err(error) => {
+                self.no_picker = Some(error.into());
+                cx.notify();
+            }
+        }
     }
 
     /// Whether the window is light or dark: a card for each, with the window drawn on it.
@@ -661,4 +665,37 @@ fn section(name: &'static str, explanation: Option<&'static str>, cx: &App) -> D
 /// A path as a text.
 fn path_text(path: &Path) -> SharedString {
     path.display().to_string().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use samrr_storage::Homes;
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[gpui_kit::test]
+    fn says_why_no_folder_could_be_chosen_until_one_is(cx: &mut TestAppContext) {
+        let computer = tempdir().unwrap();
+        let program = computer.path().join("app");
+        std::fs::create_dir(&program).unwrap();
+        let homes = Homes {
+            program: Some(program),
+            config: None,
+            cache: None,
+        };
+        cx.update(|cx| Files::init(homes, false, cx));
+        let settings = cx.update(|cx| cx.new(SettingsView::new));
+
+        settings.update(cx, |settings, cx| {
+            settings.take_folder(Err("There is no picker".to_owned()), cx);
+            assert_eq!(settings.no_picker.as_deref(), Some("There is no picker"));
+            assert!(!settings.files.read(cx).is_moving());
+
+            settings.take_folder(Ok(computer.path().to_owned()), cx);
+            assert_eq!(settings.no_picker, None);
+            assert!(settings.files.read(cx).is_moving());
+        });
+    }
 }
