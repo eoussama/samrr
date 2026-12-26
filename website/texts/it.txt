@@ -1,0 +1,93 @@
+# Italiano
+home.title = Samrr: gestisci gli achievement e le statistiche di Steam
+home.description = Sblocca, blocca e modifica gli achievement e le statistiche dei tuoi giochi di Steam, e vedi ogni modifica prima di Steam. Per Windows, Linux e macOS.
+disclaimer.description = Cosa sapere delle regole di Steam e dei suoi giochi prima di usare Samrr.
+privacy.description = Samrr non raccoglie nulla su di te. Cosa legge, salva e invia, e a chi.
+missing.description = A questo indirizzo non c'è nessuna pagina.
+nav.skip = Vai al contenuto
+nav.downloads = Scarica
+nav.language = Lingua
+nav.theme = Tema
+nav.tip = Lascia una mancia
+theme.system = Sistema
+theme.light = Chiaro
+theme.dark = Scuro
+hero.title = Vedi ogni modifica prima di Steam
+hero.lead = Samrr gestisce gli achievement e le statistiche dei tuoi giochi di Steam. Scegli tu cosa cambiare, e niente arriva a Steam finché non lo salvi.
+hero.download = Scarica Samrr
+hero.windows = Scarica per Windows
+hero.linux = Scarica per Linux
+hero.mac = Scarica per Mac
+hero.others = Altri sistemi
+hero.version = Versione {version}, gratuito e open source
+try.label = Prova Samrr
+try.caption = Provalo pure. Il gioco è inventato, e niente di tutto questo arriva a Steam.
+library.title = Tutta la tua libreria in una pagina
+library.text = Tutti i giochi del tuo account, con la loro immagine. Scrivi qualche lettera ed eccolo. I giochi senza achievement restano in disparte finché non li chiedi.
+library.search = Cerca tra i giochi
+ask.title = Chiede prima che qualcosa vada perso
+ask.text = Bloccare un achievement cancella per sempre il giorno in cui l'hai sbloccato. Samrr te lo dice prima, e solo un clic su quel pulsante lo fa.
+fit.title = Solo valori ammessi
+fit.text = Ciò che un gioco non permette viene rifiutato mentre lo scrivi.
+terminal.title = Anche da un terminale
+terminal.text = <code>samrr-cli</code> fa quello che fa la finestra, e produce JSON per i tuoi script.
+real.title = Una cartella, e basta
+real.text = Non c'è niente da installare. Estrai Samrr dove vuoi: le sue impostazioni e le sue immagini restano in una cartella accanto.
+real.picture = Samrr con Bongo Cat aperto: i suoi achievement in una tabella con il giorno in cui ciascuno è stato sbloccato, e accanto lo spazio in cui le modifiche vengono elencate prima di essere salvate
+get.title = Scarica Samrr {version}
+get.text = Steam deve essere in esecuzione, con il tuo account connesso.
+get.windows = Windows 10 o successivo
+get.mac_apple = macOS 12 o successivo, chip Apple
+get.mac_intel = macOS 12 o successivo, chip Intel
+get.linux = Qualsiasi Linux che esegua i giochi di Steam
+get.yours = Il tuo sistema
+get.risk = Lo usi a tuo rischio. Modificare gli achievement può andare contro le regole di Steam o di un gioco. <a href="{home}disclaimer.html">Leggi l'avvertenza</a>
+get.first_windows = Windows mi avvisa
+get.first_windows_how = Lo fa la prima volta. Scegli <b>Ulteriori informazioni</b>, poi <b>Esegui comunque</b>.
+get.first_mac = Il mio Mac non lo apre
+get.first_mac_how = Chiudi il messaggio, poi scegli <b>Apri comunque</b> in <b>Impostazioni di Sistema &gt; Privacy e sicurezza</b>. Il <a href="https://github.com/eoussama/samrr#on-a-mac">README</a> spiega un altro modo.
+get.update = Ho una versione precedente
+get.update_how = Metti i nuovi file sopra quelli vecchi. Le tue impostazioni e le tue immagini restano. <a href="https://github.com/eoussama/samrr/releases">Guarda cosa è cambiato</a>
+tip.title = Samrr è gratuito
+tip.text = Se ti è utile, una mancia aiuta a portarlo avanti.
+tip.sponsor = Sostieni su GitHub
+footer.made = Fatto da <a href="https://ouss.es">Oussama Essamadi</a>
+footer.valve = Samrr non è affiliato a Valve. Steam è un marchio di Valve Corporation.
+footer.more = Altro su Samrr
+footer.disclaimer = Avvertenza
+footer.privacy = Informativa sulla privacy
+footer.problem = Segnala un problema
+legal.changed = Ultima modifica: 26 dicembre 2026
+legal.english = Questa pagina è scritta in inglese. Se una traduzione dice altro, vale la versione inglese.
+disclaimer.lead = Usi Samrr a tuo rischio, e ciò che ne fai è sotto la tua responsabilità.
+disclaimer.rules = Steam ha delle regole
+disclaimer.rules_1 = Il tuo account è soggetto al <a href="https://store.steampowered.com/subscriber_agreement/">Contratto di sottoscrizione a Steam</a> e alle <a href="https://store.steampowered.com/online_conduct/">regole di condotta online</a> di Steam. Il contratto ha una sezione su trucchi e automazione. Modificare achievement o statistiche con un programma come Samrr può andare contro di esse, o contro le condizioni di un gioco. Leggile, e decidi tu.
+disclaimer.rules_2 = Valve, o chi realizza un gioco, può agire contro un account che infrange le sue regole. Samrr non può impedirlo, e nessuno di chi ci lavora può annullarlo.
+disclaimer.versus = Giochi in cui si gioca contro altri
+disclaimer.versus_1 = Samrr non è fatto per loro. Lì una statistica modificata può passare per un trucco, e rovinare il gioco agli altri. Lascia stare quei giochi.
+disclaimer.seen = Cosa vedono gli altri
+disclaimer.seen_1 = Finché un gioco è aperto in Samrr, Steam mostra che ci stai giocando. Gli achievement che sblocchi appaiono sul tuo profilo, con il momento in cui li hai salvati.
+disclaimer.lost = Cosa non si può annullare
+disclaimer.lost_1 = Steam non conserva alcuna copia della data di un achievement bloccato di nuovo, né delle statistiche azzerate. Samrr chiede prima di entrambe le cose, ma non può recuperarle.
+disclaimer.warranty = Nessuna garanzia
+disclaimer.warranty_1 = Samrr è fornito così com'è, senza alcuna garanzia, con la <a href="https://github.com/eoussama/samrr/blob/main/LICENSE">licenza MIT</a>. I suoi autori non rispondono di alcun danno dovuto al suo uso. Questo comprende un account limitato, e la perdita di achievement, statistiche o oggetti.
+disclaimer.valve = Nessun legame con Valve
+disclaimer.valve_1 = Samrr è un progetto indipendente. Non è realizzato, approvato o sostenuto da Valve né da chi realizza un gioco. Steam e il logo di Steam sono marchi di Valve Corporation. I nomi e le immagini dei giochi appartengono ai rispettivi proprietari.
+privacy.lead = Samrr non raccoglie nulla su di te. Non ha account, pubblicità né tracciamento, e niente di ciò che sa viene inviato al suo autore.
+privacy.reads = Cosa legge il programma
+privacy.reads_1 = Samrr legge i file che Steam tiene sul tuo computer, e interroga il programma di Steam in esecuzione: quale account è connesso, quali giochi possiede, e a che punto sei nel gioco che apri. Non vede mai la tua password. Ciò che legge resta sul tuo computer.
+privacy.sends = Cosa invia il programma
+privacy.sends_1 = <b>A Steam:</b> le modifiche che salvi, attraverso il programma di Steam sul tuo computer. Finché un gioco è aperto in Samrr, Steam mostra che ci stai giocando.
+privacy.sends_2 = <b>Ai server delle immagini di Valve:</b> richieste per le immagini di giochi e achievement che Steam non ha già messo sul tuo computer. Come per ogni sito web, quei server vedono il tuo indirizzo internet e quale immagine viene chiesta. Vale per loro l'<a href="https://store.steampowered.com/privacy_agreement/">informativa sulla privacy di Valve</a>.
+privacy.sends_3 = Il programma non contatta nessun altro. Un link su cui fai clic si apre nel tuo browser.
+privacy.saves = Cosa salva il programma
+privacy.saves_1 = Le tue impostazioni, cioè l'aspetto della finestra e i giochi che mostra, e le immagini scaricate. Sono nella cartella <code>samrr-data</code> accanto a Samrr, nel tuo profilo utente, o in una cartella scelta da te, come indicano le impostazioni. Un piccolo file chiamato <code>samrr-location.json</code> dice a Samrr quale di queste è. Eliminali, e non resta niente.
+privacy.site = Questo sito web
+privacy.site_1 = Questo sito non usa cookie, non conta i visitatori e non carica niente da altri. Quando scegli una lingua o un tema, il tuo browser lo ricorda per questo sito. Resta nel tuo browser e non viene inviato a nessuno.
+privacy.site_2 = Il sito è ospitato da GitHub, che registra l'indirizzo internet dei visitatori per sicurezza. Anche i download arrivano da GitHub. Per entrambi vale l'<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">informativa sulla privacy di GitHub</a>.
+privacy.site_3 = I link che iniziano con <code>to.ouss.es</code> sono link brevi dell'autore. Ogni clic viene contato, con il paese da cui arriva e mai con un indirizzo internet. Portano ad altri siti, che hanno le proprie informative sulla privacy.
+privacy.questions = Modifiche e domande
+privacy.questions_1 = Quando questa pagina cambia, cambia anche la data in alto, e si può leggere <a href="https://github.com/eoussama/samrr/commits/main/website">ogni versione precedente</a>. Per qualsiasi domanda scrivi a <a href="https://to.ouss.es/mail">hi@ouss.es</a>.
+missing.title = Questa pagina non esiste
+missing.text = Forse è stata spostata, o il suo indirizzo non è scritto bene.
+missing.back = Vai alla prima pagina

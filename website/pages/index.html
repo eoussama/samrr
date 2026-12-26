@@ -1,59 +1,143 @@
-<section class="top">
-  <h1>See every change before Steam does.</h1>
-  <p class="lead">Samrr manages the achievements and statistics of your Steam games. You choose what to change, Samrr lists it, and nothing goes to Steam until you store it.</p>
-  <p class="actions">
-    <a class="button main" id="download" href="#downloads">Download Samrr</a>
-    <a class="button" id="others" href="#downloads" hidden>Other systems</a>
-  </p>
-  <p class="small">Version {version}, free and open source, for Windows, Linux and macOS.</p>
-  <p class="small">Use it at your own risk. Changing achievements can go against the rules of Steam or of a game. <a href="/disclaimer.html">Read the disclaimer</a></p>
+<section class="hero">
+  <div class="inner">
+    <h1>{hero.title}</h1>
+    <div class="beside">
+      <p class="lead">{hero.lead}</p>
+      <p class="actions">
+        <a class="button main" id="download" href="#get" data-windows="{hero.windows}" data-linux="{hero.linux}" data-mac="{hero.mac}">{hero.download}</a>
+        <a class="button" id="others" href="#get" hidden>{hero.others}</a>
+      </p>
+      <p class="fine">{hero.version}</p>
+    </div>
+  </div>
 </section>
 
-<picture class="window">
-  <source media="(prefers-color-scheme: dark)" srcset="/dark.webp" width="1975" height="1264">
-  <img src="/light.webp" width="1952" height="1256" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
-</picture>
-
-<section>
-  <h2>What it does</h2>
-  <dl class="table">
-    <div><dt>Shows your whole library</dt><dd>Every game on the account with its picture, found by its name or its number. Those without achievements are left out until you ask for them.</dd></div>
-    <div><dt>Unlocks and locks achievements</dt><dd>One, several or all of them. You see where Steam has each one now, and where it will be after storing.</dd></div>
-    <div><dt>Edits statistics</dt><dd>A value the game does not allow is refused as you write it, and what only the game's servers can change is marked.</dd></div>
-    <div><dt>Lists changes first</dt><dd>Each can be taken back on its own. Samrr asks before anything is lost for good, such as the date an achievement was unlocked.</dd></div>
-    <div><dt>Undoes what was stored</dt><dd>What you stored last can be taken back with one click, as far as Steam allows it.</dd></div>
-    <div><dt>Keeps its files together</dt><dd>There is nothing to install. Its settings and pictures stay in a folder beside it, or in one you choose.</dd></div>
-    <div><dt>Works from a terminal too</dt><dd><code>samrr-cli</code> does the same, and prints JSON for your scripts.</dd></div>
-  </dl>
+<section class="stage" aria-label="{try.label}">
+  <div class="app" id="try" dir="ltr" lang="en" translate="no">
+    <div class="app-bar"><span class="cover c0"></span><b>Lantern Keep</b><span class="quiet" data-count>3 of 6 unlocked</span></div>
+    <div class="app-body">
+      <div class="app-main">
+        <div class="app-tools"><button type="button" data-do="unlock" disabled>Unlock</button><button type="button" data-do="lock" disabled>Lock</button><span class="quiet" data-hint>Select achievements to change them</span></div>
+        <div class="app-row app-head quiet"><span></span><span></span><span>Achievement</span><span>In Steam now</span><span>After storing</span></div>
+        <div data-rows>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c1"></span><span><b>First Light</b><small>Light the lantern at the gate</small></span><span data-now>Unlocked 10 Mar 2025</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c2"></span><span><b>Night Owl</b><small>Stay awake for three nights</small></span><span data-now>Unlocked 1 Apr 2025</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c3"></span><span><b>Company</b><small>Let the dog in</small></span><span data-now>Unlocked 8 Apr 2025</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c4 faded"></span><span><b>Quiet Hours</b><small>Cross the great hall without a sound</small></span><span data-now>Locked</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c5 faded"></span><span><b>Bread and Salt</b><small>Share a meal with every guest</small></span><span data-now>Locked</span><span data-after></span></button>
+          <button type="button" class="app-row" aria-pressed="false"><i class="tick"></i><span class="cover c6 faded"></span><span><b>Weather Eye</b><small>Foretell five storms</small></span><span data-now>Locked</span><span data-after></span></button>
+        </div>
+        <div class="app-done" data-done hidden><span></span><button type="button" data-do="undo">Undo</button></div>
+      </div>
+      <div class="app-side">
+        <b data-title>No changes</b>
+        <span class="quiet" data-explanation>What you change is listed here first.</span>
+        <div class="app-changes" data-changes></div>
+        <span class="app-warning" data-warning hidden></span>
+        <button type="button" class="strong" data-do="store" disabled>Store</button>
+      </div>
+    </div>
+    <div class="app-question" data-question hidden>
+      <div role="alertdialog" aria-labelledby="question" aria-describedby="answer"><b id="question"></b><p id="answer"></p><button type="button" data-do="cancel">Cancel</button><button type="button" class="danger" data-do="confirm"></button></div>
+    </div>
+    <svg class="pointer" data-pointer viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M5 2.5v17l4.6-4.3 2.9 6.4 2.9-1.3-2.9-6.3h6.3z"/></svg>
+  </div>
+  <p class="caption">{try.caption}</p>
 </section>
 
-<section id="downloads">
-  <h2>Downloads</h2>
-  <p>Unpack it anywhere and start it. Steam has to be running, with your account signed in. It needs Windows 10, macOS 12, or a Linux that runs Steam games, or anything newer.</p>
-  <ul class="table files">
-    <li data-system="windows"><span>Windows</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-windows.zip">samrr-{version}-x86_64-windows.zip</a></li>
-    <li data-system="linux"><span>Linux</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-linux.tar.gz">samrr-{version}-x86_64-linux.tar.gz</a></li>
-    <li data-system="mac"><span>macOS, chip from Apple</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-aarch64-macos.tar.gz">samrr-{version}-aarch64-macos.tar.gz</a></li>
-    <li><span>macOS, chip from Intel</span><a href="https://github.com/eoussama/samrr/releases/download/v{version}/samrr-{version}-x86_64-macos.tar.gz">samrr-{version}-x86_64-macos.tar.gz</a></li>
+<section class="library">
+  <div class="words">
+    <h2>{library.title}</h2>
+    <p>{library.text}</p>
+  </div>
+  <div class="shelf" id="library" dir="ltr" lang="en" translate="no">
+    <input type="search" aria-label="{library.search}" placeholder="Search by name or AppID" autocomplete="off" spellcheck="false">
+    <ul>
+      <li><span class="cover c0"></span>Lantern Keep</li>
+      <li><span class="cover c1"></span>Amber Causeway</li>
+      <li><span class="cover c2"></span>Bellwether</li>
+      <li><span class="cover c3"></span>Cobalt Drift</li>
+      <li><span class="cover c4"></span>Echoes of Harrow Bay</li>
+      <li><span class="cover c5"></span>Hollow Meridian</li>
+      <li><span class="cover c6"></span>Juniper Station</li>
+      <li><span class="cover c7"></span>Kestrel Down</li>
+      <li><span class="cover c8"></span>Paper Leviathan</li>
+      <li><span class="cover c9"></span>Tidebreaker</li>
+      <li><span class="cover c10"></span>Under a Tin Sky</li>
+      <li><span class="cover c11"></span>Winterlight Courier</li>
+    </ul>
+  </div>
+</section>
+
+<div class="pair">
+  <section class="ask">
+    <h2>{ask.title}</h2>
+    <p>{ask.text}</p>
+    <div class="scenery" dir="ltr" lang="en" translate="no" aria-hidden="true">
+      <div class="card"><b>Store 1 change in Lantern Keep?</b><p>Locking First Light erases the date it was unlocked, 10 Mar 2025. Steam keeps no copy, and unlocking again later sets a new date.</p><span class="fake">Cancel</span><span class="fake danger">Store and lose 1 date</span></div>
+    </div>
+  </section>
+  <section class="fit">
+    <h2>{fit.title}</h2>
+    <p>{fit.text}</p>
+    <div class="card stat" id="fit" dir="ltr" lang="en" translate="no" aria-hidden="true">
+      <b>Guests hosted</b><span class="field" data-value>9</span><small data-note>0 to 40</small>
+    </div>
+  </section>
+</div>
+
+<section class="terminal">
+  <div class="words">
+    <h2>{terminal.title}</h2>
+    <p>{terminal.text}</p>
+  </div>
+  <pre id="terminal" dir="ltr" lang="en" translate="no" tabindex="0"><span class="typed">samrr-cli games --search lantern</span>
+<span class="said">9000000  Lantern Keep</span>
+<span class="typed">samrr-cli unlock 9000000 ACH_QUIET_HOURS</span>
+<span class="said">Lantern Keep: 4 of 6 unlocked</span></pre>
+</section>
+
+<section class="real">
+  <h2>{real.title}</h2>
+  <p>{real.text}</p>
+  <div class="window">
+    <img class="in-light" src="/light.webp" width="1952" height="1256" loading="lazy" alt="{real.picture}">
+    <img class="in-dark" src="/dark.webp" width="1975" height="1264" loading="lazy" alt="{real.picture}">
+  </div>
+</section>
+
+<section class="get" id="get">
+  <h2>{get.title}</h2>
+  <p>{get.text}</p>
+  <ul>
+    <li data-system="windows"><a href="{files}-x86_64-windows.zip"><b>Windows</b><span>{get.windows}</span><em>{get.yours}</em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14"/></svg></a></li>
+    <li data-system="mac"><a href="{files}-aarch64-macos.tar.gz"><b>macOS</b><span>{get.mac_apple}</span><em>{get.yours}</em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14"/></svg></a></li>
+    <li><a href="{files}-x86_64-macos.tar.gz"><b>macOS</b><span>{get.mac_intel}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14"/></svg></a></li>
+    <li data-system="linux"><a href="{files}-x86_64-linux.tar.gz"><b>Linux</b><span>{get.linux}</span><em>{get.yours}</em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14"/></svg></a></li>
   </ul>
-  <p class="small">What changed is told with <a href="https://github.com/eoussama/samrr/releases">each release</a>. To update, put the new files over the old ones: your settings and pictures stay.</p>
-
-  <h3>The first time you open it</h3>
-  <p>Samrr is not signed, which costs money every year, so Windows and macOS warn you once.</p>
-  <dl class="table">
-    <div><dt>Windows</dt><dd>Choose <b>More info</b>, then <b>Run anyway</b>.</dd></div>
-    <div><dt>macOS</dt><dd>Press <b>Done</b>, then choose <b>Open Anyway</b> in <b>System Settings &gt; Privacy &amp; Security</b>. The <a href="https://github.com/eoussama/samrr#on-a-mac">README</a> has another way.</dd></div>
-    <div><dt>Linux</dt><dd>It just starts. <code>./install.sh</code> adds it to your menu, if you want that.</dd></div>
-  </dl>
+  <div class="notes">
+    <p class="risk">{get.risk}</p>
+    <div>
+      <details><summary>{get.first_windows}</summary><p>{get.first_windows_how}</p></details>
+      <details><summary>{get.first_mac}</summary><p>{get.first_mac_how}</p></details>
+      <details><summary>{get.update}</summary><p>{get.update_how}</p></details>
+    </div>
+  </div>
 </section>
 
 <section class="tip">
-  <h2>Samrr is free</h2>
-  <p>There is nothing to buy in it, and no advertising. If it is useful to you, a tip helps to keep it going.</p>
-  <p class="actions">
-    <a class="button main" href="https://to.ouss.es/tip">Leave a tip</a>
-    <a class="button" href="https://github.com/sponsors/eoussama">Sponsor on GitHub</a>
-  </p>
+  <svg class="scene" id="scene" viewBox="0 0 1440 620" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle class="sun" cx="1040" cy="300" r="92"/>
+    <path class="far" d="M0 400c150-60 270-70 420-20s260 60 430-10 330-60 590 20v240H0z"/>
+    <path class="middle" d="M0 470c190-40 300 30 480 20s310-90 520-60 300 60 440 30v170H0z"/>
+    <path class="near" d="M0 560c210-10 330-90 560-60s390 90 600 40 200-40 280-20v110H0z"/>
+  </svg>
+  <div class="inner">
+    <h2>{tip.title}</h2>
+    <p>{tip.text}</p>
+    <p class="actions">
+      <a class="button main" href="https://to.ouss.es/tip">{nav.tip}</a>
+      <a class="button" href="https://to.ouss.es/sponsor">{tip.sponsor}</a>
+    </p>
+  </div>
 </section>
-
-<script src="/download.js"></script>

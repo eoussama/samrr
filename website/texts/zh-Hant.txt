@@ -1,0 +1,93 @@
+# 繁體中文
+home.title = Samrr：管理你的 Steam 成就與統計
+home.description = 解鎖、鎖定和編輯 Steam 遊戲的成就與統計，每一處變更都比 Steam 先看到。支援 Windows、Linux 和 macOS。
+disclaimer.description = 使用 Samrr 之前，需要了解的 Steam 及其遊戲的規則。
+privacy.description = Samrr 不蒐集你的任何資訊。它讀取什麼、儲存什麼、傳送什麼，以及傳給誰。
+missing.description = 這個網址沒有頁面。
+nav.skip = 跳到內容
+nav.downloads = 下載
+nav.language = 語言
+nav.theme = 主題
+nav.tip = 贊助小費
+theme.system = 系統
+theme.light = 淺色
+theme.dark = 深色
+hero.title = 每一處變更，你都比 Steam 先看到
+hero.lead = Samrr 管理你的 Steam 遊戲的成就與統計。要改什麼由你決定，在你儲存之前，什麼都不會傳到 Steam。
+hero.download = 下載 Samrr
+hero.windows = 下載 Windows 版
+hero.linux = 下載 Linux 版
+hero.mac = 下載 Mac 版
+hero.others = 其他系統
+hero.version = 版本 {version}，免費且開放原始碼
+try.label = 試用 Samrr
+try.caption = 儘管試試看。遊戲是虛構的，這裡的操作都不會傳到 Steam。
+library.title = 整個收藏庫，盡在一頁
+library.text = 帳戶裡的每一款遊戲都附有圖片。輸入幾個字母就能找到。沒有成就的遊戲不會打擾你，需要時再顯示。
+library.search = 搜尋遊戲
+ask.title = 任何東西遺失之前，都會先問你
+ask.text = 鎖定成就會永久抹去你解鎖它的日期。Samrr 會先告訴你，只有點擊那個按鈕才會執行。
+fit.title = 只接受允許的數值
+fit.text = 遊戲不允許的數值，在你輸入時就會被拒絕。
+terminal.title = 終端機裡也能用
+terminal.text = <code>samrr-cli</code> 能做視窗能做的事，並為你的指令碼輸出 JSON。
+real.title = 一個資料夾，僅此而已
+real.text = 無需安裝。把 Samrr 解壓縮到任何地方，它的設定和圖片都留在旁邊的資料夾裡。
+real.picture = 開啟了 Bongo Cat 的 Samrr：表格裡是各項成就和解鎖日期，旁邊是儲存之前列出變更的地方
+get.title = 取得 Samrr {version}
+get.text = 需要先執行 Steam，並登入你的帳戶。
+get.windows = Windows 10 或以上版本
+get.mac_apple = macOS 12 或以上版本，Apple 晶片
+get.mac_intel = macOS 12 或以上版本，Intel 晶片
+get.linux = 能執行 Steam 遊戲的 Linux
+get.yours = 你的系統
+get.risk = 使用風險由你自行承擔。變更成就可能違反 Steam 或遊戲的規則。<a href="{home}disclaimer.html">閱讀免責聲明</a>
+get.first_windows = Windows 跳出了警告
+get.first_windows_how = 只在第一次出現。選擇<b>其他資訊</b>，再選擇<b>仍要執行</b>。
+get.first_mac = 我的 Mac 打不開它
+get.first_mac_how = 關閉訊息，然後在<b>系統設定 &gt; 隱私權與安全性</b>中選擇<b>強制打開</b>。<a href="https://github.com/eoussama/samrr#on-a-mac">README</a> 裡還有另一種方法。
+get.update = 我用的是舊版本
+get.update_how = 用新檔案覆蓋舊檔案即可，你的設定和圖片都會保留。<a href="https://github.com/eoussama/samrr/releases">查看更新內容</a>
+tip.title = Samrr 是免費的
+tip.text = 如果它對你有用，一份小費能幫助它繼續下去。
+tip.sponsor = 在 GitHub 上贊助
+footer.made = 作者：<a href="https://ouss.es">Oussama Essamadi</a>
+footer.valve = Samrr 與 Valve 沒有關聯。Steam 是 Valve Corporation 的商標。
+footer.more = 更多關於 Samrr 的內容
+footer.disclaimer = 免責聲明
+footer.privacy = 隱私權政策
+footer.problem = 回報問題
+legal.changed = 最後修改於 2026 年 12 月 26 日
+legal.english = 本頁原文為英文。如果譯文與其不一致，以英文版為準。
+disclaimer.lead = 使用 Samrr 的風險由你自行承擔，用它做什麼也由你自己負責。
+disclaimer.rules = Steam 有自己的規則
+disclaimer.rules_1 = 你的帳戶受<a href="https://store.steampowered.com/subscriber_agreement/">《Steam 訂戶協議》</a>和 Steam 的<a href="https://store.steampowered.com/online_conduct/">線上行為準則</a>約束。協議中有一節專門談作弊與自動化。用 Samrr 這樣的程式變更成就或統計，可能違反這些規則，也可能違反某款遊戲的條款。請閱讀它們，並自行決定。
+disclaimer.rules_2 = Valve 或遊戲的製作方可能會對違反其規則的帳戶採取措施。Samrr 無法阻止，參與開發的任何人也無法撤銷。
+disclaimer.versus = 與他人對戰的遊戲
+disclaimer.versus_1 = Samrr 不是為它們而做的。在那裡，更動過的統計可能被視為作弊，也會破壞別人的遊戲體驗。請不要對這些遊戲使用。
+disclaimer.seen = 別人能看到什麼
+disclaimer.seen_1 = 遊戲在 Samrr 中開啟期間，Steam 會顯示你正在玩這款遊戲。你解鎖的成就會出現在個人檔案上，並附上你儲存它們的時間。
+disclaimer.lost = 無法復原的事
+disclaimer.lost_1 = 成就重新鎖定後的日期，以及重設後的統計，Steam 都不會留有副本。Samrr 在這兩種操作之前都會詢問，但無法把它們找回來。
+disclaimer.warranty = 不提供擔保
+disclaimer.warranty_1 = Samrr 依據 <a href="https://github.com/eoussama/samrr/blob/main/LICENSE">MIT 授權條款</a>按現狀提供，不附帶任何擔保。對於因使用它而造成的任何損失，作者概不負責，其中包括帳戶受限，以及成就、統計或物品的遺失。
+disclaimer.valve = 與 Valve 無關
+disclaimer.valve_1 = Samrr 是一個獨立專案，並非由 Valve 或任何遊戲的製作方製作、認可或支援。Steam 和 Steam 標誌是 Valve Corporation 的商標。遊戲的名稱和圖片歸各自的擁有者所有。
+privacy.lead = Samrr 不蒐集你的任何資訊。它沒有帳戶、沒有廣告、沒有追蹤，它所知道的一切都不會傳送給作者。
+privacy.reads = 程式讀取什麼
+privacy.reads_1 = Samrr 讀取 Steam 存放在你電腦上的檔案，並向正在執行的 Steam 查詢：登入的是哪個帳戶、擁有哪些遊戲，以及你開啟的遊戲進展到哪裡。它絕不會看到你的密碼。它讀到的內容都留在你的電腦上。
+privacy.sends = 程式傳送什麼
+privacy.sends_1 = <b>傳給 Steam：</b>你儲存的變更，透過你電腦上的 Steam 程式傳送。遊戲在 Samrr 中開啟期間，Steam 會顯示你正在玩這款遊戲。
+privacy.sends_2 = <b>傳給 Valve 的圖片伺服器：</b>請求 Steam 尚未放到你電腦上的遊戲和成就圖片。與任何網站一樣，這些伺服器會看到你的網路位址和所請求的圖片。它們適用 <a href="https://store.steampowered.com/privacy_agreement/">Valve 的隱私權政策</a>。
+privacy.sends_3 = 程式不會聯絡其他任何人。你點擊的連結會在瀏覽器中開啟。
+privacy.saves = 程式儲存什麼
+privacy.saves_1 = 你的設定，也就是視窗的外觀和顯示哪些遊戲，以及下載的圖片。它們位於 Samrr 旁邊的 <code>samrr-data</code> 資料夾、你的使用者設定檔，或你選擇的資料夾中，設定裡會顯示確切位置。一個名為 <code>samrr-location.json</code> 的小檔案會告訴 Samrr 是哪一個。刪除它們，就什麼都不剩了。
+privacy.site = 本網站
+privacy.site_1 = 本網站不使用 Cookie，不統計訪客，也不從別處載入任何內容。當你選擇語言或主題時，瀏覽器會為本網站記住它。這些只留在你的瀏覽器裡，不會傳送給任何人。
+privacy.site_2 = 本網站由 GitHub 代管，基於安全考量，GitHub 會記錄訪客的網路位址。下載檔案也來自 GitHub。兩者都適用 <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub 的隱私權聲明</a>。
+privacy.site_3 = 以 <code>to.ouss.es</code> 開頭的連結是作者的短連結。每次點擊都會被計數，並記錄來自哪個國家或地區，但絕不記錄網路位址。它們通往其他網站，那些網站有各自的隱私權政策。
+privacy.questions = 變更與疑問
+privacy.questions_1 = 本頁內容變動時，頂部的日期也會隨之更新，<a href="https://github.com/eoussama/samrr/commits/main/website">以往的每個版本</a>都可以查閱。如有任何疑問，請寫信至 <a href="https://to.ouss.es/mail">hi@ouss.es</a>。
+missing.title = 沒有這個頁面
+missing.text = 它可能已經移走，或者網址寫得不太對。
+missing.back = 前往首頁

@@ -1,0 +1,93 @@
+# العربية
+home.title = Samrr: إدارة إنجازاتك وإحصاءاتك على Steam
+home.description = افتح إنجازات ألعابك على Steam وأقفلها وعدّل إحصاءاتها، وشاهد كل تغيير قبل أن يراه Steam. لأنظمة Windows وLinux وmacOS.
+disclaimer.description = ما ينبغي معرفته عن قواعد Steam وألعابه قبل استخدام Samrr.
+privacy.description = لا يجمع Samrr أي شيء عنك. ما الذي يقرؤه ويحفظه ويرسله، وإلى من.
+missing.description = لا توجد صفحة على هذا العنوان.
+nav.skip = الانتقال إلى المحتوى
+nav.downloads = تنزيل
+nav.language = اللغة
+nav.theme = المظهر
+nav.tip = اترك إكرامية
+theme.system = النظام
+theme.light = فاتح
+theme.dark = داكن
+hero.title = شاهد كل تغيير قبل أن يراه Steam
+hero.lead = يدير Samrr إنجازات ألعابك وإحصاءاتها على Steam. أنت تختار ما يتغيّر، ولا يصل شيء إلى Steam حتى تحفظه.
+hero.download = تنزيل Samrr
+hero.windows = تنزيل لنظام Windows
+hero.linux = تنزيل لنظام Linux
+hero.mac = تنزيل لجهاز Mac
+hero.others = أنظمة أخرى
+hero.version = الإصدار {version}، مجاني ومفتوح المصدر
+try.label = جرّب Samrr
+try.caption = تفضّل وجرّبه. اللعبة من نسج الخيال، ولا يصل شيء من هنا إلى Steam.
+library.title = مكتبتك كلها في صفحة واحدة
+library.text = كل لعبة في حسابك مع صورتها. اكتب بضعة أحرف فتجدها. أما الألعاب التي بلا إنجازات فتبقى جانبًا حتى تطلبها.
+library.search = البحث في الألعاب
+ask.title = يسألك قبل أن يضيع أي شيء
+ask.text = إقفال إنجاز يمحو نهائيًا اليوم الذي فتحته فيه. يخبرك Samrr بذلك أولًا، ولا يحدث إلا بنقرة على ذلك الزر.
+fit.title = القيم المسموح بها فقط
+fit.text = ما لا تسمح به اللعبة يُرفض وأنت تكتبه.
+terminal.title = ومن سطر الأوامر أيضًا
+terminal.text = يفعل <code>samrr-cli</code> ما تفعله النافذة، ويعطي JSON لبرامجك النصية.
+real.title = مجلد واحد، وهذا كل شيء
+real.text = لا شيء للتثبيت. فك ضغط Samrr حيث تشاء، وتبقى إعداداته وصوره في مجلد بجانبه.
+real.picture = ‏Samrr ولعبة Bongo Cat مفتوحة فيه: إنجازاتها في جدول مع يوم فتح كل منها، وبجانبه المكان الذي تُدرج فيه التغييرات قبل حفظها
+get.title = احصل على Samrr {version}
+get.text = يجب أن يكون Steam قيد التشغيل، وأن تكون قد سجّلت الدخول إلى حسابك.
+get.windows = Windows 10 أو أحدث
+get.mac_apple = macOS 12 أو أحدث، بشريحة Apple
+get.mac_intel = macOS 12 أو أحدث، بشريحة Intel
+get.linux = أي نظام Linux يشغّل ألعاب Steam
+get.yours = نظامك
+get.risk = تستخدمه على مسؤوليتك. قد يخالف تغيير الإنجازات قواعد Steam أو قواعد لعبة ما. <a href="{home}disclaimer.html">اقرأ إخلاء المسؤولية</a>
+get.first_windows = يحذرني Windows منه
+get.first_windows_how = يفعل ذلك في المرة الأولى. اختر <b>مزيد من المعلومات</b>، ثم <b>تشغيل على أي حال</b>.
+get.first_mac = جهاز Mac لا يفتحه
+get.first_mac_how = أغلق الرسالة، ثم اختر <b>فتح على أي حال</b> في <b>إعدادات النظام &gt; الخصوصية والأمن</b>. وفي ملف <a href="https://github.com/eoussama/samrr#on-a-mac">README</a> طريقة أخرى.
+get.update = لديّ إصدار أقدم
+get.update_how = ضع الملفات الجديدة فوق القديمة. تبقى إعداداتك وصورك كما هي. <a href="https://github.com/eoussama/samrr/releases">اطّلع على ما تغيّر</a>
+tip.title = ‏Samrr مجاني
+tip.text = إن كان مفيدًا لك، فإكرامية منك تساعد على استمراره.
+tip.sponsor = ادعمه على GitHub
+footer.made = من صنع <a href="https://ouss.es">Oussama Essamadi</a>
+footer.valve = لا ينتمي Samrr إلى Valve. ‏Steam علامة تجارية لشركة Valve Corporation.
+footer.more = المزيد عن Samrr
+footer.disclaimer = إخلاء المسؤولية
+footer.privacy = سياسة الخصوصية
+footer.problem = الإبلاغ عن مشكلة
+legal.changed = آخر تعديل في 26 ديسمبر 2026
+legal.english = كُتبت هذه الصفحة بالإنجليزية. إن قالت ترجمة شيئًا آخر، فالنص الإنجليزي هو المعتمد.
+disclaimer.lead = تستخدم Samrr على مسؤوليتك، وما تفعله به يقع على عاتقك وحدك.
+disclaimer.rules = لدى Steam قواعد
+disclaimer.rules_1 = يخضع حسابك إلى <a href="https://store.steampowered.com/subscriber_agreement/">اتفاقية مشترك Steam</a> وإلى <a href="https://store.steampowered.com/online_conduct/">قواعد السلوك على الإنترنت</a> الخاصة بـSteam. وفي الاتفاقية قسم عن الغش والأتمتة. قد يخالفها تغيير الإنجازات أو الإحصاءات ببرنامج مثل Samrr، وقد يخالف شروط لعبة ما. اقرأها، وقرر بنفسك.
+disclaimer.rules_2 = قد تتخذ Valve أو الجهة التي تصنع لعبة ما إجراءً ضد حساب يخالف قواعدها. لا يستطيع Samrr منع ذلك، ولا يستطيع أحد ممن يعملون عليه التراجع عنه.
+disclaimer.versus = الألعاب التي تُلعب ضد آخرين
+disclaimer.versus_1 = لم يُصنع Samrr لها. فالإحصاءات المعدّلة قد تُعد غشًا فيها، وقد تفسد اللعب على الآخرين. اترك تلك الألعاب وشأنها.
+disclaimer.seen = ما يراه الآخرون
+disclaimer.seen_1 = ما دامت لعبة مفتوحة في Samrr، يُظهر Steam أنك تلعبها. وتظهر الإنجازات التي تفتحها في ملفك الشخصي مع الوقت الذي حفظتها فيه.
+disclaimer.lost = ما لا يمكن التراجع عنه
+disclaimer.lost_1 = لا يحتفظ Steam بنسخة من تاريخ إنجاز أُعيد إقفاله، ولا من إحصاءات أُعيد ضبطها. يسألك Samrr قبل كل منهما، لكنه لا يستطيع استعادتهما.
+disclaimer.warranty = بلا ضمان
+disclaimer.warranty_1 = يُقدَّم Samrr كما هو، دون أي ضمان، بموجب <a href="https://github.com/eoussama/samrr/blob/main/LICENSE">رخصة MIT</a>. ولا يتحمل مؤلفوه مسؤولية أي ضرر ينتج عن استخدامه، ويشمل ذلك تقييد الحساب، وفقدان الإنجازات أو الإحصاءات أو العناصر.
+disclaimer.valve = لا صلة له بشركة Valve
+disclaimer.valve_1 = ‏Samrr مشروع مستقل. لم تصنعه Valve ولا أي جهة تصنع الألعاب، ولم توافق عليه أو تدعمه. ‏Steam وشعار Steam علامتان تجاريتان لشركة Valve Corporation. وأسماء الألعاب وصورها ملك لأصحابها.
+privacy.lead = لا يجمع Samrr أي شيء عنك. فلا حسابات فيه ولا إعلانات ولا تتبّع، ولا يُرسل شيء مما يعرفه إلى مؤلفه.
+privacy.reads = ما الذي يقرؤه البرنامج
+privacy.reads_1 = يقرأ Samrr ملفات يحتفظ بها Steam على حاسوبك، ويسأل برنامج Steam الذي يعمل عليه: أي حساب سُجّل الدخول به، وما الألعاب التي يملكها، وأين وصلت في اللعبة التي تفتحها. ولا يرى كلمة مرورك أبدًا. وما يقرؤه يبقى على حاسوبك.
+privacy.sends = ما الذي يرسله البرنامج
+privacy.sends_1 = <b>إلى Steam:</b> التغييرات التي تحفظها، عبر برنامج Steam على حاسوبك. وما دامت لعبة مفتوحة في Samrr، يُظهر Steam أنك تلعبها.
+privacy.sends_2 = <b>إلى خوادم الصور لدى Valve:</b> طلبات لصور الألعاب والإنجازات التي لم يضعها Steam على حاسوبك بعد. وكما في أي موقع، ترى تلك الخوادم عنوانك على الإنترنت والصورة المطلوبة. وتسري عليها <a href="https://store.steampowered.com/privacy_agreement/">سياسة الخصوصية لدى Valve</a>.
+privacy.sends_3 = لا يتصل البرنامج بأي جهة أخرى. والرابط الذي تنقر عليه يُفتح في متصفحك.
+privacy.saves = ما الذي يحفظه البرنامج
+privacy.saves_1 = إعداداتك، أي شكل النافذة والألعاب التي تعرضها، والصور التي نزّلها. وهي في المجلد <code>samrr-data</code> بجانب Samrr، أو في ملف تعريف المستخدم، أو في مجلد اخترته، كما تبيّن إعداداته. ويخبر ملف صغير اسمه <code>samrr-location.json</code> برنامج Samrr بمكانها. احذفهما فلا يبقى شيء.
+privacy.site = هذا الموقع
+privacy.site_1 = لا يستخدم هذا الموقع ملفات تعريف الارتباط، ولا يَعُدّ زواره، ولا يحمّل شيئًا من جهة أخرى. وعندما تختار لغة أو مظهرًا، يتذكره متصفحك لهذا الموقع. ويبقى ذلك في متصفحك ولا يُرسل إلى أحد.
+privacy.site_2 = يستضيف GitHub هذا الموقع، ويسجّل عناوين الزوار على الإنترنت لأسباب أمنية. وتأتي التنزيلات من GitHub أيضًا. ويسري على الاثنين <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">بيان الخصوصية لدى GitHub</a>.
+privacy.site_3 = الروابط التي تبدأ بـ<code>to.ouss.es</code> روابط قصيرة تعود إلى المؤلف. تُحتسب كل نقرة عليها مع البلد الذي جاءت منه، ولا يُسجَّل معها أي عنوان على الإنترنت أبدًا. وهي تقود إلى مواقع أخرى لها سياسات خصوصية خاصة بها.
+privacy.questions = التغييرات والأسئلة
+privacy.questions_1 = عندما تتغيّر هذه الصفحة يتغيّر التاريخ في أعلاها، ويمكن قراءة <a href="https://github.com/eoussama/samrr/commits/main/website">كل نسخة سابقة</a>. راسل <a href="https://to.ouss.es/mail">hi@ouss.es</a> بأي سؤال.
+missing.title = لا توجد صفحة كهذه
+missing.text = ربما نُقلت، أو أن عنوانها لم يُكتب كما ينبغي.
+missing.back = الانتقال إلى الصفحة الأولى

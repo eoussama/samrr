@@ -1,13 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="{language}" dir="{direction}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
-    <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#f7f5f3" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#1c1a18" media="(prefers-color-scheme: dark)">
     <title>{title}</title>
     <meta name="description" content="{description}">
     <meta property="og:type" content="website">
@@ -16,32 +13,51 @@
     <meta property="og:description" content="{description}">
     <meta property="og:image" content="https://samrr.ouss.es/social.png">
     <meta name="twitter:card" content="summary_large_image">
+{alternates}
     <link rel="icon" href="/icon-32.png" sizes="32x32">
     <link rel="icon" href="/icon-256.png" sizes="256x256">
     <link rel="apple-touch-icon" href="/icon-256.png">
+    <link rel="preload" href="/archivo.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <script src="/choices.js"></script>
+    <script src="/page.js" defer></script>
   </head>
   <body>
-    <a class="skip" href="#content">Skip to the content</a>
+    <a class="skip" href="#content">{nav.skip}</a>
     <header class="bar">
-      <a class="brand" href="/"><img src="/icon-128.png" width="28" height="28" alt="">Samrr</a>
-      <nav aria-label="Main">
-        <a href="/#downloads">Downloads</a>
-        <a href="https://github.com/eoussama/samrr">GitHub</a>
-        <a class="button small" href="https://to.ouss.es/tip">Leave a tip</a>
+      <a class="brand" href="{home}"><img src="/icon-128.png" width="30" height="30" alt="">Samrr</a>
+      <nav aria-label="Samrr">
+        <a class="plain" href="{home}#get">{nav.downloads}</a>
+        <a class="plain" href="https://to.ouss.es/samrr/source">GitHub</a>
+        <label class="choice" title="{nav.language}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M2.8 10h14.4M10 2.8c2.4 2.1 3.4 4.5 3.4 7.2s-1 5.100-3.400 7.200C7.600 15.100 6.600 12.700 6.600 10s1-5.100 3.400-7.200z"/></svg><span class="unseen">{nav.language}</span>
+          <select id="language">
+{languages}
+          </select>
+        </label>
+        <label class="choice" id="theme-choice" title="{nav.theme}" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path class="full" d="M10 2.800a7.200 7.200 0 0 1 0 14.400z"/></svg><span class="unseen">{nav.theme}</span>
+          <select id="theme">
+            <option value="system">{theme.system}</option>
+            <option value="light">{theme.light}</option>
+            <option value="dark">{theme.dark}</option>
+          </select>
+        </label>
+        <a class="button tip-link" href="https://to.ouss.es/tip">{nav.tip}</a>
       </nav>
     </header>
     <main id="content">
 {content}
     </main>
     <footer>
-      <p>Made by <a href="https://ouss.es">Oussama Essamadi</a>. Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
-      <nav aria-label="More">
-        <a href="/disclaimer.html">Disclaimer</a>
-        <a href="/privacy.html">Privacy policy</a>
-        <a href="https://github.com/eoussama/samrr/issues">Report a problem</a>
-        <a href="https://github.com/sponsors/eoussama">Sponsor</a>
-        <a href="https://to.ouss.es/tip">Leave a tip</a>
+      <div>
+        <p>{footer.made}</p>
+        <p>{footer.valve}</p>
+      </div>
+      <nav aria-label="{footer.more}">
+        <a href="{home}disclaimer.html">{footer.disclaimer}</a>
+        <a href="{home}privacy.html">{footer.privacy}</a>
+        <a href="https://to.ouss.es/samrr/support">{footer.problem}</a>
+        <a href="https://to.ouss.es/sponsor">{tip.sponsor}</a>
+        <a href="https://to.ouss.es/tip">{nav.tip}</a>
       </nav>
     </footer>
   </body>

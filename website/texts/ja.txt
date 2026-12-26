@@ -1,0 +1,93 @@
+# 日本語
+home.title = Samrr：Steamの実績と統計を管理
+home.description = Steamゲームの実績と統計を解除、ロック、編集。変更はすべて、Steamより先に確認できます。Windows、Linux、macOSに対応。
+disclaimer.description = Samrrを使う前に知っておきたい、Steamとゲームのルール。
+privacy.description = Samrrはあなたの情報を集めません。何を読み、何を保存し、何をどこへ送るのか。
+missing.description = このアドレスにページはありません。
+nav.skip = 本文へ移動
+nav.downloads = ダウンロード
+nav.language = 言語
+nav.theme = テーマ
+nav.tip = チップを贈る
+theme.system = システム
+theme.light = ライト
+theme.dark = ダーク
+hero.title = すべての変更を、Steamより先に確認
+hero.lead = SamrrはSteamゲームの実績と統計を管理します。何を変えるかはあなたが選び、保存するまでSteamには何も送られません。
+hero.download = Samrrをダウンロード
+hero.windows = Windows版をダウンロード
+hero.linux = Linux版をダウンロード
+hero.mac = Mac版をダウンロード
+hero.others = 他のシステム
+hero.version = バージョン{version}、無料のオープンソース
+try.label = Samrrを試す
+try.caption = 自由に試してみてください。ゲームは架空のもので、ここでの操作はSteamに届きません。
+library.title = ライブラリ全体を1ページに
+library.text = アカウントのすべてのゲームが画像つきで並びます。数文字入力すれば見つかります。実績のないゲームは、必要になるまで表示されません。
+library.search = ゲームを検索
+ask.title = 失われる前に、必ず確認
+ask.text = 実績をロックすると、解除した日付は二度と戻りません。Samrrは先にそれを知らせ、そのボタンをクリックしたときだけ実行します。
+fit.title = 許される値だけ
+fit.text = ゲームが認めない値は、入力中に拒否されます。
+terminal.title = ターミナルからも
+terminal.text = <code>samrr-cli</code>はウィンドウと同じことができ、スクリプト用にJSONを出力します。
+real.title = フォルダーひとつ、それだけ
+real.text = インストールは不要です。好きな場所に展開するだけで、設定と画像はそばのフォルダーに収まります。
+real.picture = Bongo Catを開いたSamrr。実績と解除日の表があり、その横に、保存前の変更が一覧になる場所がある
+get.title = Samrr {version}を入手
+get.text = Steamを起動し、アカウントにサインインしておく必要があります。
+get.windows = Windows 10以降
+get.mac_apple = macOS 12以降、Appleチップ
+get.mac_intel = macOS 12以降、Intelチップ
+get.linux = Steamのゲームが動くLinux
+get.yours = お使いのシステム
+get.risk = 自己責任でご利用ください。実績の変更は、Steamやゲームのルールに反することがあります。<a href="{home}disclaimer.html">免責事項を読む</a>
+get.first_windows = Windowsに警告される
+get.first_windows_how = 初回だけ表示されます。<b>詳細情報</b>を選び、<b>実行</b>を選んでください。
+get.first_mac = Macで開けない
+get.first_mac_how = メッセージを閉じ、<b>システム設定 &gt; プライバシーとセキュリティ</b>で<b>このまま開く</b>を選んでください。<a href="https://github.com/eoussama/samrr#on-a-mac">README</a>に別の方法もあります。
+get.update = 古いバージョンを使っている
+get.update_how = 新しいファイルを古いファイルに上書きしてください。設定と画像はそのまま残ります。<a href="https://github.com/eoussama/samrr/releases">変更点を見る</a>
+tip.title = Samrrは無料です
+tip.text = 役に立ったら、チップが開発の支えになります。
+tip.sponsor = GitHubで支援する
+footer.made = 制作：<a href="https://ouss.es">Oussama Essamadi</a>
+footer.valve = SamrrはValveとは関係ありません。SteamはValve Corporationの商標です。
+footer.more = Samrrについて
+footer.disclaimer = 免責事項
+footer.privacy = プライバシーポリシー
+footer.problem = 問題を報告
+legal.changed = 最終更新日：2026年12月26日
+legal.english = このページの原文は英語です。翻訳と内容が異なる場合は、英語版が優先されます。
+disclaimer.lead = Samrrの利用は自己責任であり、それで何をするかはあなた自身の責任です。
+disclaimer.rules = Steamにはルールがあります
+disclaimer.rules_1 = あなたのアカウントには<a href="https://store.steampowered.com/subscriber_agreement/">Steam利用規約</a>と、Steamの<a href="https://store.steampowered.com/online_conduct/">オンライン行動規範</a>が適用されます。利用規約には、チートと自動化に関する項目があります。Samrrのようなプログラムで実績や統計を変えることは、これらやゲームの規約に反する可能性があります。よく読み、ご自身で判断してください。
+disclaimer.rules_2 = Valveやゲームの制作者は、ルールに反したアカウントに対して措置を取ることがあります。Samrrはそれを防げず、開発に関わる誰も取り消すことはできません。
+disclaimer.versus = 他の人と対戦するゲーム
+disclaimer.versus_1 = Samrrはそのためのものではありません。変更された統計はチートとみなされることがあり、他の人の楽しみを損ないます。そうしたゲームには使わないでください。
+disclaimer.seen = 他の人に見えるもの
+disclaimer.seen_1 = Samrrでゲームを開いている間、Steamではそのゲームをプレイ中と表示されます。解除した実績は、保存した時刻とともにプロフィールに表示されます。
+disclaimer.lost = 元に戻せないもの
+disclaimer.lost_1 = Steamは、再びロックした実績の日付も、リセットした統計も控えていません。Samrrはどちらの前にも確認しますが、元に戻すことはできません。
+disclaimer.warranty = 無保証
+disclaimer.warranty_1 = Samrrは<a href="https://github.com/eoussama/samrr/blob/main/LICENSE">MITライセンス</a>のもと、現状のまま、いかなる保証もなく提供されます。利用によって生じた損害について、作者は責任を負いません。アカウントの制限や、実績、統計、アイテムの喪失も含まれます。
+disclaimer.valve = Valveとは無関係です
+disclaimer.valve_1 = Samrrは独立したプロジェクトです。Valveやゲームの制作者が制作、承認、支援しているものではありません。SteamとSteamロゴはValve Corporationの商標です。ゲームの名称と画像は、それぞれの所有者に帰属します。
+privacy.lead = Samrrはあなたの情報を集めません。アカウントも広告も追跡もなく、知り得たことが作者に送られることもありません。
+privacy.reads = プログラムが読むもの
+privacy.reads_1 = Samrrは、Steamがコンピューターに置いたファイルを読み、そこで動いているSteamに尋ねます。どのアカウントでサインインしているか、どのゲームを持っているか、開いたゲームがどこまで進んでいるかです。パスワードを見ることはありません。読んだ内容はコンピューターの外に出ません。
+privacy.sends = プログラムが送るもの
+privacy.sends_1 = <b>Steamへ：</b>保存した変更を、コンピューター上のSteamを通して送ります。Samrrでゲームを開いている間、Steamではそのゲームをプレイ中と表示されます。
+privacy.sends_2 = <b>Valveの画像サーバーへ：</b>Steamがまだコンピューターに置いていない、ゲームと実績の画像を要求します。どのウェブサイトとも同じように、サーバーにはあなたのインターネットアドレスと、要求された画像が分かります。これには<a href="https://store.steampowered.com/privacy_agreement/">Valveのプライバシーポリシー</a>が適用されます。
+privacy.sends_3 = それ以外のどこにも接続しません。クリックしたリンクは、お使いのブラウザーで開きます。
+privacy.saves = プログラムが保存するもの
+privacy.saves_1 = ウィンドウの見た目や表示するゲームといった設定と、ダウンロードした画像です。Samrrのそばの<code>samrr-data</code>フォルダー、ユーザープロファイル、または選んだフォルダーにあり、場所は設定に表示されます。<code>samrr-location.json</code>という小さなファイルが、その場所をSamrrに伝えます。これらを削除すれば、何も残りません。
+privacy.site = このウェブサイト
+privacy.site_1 = このウェブサイトはCookieを使わず、訪問者を数えず、よそから何も読み込みません。言語やテーマを選ぶと、ブラウザーがこのサイト用に記憶します。それはブラウザーの中に留まり、誰にも送られません。
+privacy.site_2 = このウェブサイトはGitHubに置かれており、GitHubは安全のために訪問者のインターネットアドレスを記録します。ダウンロードもGitHubから提供されます。どちらにも<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHubのプライバシーに関する声明</a>が適用されます。
+privacy.site_3 = <code>to.ouss.es</code>で始まるリンクは、作者の短縮リンクです。クリックの回数とその国は数えられますが、インターネットアドレスが記録されることはありません。リンク先は、独自のプライバシーポリシーを持つ別のウェブサイトです。
+privacy.questions = 変更と問い合わせ
+privacy.questions_1 = 内容が変わると上の日付も変わり、<a href="https://github.com/eoussama/samrr/commits/main/website">以前のすべての版</a>を読むことができます。ご質問は<a href="https://to.ouss.es/mail">hi@ouss.es</a>までお寄せください。
+missing.title = このページはありません
+missing.text = 移動したか、アドレスが正しくない可能性があります。
+missing.back = 最初のページへ
