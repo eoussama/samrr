@@ -15,7 +15,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/dark.png">
-  <img src="./assets/screenshots/light.png" alt="Samrr with a game open: its achievements in a table, and beside it the list of what is about to change">
+  <img src="./assets/screenshots/light.png" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
 </picture>
 
 ## Description
@@ -23,7 +23,7 @@
 Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager) does, rewritten from the ground up in Rust. It lists the games on your account, shows where you stand with each, and unlocks, locks and edits what you tell it to.
 
 - **Native and light.** It is drawn on the GPU with [GPUI](https://gpui.rs), with no browser inside.
-- **Windows and Linux.** There is one for macOS too, which is an experiment: nobody has tried it with a real Steam yet.
+- **Windows, Linux and macOS.** The one for a Mac with a chip from Intel has not been tried with a real Steam yet.
 - **Nothing is stored until you say so.** Every change is listed first, can be taken back one by one, and goes to Steam with the others. When Steam does not accept one, Samrr says so. What was stored can be undone, and Samrr asks before anything is lost for good.
 - **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
 - **Portable.** Its settings and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
