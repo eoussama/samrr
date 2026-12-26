@@ -14,8 +14,8 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/dark.png">
-  <img src="./assets/screenshots/light.png" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/dark.webp">
+  <img src="./assets/screenshots/light.webp" alt="Samrr with Bongo Cat open: its achievements in a table with the day each was unlocked, and beside it the place where changes are listed before they are stored">
 </picture>
 
 ## Description
@@ -30,9 +30,9 @@ Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](ht
 - **It keeps to your computer.** The library is read from the files Steam keeps there. Only pictures are downloaded, from Steam's own servers.
 
 > [!WARNING]
-> Changing achievements and statistics is at your own risk. Samrr is not made for games that are played against others, where a changed statistic can be taken for cheating. While a game is open in Samrr, Steam shows the account as playing it.
+> Changing achievements and statistics is at your own risk. It may go against the Steam Subscriber Agreement or the terms of a game, and what comes of it for your account is your own responsibility. Samrr is not made for games that are played against others, where a changed statistic can be taken for cheating. While a game is open in Samrr, Steam shows the account as playing it. The [disclaimer](https://samrr.ouss.es/disclaimer.html) says more.
 
-Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation.
+Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation. The [privacy policy](https://samrr.ouss.es/privacy.html) says what Samrr reads, saves and sends.
 
 ## Installation
 
@@ -123,6 +123,7 @@ cargo run -p samrr
 | `cargo xtask build`   | Build the release                                                                       |
 | `cargo xtask check`   | Run all of the above but the first, in order                                            |
 | `cargo xtask package` | Put together what a release hands out, with [`cargo-about`](https://crates.io/crates/cargo-about) |
+| `cargo xtask website` | Put together [the website](https://samrr.ouss.es), in `dist/website`                      |
 
 To try the window on made-up games:
 
