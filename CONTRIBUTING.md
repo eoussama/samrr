@@ -35,6 +35,7 @@ A change to `samrr-steam`, `samrr-locate` or the files Samrr reads also needs a 
 - Unsafe code stays in `samrr-steam`, and each piece of it says why it is safe.
 - Everything has a comment that says what it is for, private or not.
 - What is decided about a game is decided in `samrr-core`, where it is tested without a window.
+- What the window says is in `apps/desktop/texts`, one file for each language, and what the website says in `website/texts`. A new text goes in all of them, which the tests make sure of. If you speak one of the languages and something sounds odd, a correction is very welcome.
 
 ## How to Contribute
 

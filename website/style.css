@@ -961,6 +961,35 @@ h2 + p {
   }
 }
 
+/* What is not needed every day. */
+.more {
+  display: grid;
+  grid-template-columns: 5fr 8fr;
+  gap: 36px clamp(36px, 5vw, 80px);
+  padding: clamp(90px, 11vw, 150px) var(--sides) 0;
+}
+
+.more dl {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+}
+
+.more dt,
+.more dd {
+  padding-block: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.more dt {
+  text-wrap: balance;
+  padding-inline-end: 24px;
+  font-weight: 650;
+}
+
+.more dd {
+  margin: 0;
+}
+
 /* The terminal. */
 .terminal {
   display: grid;
@@ -1281,6 +1310,7 @@ footer a {
   }
 
   .library,
+  .more,
   .terminal,
   .pair,
   .notes {
@@ -1351,6 +1381,19 @@ footer a {
 @media (max-width: 560px) {
   body {
     font-size: 17px;
+  }
+
+  .more dl {
+    display: block;
+  }
+
+  .more dt {
+    padding-block-end: 0;
+  }
+
+  .more dd {
+    padding-block-start: 4px;
+    border-top: 0;
   }
 
   .bar {

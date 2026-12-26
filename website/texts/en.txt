@@ -30,7 +30,7 @@ try.label = Try Samrr
 try.caption = Go on, try it. The game is made up, and nothing here reaches Steam.
 
 library.title = Your whole library on one page
-library.text = Every game on your account, with its picture. Type a few letters and it is there. Games without achievements stay out of the way until you ask for them.
+library.text = Every game on your account, with its picture. Type a few letters and it is there. Games without achievements stay out of the way until you ask for them. Sort it by what you played last, and pin the games you open most.
 library.search = Search the games
 
 ask.title = It asks before anything is lost
@@ -41,6 +41,16 @@ fit.text = What a game does not allow is refused while you write it.
 
 terminal.title = From a terminal, too
 terminal.text = <code>samrr-cli</code> does what the window does, and prints JSON for your scripts.
+
+more.title = There when you need it
+more.backup = Back up and restore
+more.backup_text = Save where you stand with a game, and go back to it whenever you like.
+more.history = A history of every change
+more.history_text = What was stored, undone or reset, and on which day.
+more.rarity = How rare each achievement is
+more.rarity_text = See how many players have an achievement, and sort by it.
+more.languages = Ten languages
+more.languages_text = The same ones as this website. In Arabic, all of it runs from right to left.
 
 real.title = One folder, and that is all
 real.text = There is nothing to install. Unpack Samrr anywhere, and its settings and pictures stay in a folder beside it.
@@ -92,13 +102,14 @@ disclaimer.valve_1 = Samrr is an independent project. It is not made, approved o
 
 privacy.lead = Samrr collects nothing about you. It has no accounts, no advertising and no tracking, and nothing it knows is sent to its author.
 privacy.reads = What the program reads
-privacy.reads_1 = Samrr reads files that Steam keeps on your computer, and asks the Steam program that runs there: which account is signed in, which games it owns, and where you stand in the game you open. It never sees your password. What it reads stays on your computer.
+privacy.reads_1 = Samrr reads files that Steam keeps on your computer, and asks the Steam program that runs there: which account is signed in, which games it owns, when you played them, and where you stand in them. It never sees your password. What it reads stays on your computer.
 privacy.sends = What the program sends
-privacy.sends_1 = <b>To Steam:</b> the changes you store, through the Steam program on your computer. While a game is open in Samrr, Steam shows you as playing it.
+privacy.sends_1 = <b>To Steam:</b> the changes you store, and the question how many players have each achievement of a game you open. Both go through the Steam program on your computer. While a game is open in Samrr, Steam shows you as playing it.
 privacy.sends_2 = <b>To Valve's picture servers:</b> requests for the pictures of games and achievements that Steam has not already put on your computer. As with any website, those servers see your internet address and which picture is asked for. The <a href="https://store.steampowered.com/privacy_agreement/">privacy policy of Valve</a> applies to them.
-privacy.sends_3 = The program contacts nobody else. A link you click opens in your browser.
+privacy.sends_3 = <b>To GitHub:</b> the question whether there is a newer Samrr, once a day at most, when Samrr opens. GitHub sees your internet address and which version of Samrr asks. You can turn this off in the settings.
+privacy.sends_4 = The program contacts nobody else. A link you click opens in your browser.
 privacy.saves = What the program saves
-privacy.saves_1 = Your settings, which are how the window looks and which games it shows, and the pictures it downloaded. They are in the folder <code>samrr-data</code> beside Samrr, in your user profile, or in a folder you chose, as its settings show. A small file called <code>samrr-location.json</code> tells Samrr which of these it is. Delete them, and all of it is gone.
+privacy.saves_1 = Your settings, which are how the window looks and which games it shows, the pictures it downloaded, and a history of what you changed in Steam. They are in the folder <code>samrr-data</code> beside Samrr, in your user profile, or in a folder you chose, as its settings show. A small file called <code>samrr-location.json</code> tells Samrr which of these it is. Delete them, and all of it is gone. Backups and tables that you ask for are saved where you say.
 privacy.site = This website
 privacy.site_1 = This website sets no cookies, counts no visitors, and loads nothing from anyone else. When you choose a language or a theme, your browser remembers it for this website. That stays in your browser and is sent to nobody.
 privacy.site_2 = The website is hosted by GitHub, which records the internet address of visitors for security. Downloads come from GitHub as well. The <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement of GitHub</a> applies to both.

@@ -27,8 +27,11 @@ Samrr, also SAMRR, S.A.M.R.R or Summer, does what [Steam Achievement Manager](ht
 - **Windows, Linux and macOS.** The one for a Mac with a chip from Intel has not been tried with a real Steam yet.
 - **Nothing is stored until you say so.** Every change is listed first, can be taken back one by one, and goes to Steam with the others. When Steam does not accept one, Samrr says so. What was stored can be undone, and Samrr asks before anything is lost for good.
 - **It knows the rules.** Values a game does not allow are refused as you write them, and what only the game's servers can change is marked.
-- **Portable.** Its settings and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
-- **It keeps to your computer.** The library is read from the files Steam keeps there. Only pictures are downloaded, from Steam's own servers.
+- **You can go back.** Where you stand with a game can be backed up and restored, and a history keeps what was changed and when, with the dates that locked achievements had.
+- **It finds its way in a large library.** Search it, sort it by what was played last or is the most complete, and pin what you open often. Achievements can be sorted by how many players have them.
+- **Ten languages.** English, Arabic, Chinese (simplified and traditional), French, German, Italian, Japanese, Korean and Spanish.
+- **Portable.** Its settings, its history and the pictures it downloads stay in a folder beside it. Take its folder along, and everything comes with it.
+- **It keeps to your computer.** The library is read from the files Steam keeps there. Pictures come from Steam's own servers, and once a day Samrr asks GitHub whether there is a newer version, which the settings can turn off.
 
 > [!WARNING]
 > Changing achievements and statistics is at your own risk. It may go against the Steam Subscriber Agreement or the terms of a game, and what comes of it for your account is your own responsibility. Samrr is not made for games that are played against others, where a changed statistic can be taken for cheating. While a game is open in Samrr, Steam shows the account as playing it. The [disclaimer](https://samrr.ouss.es/disclaimer.html) says more.
@@ -70,12 +73,15 @@ Samrr is not signed with an account at Apple, so macOS does not open it at first
 
 ```bash
 samrr-cli doctor                       # what is found of Steam, and what is not
-samrr-cli games --search portal        # the games on the account
-samrr-cli show 480                     # where you stand with a game
+samrr-cli games --search portal        # the games on the account, in another order with --sort
+samrr-cli show 480                     # where you stand with a game, or a table with --csv
 samrr-cli unlock 480 ACH_WIN_ONE_GAME  # one achievement, several, or --all
 samrr-cli lock 480 --all --yes         # the same, which loses the dates they were unlocked
 samrr-cli set-stat 480 NumGames 10     # a statistic, within the limits of the game
 samrr-cli reset 480 --yes              # every statistic, and with --achievements those too
+samrr-cli backup 480 spacewar.json     # where you stand, as a file
+samrr-cli restore 480 spacewar.json    # back to it
+samrr-cli history                      # what was changed, and when
 ```
 
 When Samrr does not find Steam, `samrr-cli doctor` says where it looked. `SAMRR_STEAM_ROOT` tells it where to look instead.
@@ -94,6 +100,11 @@ Samrr is a [Cargo](https://doc.rust-lang.org/cargo/) workspace. Each package tes
 | [`samrr-core`](crates/core)               | The changes made to a game, and which of them the game allows                                                                |
 | [`samrr-agent`](crates/agent)             | The program that talks to Steam as one game, and the conversation the rest of Samrr has with it                              |
 | [`samrr-pictures`](crates/pictures)       | The pictures of Steam, downloaded once and kept                                                                              |
+| [`samrr-web`](crates/web)                 | What is downloaded, and from whom                                                                                            |
+| [`samrr-updates`](crates/updates)         | Whether there is a newer Samrr                                                                                               |
+| [`samrr-backup`](crates/backup)           | Where a player stood with a game, as a file                                                                                  |
+| [`samrr-history`](crates/history)         | What was changed in Steam, and when                                                                                          |
+| [`samrr-export`](crates/export)           | A game as a table for other programs                                                                                         |
 | [`samrr-storage`](crates/storage)         | Where everything Samrr saves is, and moving it                                                                               |
 | [`samrr-fake-steam`](crates/fake-steam)   | A Steam that is not there, with a client library in C++, for the tests                                                       |
 | [`samrr`](apps/desktop)                   | The window                                                                                                                   |

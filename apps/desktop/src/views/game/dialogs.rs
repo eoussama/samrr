@@ -157,7 +157,29 @@ fn loss_text(editor: &Editor) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::reset_text;
+    use samrr_core::{Achievement, Game};
+
+    use super::*;
+
+    #[test]
+    fn a_date_that_steam_does_not_say_is_lost_all_the_same() {
+        let mut editor = Editor::new(Game {
+            achievements: vec![Achievement {
+                name: "First Light".to_owned(),
+                unlocked: true,
+                unlocked_at: None,
+                ..Achievement::default()
+            }],
+            ..Game::default()
+        });
+        editor.set_all_unlocked(vec![0], false);
+
+        let said = loss_text(&editor);
+        assert!(
+            said.starts_with("Locking First Light erases the date it was unlocked. "),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_reset_says_what_else_it_drops() {
