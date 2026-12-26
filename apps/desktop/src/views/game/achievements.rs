@@ -564,13 +564,6 @@ fn tick(selected: bool, protected: bool, cx: &gpui_kit::App) -> impl IntoElement
 
 /// Where Steam has an achievement.
 fn render_now(achievement: &Achievement, wide: bool, cx: &gpui_kit::App) -> Div {
-    let text = match (achievement.unlocked, achievement.unlocked_at) {
-        (true, Some(at)) if wide => format!("Unlocked {}", date(at)),
-        (true, Some(at)) => date(at),
-        (true, None) => "Unlocked".to_owned(),
-        (false, _) => "Locked".to_owned(),
-    };
-
     div()
         .flex_none()
         .text_xs()
@@ -578,7 +571,21 @@ fn render_now(achievement: &Achievement, wide: bool, cx: &gpui_kit::App) -> Div 
         .when(!achievement.unlocked, |cell| {
             cell.text_color(cx.theme().muted_foreground)
         })
-        .child(text)
+        .child(now_text(
+            achievement.unlocked,
+            achievement.unlocked_at,
+            wide,
+        ))
+}
+
+/// Where Steam has an achievement in words, which are fewer where there is less room.
+fn now_text(unlocked: bool, at: Option<u32>, wide: bool) -> String {
+    match (unlocked, at) {
+        (true, Some(at)) if wide => format!("Unlocked {}", date(at)),
+        (true, Some(at)) => date(at),
+        (true, None) => "Unlocked".to_owned(),
+        (false, _) => "Locked".to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -589,5 +596,18 @@ mod tests {
     fn says_how_many_are_selected() {
         assert_eq!(selected_text(0), "Select achievements to change them");
         assert_eq!(selected_text(2), "2 selected");
+    }
+
+    #[test]
+    fn says_where_steam_has_an_achievement() {
+        let at = 1_736_294_400;
+
+        assert_eq!(
+            now_text(true, Some(at), true),
+            format!("Unlocked {}", date(at))
+        );
+        assert_eq!(now_text(true, Some(at), false), date(at));
+        assert_eq!(now_text(true, None, true), "Unlocked");
+        assert_eq!(now_text(false, Some(at), true), "Locked");
     }
 }

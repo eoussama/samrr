@@ -168,6 +168,21 @@ impl<'a> Samrr<'a> {
         self.act(|window, cx| window.press(&on_this_system(key), cx));
     }
 
+    /// Click what is called `id` and look at the window as it is drawn then, before Steam can have
+    /// answered.
+    pub fn click_and_look<T>(
+        &mut self,
+        id: impl Into<ElementId>,
+        look: impl FnOnce(&Window) -> T,
+    ) -> T {
+        self.act(|window, cx| {
+            window.click(id, cx);
+            window.render_frame(cx);
+
+            look(window)
+        })
+    }
+
     /// Click what is called `id` and press a key, before anything comes of the click.
     pub fn click_and_press(&mut self, id: impl Into<ElementId>, key: &str) {
         self.act(|window, cx| {

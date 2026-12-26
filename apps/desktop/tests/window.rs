@@ -1418,6 +1418,7 @@ fn a_game_with_one_side_says_so_on_the_other(cx: &mut TestAppContext) {
     samrr.click_label("Achievements");
     assert!(!samrr.is_there(("achievement", 0_usize)));
     assert!(samrr.is_there("no-achievements"));
+    assert!(!samrr.is_there("unlocked-count"));
     assert!(!samrr.is_there("unlocked-count-loading"));
 
     samrr.switch_to(TIDE);
@@ -1735,8 +1736,9 @@ fn the_menu_shows_where_its_rows_will_be(cx: &mut TestAppContext) {
     samrr.write("nothing has this name");
     assert!(!samrr.is_there("library-loading"));
 
-    samrr.click("reload-library");
-    assert!(samrr.is_there("library-loading"));
+    assert!(samrr.click_and_look("reload-library", |window| {
+        window.try_find("library-loading").is_some()
+    }));
 
     samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
     assert!(!samrr.is_there("library-loading"));
@@ -1747,8 +1749,9 @@ fn the_page_shows_where_its_games_will_be(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.write("nothing has this name");
 
-    samrr.press("ctrl-r");
-    assert!(samrr.is_there("library-loading"));
+    assert!(samrr.click_and_look("reload-library", |window| {
+        window.try_find("library-loading").is_some()
+    }));
 
     samrr.wait_until(|main, cx| !main.library().read(cx).is_loading());
     assert!(!samrr.is_there("library-loading"));
@@ -1762,8 +1765,7 @@ fn the_games_are_where_the_page_showed_them(cx: &mut TestAppContext) {
                 .with_achievement(FakeAchievement::new("ONE", "One", ""))
         })
         .collect();
-    let steam = FakeSteam::with_options(&games, &["slow"]);
-    let mut samrr = Samrr::open_on(cx, steam, computer());
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&games), computer());
     let places: Vec<_> = (1..=12)
         .map(|id: u32| samrr.find(("app", id)).bounds())
         .collect();
@@ -1786,8 +1788,7 @@ fn the_games_are_where_the_page_showed_them(cx: &mut TestAppContext) {
     let row = f32::from(places[5].top() - places[0].top());
     samrr.write("nothing has this name");
     samrr.resize(1180., 5. * row);
-    samrr.press("ctrl-r");
-    let coming = samrr.act(|window, _| {
+    let coming = samrr.click_and_look("reload-library", |window| {
         let coming = (0..30_usize).map(|place| window.try_find(("app-loading", place)));
 
         coming.flatten().map(|it| it.bounds()).collect::<Vec<_>>()
