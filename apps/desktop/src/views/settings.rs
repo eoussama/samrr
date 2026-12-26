@@ -374,11 +374,7 @@ impl SettingsView {
             .px_4()
             .py_1p5()
             .text_xs()
-            .children(wrong.map(|wrong| {
-                long("files-problem", wrong)
-                    .test_support()
-                    .text_color(theme.danger)
-            }))
+            .children(wrong.map(|wrong| long("files-problem", wrong).text_color(theme.danger)))
             .child(
                 h_flex()
                     .gap_2()
@@ -388,12 +384,7 @@ impl SettingsView {
                     } else {
                         Icon::new(IconName::Folder).xsmall().into_any_element()
                     })
-                    .child(
-                        spoken("files-state", state)
-                            .test_support()
-                            .flex_1()
-                            .min_w_0(),
-                    ),
+                    .child(spoken("files-state", state).flex_1().min_w_0()),
             )
     }
 }

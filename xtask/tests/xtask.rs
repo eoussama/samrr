@@ -149,3 +149,34 @@ fn says_when_a_package_fails() {
     assert!(!packed.status.success());
     assert!(said(&packed).contains("The package failed: "));
 }
+
+#[test]
+fn puts_the_website_together() {
+    let real = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let folder = tempdir().unwrap();
+    let website = |version: &str| {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("website")
+            .current_dir(folder.path())
+            .env("SAMRR_VERSION", version)
+            .output()
+            .unwrap()
+    };
+
+    let failed = website("");
+    assert!(!failed.status.success());
+    assert!(said(&failed).contains("The website failed: "));
+
+    for name in ["website", "assets"] {
+        std::os::unix::fs::symlink(real.join(name), folder.path().join(name)).unwrap();
+    }
+
+    // It offers the version it is told, or that of the workspace when it is told none.
+    for (told, version) in [("v1.2.3", "1.2.3"), ("", env!("CARGO_PKG_VERSION"))] {
+        let made = website(told);
+        assert!(made.status.success(), "{}", said(&made));
+
+        let page = fs::read_to_string(folder.path().join("dist/website/index.html")).unwrap();
+        assert!(page.contains(&format!("/samrr-{version}-x86_64-windows.zip")));
+    }
+}

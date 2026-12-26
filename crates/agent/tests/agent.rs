@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use samrr_agent::{Agent, AgentError, AgentErrorKind};
-use samrr_core::{AchievementChange, Changes, StatChange, StatRules, StatValue};
+use samrr_core::{AchievementChange, Changes, Game, StatChange, StatRules, StatValue};
 use samrr_fake_steam::{
     FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam, STEAM_ID, STORE_TIME,
 };
@@ -159,6 +159,15 @@ fn gives_where_the_player_stands() {
     assert_eq!(game.stats[1].value, StatValue::Float(1.5));
     assert!(!game.stats[1].rules.protected);
     assert!(game.stats[2].rules.protected);
+}
+
+#[test]
+fn asks_nobody_how_many_players_have_it_while_steam_is_offline() {
+    let steam = FakeSteam::with_options(&apps(), &["offline"]);
+    let mut agent = start(&steam, Some(GAME)).unwrap();
+    let game = agent.load().unwrap();
+
+    assert_eq!(agent.percentages(&game).unwrap(), [None; 4]);
 }
 
 #[test]
@@ -453,6 +462,11 @@ fn says_when_an_agent_stops_working() {
     }
 
     assert!(pretender(&steam, "exit").list_apps().is_err());
+    assert!(
+        pretender(&steam, "exit")
+            .percentages(&Game::default())
+            .is_err()
+    );
     assert!(
         pretender(&steam, "echo '@samrr what'")
             .describe_app(GAME)

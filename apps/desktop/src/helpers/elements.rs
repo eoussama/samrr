@@ -2,6 +2,7 @@
 
 use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::ObservedElement;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{AlertDialog, Cancel, DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
@@ -14,7 +15,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, App, Context, Div, ElementId, Entity, Img, Length, ObjectFit, Pixels, SharedString,
-    Stateful, Window, div, img, px, relative,
+    Stateful, TestSupportExt as _, Window, div, img, px, relative,
 };
 use samrr_library::AppKind;
 
@@ -346,15 +347,18 @@ pub(crate) fn answers(
         )
 }
 
+/// What shows a text and says it, which the tests find by its name.
+pub(crate) type Spoken = ObservedElement<Stateful<Div>>;
+
 /// A text that also reaches who cannot see the window.
-pub(crate) fn spoken(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+pub(crate) fn spoken(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Spoken {
     let text = text.into();
 
     named(id, text.clone(), div().child(text))
 }
 
 /// The same for a text that may take more than one line.
-pub(crate) fn long(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+pub(crate) fn long(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Spoken {
     let text = text.into();
 
     named(id, text.clone(), prose(text))
@@ -362,8 +366,12 @@ pub(crate) fn long(id: impl Into<ElementId>, text: impl Into<SharedString>) -> S
 
 /// What shows a text, for who cannot see it. A text is named by its value. A label on it is passed
 /// on to nobody.
-fn named(id: impl Into<ElementId>, text: SharedString, shown: Div) -> Stateful<Div> {
-    shown.id(id).role(Role::Label).aria_value(text)
+fn named(id: impl Into<ElementId>, text: SharedString, shown: Div) -> Spoken {
+    shown
+        .id(id)
+        .test_support()
+        .role(Role::Label)
+        .aria_value(text)
 }
 
 /// Something to say in the middle of an empty place: an icon, what it is, and what to do.

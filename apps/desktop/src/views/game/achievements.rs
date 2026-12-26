@@ -376,7 +376,6 @@ impl GameView {
 
                 row.child(
                     spoken(("rarity", place), players)
-                        .test_support()
                         .flex_none()
                         .w(PLAYERS)
                         .text_xs()

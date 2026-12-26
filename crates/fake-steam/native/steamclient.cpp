@@ -427,6 +427,9 @@ public:
         if (has("no-percentages")) {
             return 0;
         }
+        if (has("ends-at-percentages")) {
+            std::_Exit(1);
+        }
         if (!has("silent-percentages")) {
             // Another request is done before this one is.
             tell_half(CallCompleted{kPercentagesCall, 1110, 12});

@@ -1,8 +1,8 @@
 //! Which language the window speaks.
 
 use gpui_kit::base::LayoutDirection;
-use gpui_kit::component::{Theme, set_locale};
-use gpui_kit::{Anchor, App, Context, Global, Window};
+use gpui_kit::component::set_locale;
+use gpui_kit::{App, Context, Global, Window};
 
 use super::settings::Settings;
 use crate::actions::fill_menu_bar;
@@ -38,14 +38,6 @@ pub(crate) fn apply_language(cx: &mut App) {
     speak(language);
     set_locale(language.code());
     direction.set_global(cx);
-    Theme::update(cx, |theme| {
-        // At the top it would cover the menus, and at the other side what stores the changes.
-        theme.notification.placement = if language.is_from_the_right() {
-            Anchor::BottomRight
-        } else {
-            Anchor::BottomLeft
-        };
-    });
     fill_menu_bar(cx);
     cx.set_global(Spoken);
     cx.refresh_windows();

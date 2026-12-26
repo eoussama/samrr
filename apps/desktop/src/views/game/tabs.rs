@@ -74,7 +74,6 @@ impl GameView {
             .text_sm()
             .child(
                 spoken("stored-text", stored.text.clone())
-                    .test_support()
                     .flex_1()
                     .min_w_0()
                     .truncate(),

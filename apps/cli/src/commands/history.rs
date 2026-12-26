@@ -18,7 +18,7 @@ fn shared() -> History {
 pub(super) fn write_down(agent: &mut Agent, app_id: u32, deed: Deed, changes: Vec<Change>) {
     let name = agent
         .describe_app(app_id)
-        .map_or_else(|_| format!("App {app_id}"), |app| app.name);
+        .map_or(format!("App {app_id}"), |app| app.name);
     let entry = Entry {
         at: Timestamp::now().as_second(),
         app_id,

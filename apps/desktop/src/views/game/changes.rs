@@ -75,11 +75,7 @@ impl GameView {
                     .px_4()
                     .pt_4()
                     .pb_3()
-                    .child(
-                        spoken("changes-title", title)
-                            .test_support()
-                            .font_semibold(),
-                    )
+                    .child(spoken("changes-title", title).font_semibold())
                     .child(
                         div()
                             .text_xs()
@@ -229,7 +225,6 @@ impl GameView {
                     .enumerate()
                     .map(|(place, text)| {
                         long(("store-warning", place), text)
-                            .test_support()
                             .text_xs()
                             .text_color(danger)
                     }),

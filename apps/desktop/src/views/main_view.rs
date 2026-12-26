@@ -455,7 +455,6 @@ impl MainView {
             )
             .child(match progress {
                 Some(progress) => spoken("unlocked-count", progress)
-                    .test_support()
                     .min_w_0()
                     .truncate()
                     .text_sm()
@@ -630,11 +629,7 @@ fn start(window: &Window, cx: &mut Context<MainView>) {
 }
 
 /// Say that there is a newer Samrr, and where.
-fn tell_of_newer(_: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
-    let Some(version) = Updates::newer(cx) else {
-        return;
-    };
-
+fn tell_of_newer(_: &mut MainView, version: &str, window: &mut Window, cx: &mut Context<MainView>) {
     let notice = passing(
         NotificationType::Info,
         say_with("newer.out", &[("version", &version)]),

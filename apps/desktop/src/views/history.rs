@@ -209,7 +209,6 @@ fn render_entry(place: usize, entry: &Entry, cx: &App) -> AnyElement {
         .bg(theme.title_bar)
         .child(
             spoken(("history-entry", place), name)
-                .test_support()
                 .min_w_0()
                 .truncate()
                 .text_sm()

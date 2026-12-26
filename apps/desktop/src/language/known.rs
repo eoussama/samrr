@@ -94,9 +94,9 @@ impl Language {
         let name = name.to_lowercase().replace('_', "-");
         let mut parts = name.split(['-', '.', '@']);
 
-        let language = match parts.next() {
+        let language = match parts.next().unwrap_or_default() {
             // Where it is spoken says how it is written, unless that is said as well.
-            Some("zh") => {
+            "zh" => {
                 let parts: Vec<_> = parts.collect();
                 let is = |wanted: &[&str]| parts.iter().any(|part| wanted.contains(part));
 
@@ -106,8 +106,7 @@ impl Language {
                     Self::SimplifiedChinese
                 };
             }
-            Some(language) => language,
-            None => return Self::default(),
+            language => language,
         };
 
         Self::ALL
@@ -164,6 +163,15 @@ mod tests {
             ("", Language::English),
         ] {
             assert_eq!(Language::of_system(name), language, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_language_has_names_of_its_own() {
+        for of in [Language::name, Language::code] {
+            let names = std::collections::HashSet::from(Language::ALL.map(of));
+
+            assert_eq!(names.len(), Language::ALL.len());
         }
     }
 

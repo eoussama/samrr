@@ -32,10 +32,10 @@ impl Updates {
     }
 
     /// Ask whether there is a newer version, when the player lets Samrr ask and it has not today.
-    /// `tell` is for when there is. Without an answer nothing is said, and it is asked again the
+    /// `tell` is for when there is, with its number. Without an answer nothing is said, and it is asked again the
     /// next time Samrr opens.
     pub(crate) fn look<V: 'static>(
-        tell: impl FnOnce(&mut V, &mut Window, &mut Context<V>) + 'static,
+        tell: impl FnOnce(&mut V, &str, &mut Window, &mut Context<V>) + 'static,
         window: &Window,
         cx: &mut Context<V>,
     ) {
@@ -56,15 +56,14 @@ impl Updates {
                 let Ok(newest) = answer else {
                     return;
                 };
-                let is_there = newest.is_some();
 
                 Settings::update(cx, |settings| {
                     settings.asked_at = now();
-                    settings.newest = newest;
+                    settings.newest.clone_from(&newest);
                 });
 
-                if is_there {
-                    tell(this, window, cx);
+                if let Some(newest) = newest {
+                    tell(this, &newest, window, cx);
                 }
             });
         })

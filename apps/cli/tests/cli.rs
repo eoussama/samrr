@@ -454,6 +454,25 @@ fn lists_what_was_changed() {
 }
 
 #[test]
+fn lists_what_the_window_took_back() {
+    let steam = FakeSteam::new(&apps());
+    let data = program(&steam).with_file_name("samrr-data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("history.jsonl"),
+        r#"{"at":0,"app_id":10,"name":"Lantern Keep","deed":"undone","changes":[]}"#,
+    )
+    .unwrap();
+
+    let printed = succeed(&steam, &["history"]);
+
+    assert!(
+        printed.ends_with("  Lantern Keep (10), undone\n"),
+        "{printed}"
+    );
+}
+
+#[test]
 fn a_change_that_cannot_be_written_down_is_still_made() {
     let steam = FakeSteam::new(&apps());
     let data = program(&steam).with_file_name("samrr-data");

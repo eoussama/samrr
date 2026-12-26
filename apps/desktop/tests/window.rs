@@ -2578,6 +2578,7 @@ fn says_how_many_players_have_an_achievement(cx: &mut TestAppContext) {
     samrr.click_label("Rarest first");
     let tops = [2, 0, 1].map(|place: usize| samrr.find(("achievement", place)).bounds().top());
     assert!(tops.is_sorted(), "{tops:?}");
+    assert!(samrr.hover("players"));
 
     // It is still known once something was stored, and there is no room for it everywhere.
     samrr.unlock(&[0]);
@@ -2586,6 +2587,24 @@ fn says_how_many_players_have_an_achievement(cx: &mut TestAppContext) {
     assert_eq!(players(&mut samrr), ["81.0%", "", "0.4%"]);
     samrr.resize(900., 540.);
     assert!(!samrr.is_there("players"));
+}
+
+#[gpui_kit::test]
+fn a_game_stays_open_when_nobody_can_say_how_many_players_have_it(cx: &mut TestAppContext) {
+    let steam = FakeSteam::with_options(&apps(), &["ends-at-percentages"]);
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+    samrr.open_game(KEEP);
+
+    // Another one is started for what is asked next.
+    samrr.unlock(&[0]);
+    samrr.press("ctrl-s");
+    samrr.wait_for_game(KEEP);
+
+    samrr.game(|game| {
+        assert_eq!(game.error(), None);
+        assert_eq!(game.change_count(), 0);
+        assert!(game.editor().unwrap().is_unlocked(0));
+    });
 }
 
 #[gpui_kit::test]
@@ -2711,4 +2730,35 @@ fn everything_has_its_place_in_every_language(cx: &mut TestAppContext) {
             &["surface", "language", "appearance-dark", "tip", "sponsor"],
         );
     }
+}
+
+#[gpui_kit::test]
+fn asks_and_tells_from_the_right_as_well(cx: &mut TestAppContext) {
+    let mut samrr = open_in(cx, "ar", FakeSteam::new(&apps()));
+    samrr.open_game(KEEP);
+    let file = samrr.computer.path().join("keep.json");
+
+    // What is asked before a date is lost, which breaks into lines word by word.
+    samrr.lock(&[1]);
+    samrr.press("ctrl-s");
+    samrr.let_time_pass();
+    let asked = samrr.find("alert-text").bounds();
+    let title = samrr.find("alert-title").bounds();
+    assert!(asked.size.height > px(30.), "{asked:?}");
+    assert_eq!(asked.right(), title.right());
+    samrr.click_label("إلغاء");
+    samrr.let_time_pass();
+    samrr.click("discard");
+
+    // And what is said in passing, at the side where nothing is stored.
+    samrr.click("more");
+    samrr.click_label("نسخ احتياطي…");
+    samrr.answer_new_file(Some(file));
+    samrr.wait_for_notifications(1);
+    samrr.let_time_pass();
+    let said = samrr.find("passing").bounds();
+    assert!(
+        said.left() > samrr.find("changes").bounds().right(),
+        "{said:?}"
+    );
 }

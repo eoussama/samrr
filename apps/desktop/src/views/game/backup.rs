@@ -1,7 +1,7 @@
 //! Files of where the player stands with the game: a backup, the way back there, and a table.
 
 use std::fmt::Display;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::NotificationType;
@@ -14,52 +14,57 @@ use super::view::GameView;
 use crate::helpers::{backup_error_text, date, day_of_today, documents, file_name, now, passing};
 use crate::language::{say, say_number, say_with};
 
-/// What is said when the system has no way to ask for a file.
-fn no_picker(error: &impl Display) -> String {
-    say_with("file.no_picker", &[("error", error)])
+/// The file that was chosen, or why the system has no way to ask for one. There is neither when
+/// the answer was never mind, or did not come because the window was closed.
+fn chosen_file<E>(
+    answer: Result<gpui_kit::Result<Option<PathBuf>>, E>,
+) -> Option<Result<PathBuf, String>> {
+    answer
+        .ok()?
+        .map_err(|error| say_with("file.no_picker", &[("error", &error)]))
+        .transpose()
 }
 
 impl GameView {
     /// Ask for a file, and keep where the player stands in Steam in it. What is still to be stored
     /// is not part of that.
     pub(super) fn back_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = &self.editor else {
-            return;
-        };
-
-        let backup = Backup::new(self.app.id, &self.app.name, editor.game(), now());
+        let backup = self
+            .editor
+            .as_ref()
+            .map(|editor| Backup::new(self.app.id, &self.app.name, editor.game(), now()));
         let name = file_name(
             &self.app.name,
             &format!("{} {}", say("backup.word"), day_of_today()),
             "json",
         );
 
-        Self::save_as(
-            &name,
-            move |path| backup.save(path),
-            backup_error_text,
-            window,
-            cx,
-        );
+        backup.map_or_default(|backup| {
+            Self::save_as(
+                &name,
+                move |path| backup.save(path),
+                backup_error_text,
+                window,
+                cx,
+            );
+        });
     }
 
     /// Ask for a file, and write the achievements and the statistics to it as a table, as they are
     /// in Steam.
     pub(super) fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = &self.editor else {
-            return;
-        };
-
-        let table = table(editor.game());
+        let table = self.editor.as_ref().map(|editor| table(editor.game()));
         let name = file_name(&self.app.name, &day_of_today(), "csv");
 
-        Self::save_as(
-            &name,
-            move |path| write_whole(path, table.as_bytes()),
-            |error| say_with("file.table_not_saved", &[("error", error)]),
-            window,
-            cx,
-        );
+        table.map_or_default(|table| {
+            Self::save_as(
+                &name,
+                move |path| write_whole(path, table.as_bytes()),
+                |error| say_with("file.table_not_saved", &[("error", error)]),
+                window,
+                cx,
+            );
+        });
     }
 
     /// Ask where to save something as a file, have `write` do it on a thread that may wait, and say
@@ -74,14 +79,13 @@ impl GameView {
         let chosen = cx.prompt_for_new_path(&documents(), Some(name));
 
         cx.spawn_in(window, async move |this, cx| {
-            // A window that is closed answers nothing, as does one that is told never mind.
-            let saved = match chosen.await.unwrap_or(Ok(None)) {
-                Ok(None) => return,
-                Ok(Some(path)) => blocking::unblock(move || write(&path).map(|()| path))
-                    .await
-                    .map_err(|error| why(&error)),
-                Err(error) => Err(no_picker(&error)),
+            let Some(chosen) = chosen_file(chosen.await) else {
+                return;
             };
+
+            let saved =
+                blocking::unblock(move || chosen.map(|path| write(&path).map(|()| path))).await;
+            let saved = saved.and_then(|saved| saved.map_err(|error| why(&error)));
 
             // Once the game is closed, there is nobody to tell.
             let _ = this.update_in(cx, |_, window, cx| {
@@ -111,15 +115,17 @@ impl GameView {
         });
 
         cx.spawn_in(window, async move |this, cx| {
-            let chosen = chosen.await.unwrap_or(Ok(None));
-            let backup = match chosen.map(|paths| paths.and_then(|paths| paths.into_iter().next()))
-            {
-                Ok(None) => return,
-                Ok(Some(path)) => blocking::unblock(move || Backup::open(&path, app_id))
-                    .await
-                    .map_err(|error| backup_error_text(&error)),
-                Err(error) => Err(no_picker(&error)),
+            let answer = chosen
+                .await
+                .map(|chosen| chosen.map(|paths| paths.and_then(|paths| paths.into_iter().next())));
+            let Some(chosen) = chosen_file(answer) else {
+                return;
             };
+
+            let backup =
+                blocking::unblock(move || chosen.map(|path| Backup::open(&path, app_id))).await;
+            let backup =
+                backup.and_then(|backup| backup.map_err(|error| backup_error_text(&error)));
 
             // Once the game is closed, there is nothing to change.
             let _ = this.update_in(cx, |this, window, cx| {
@@ -179,6 +185,20 @@ fn restored_text(restored: Restored, day: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_when_the_system_has_no_way_to_choose_a_file() {
+        let answer = |answer| chosen_file::<()>(Ok(answer));
+        let error = std::io::Error::other("there is no portal");
+
+        assert_eq!(
+            answer(Err(error.into())),
+            Some(Err("No file can be chosen: there is no portal".to_owned())),
+        );
+        assert_eq!(answer(Ok(Some("there".into()))), Some(Ok("there".into())));
+        assert_eq!(answer(Ok(None)), None);
+        assert_eq!(chosen_file(Err(())), None);
+    }
 
     #[test]
     fn says_what_came_of_going_back() {

@@ -169,7 +169,6 @@ impl GameView {
                     )
                     .child(
                         spoken(("stat-note", place), note)
-                            .test_support()
                             .text_xs()
                             .truncate()
                             .text_color(color),

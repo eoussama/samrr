@@ -165,9 +165,10 @@ impl Render for InfoView {
             )
         };
 
-        let lines = self.lines().into_iter().map(|(about, text)| {
-            row(about).child(long(about, text).test_support().flex_1().min_w_0())
-        });
+        let lines = self
+            .lines()
+            .into_iter()
+            .map(|(about, text)| row(about).child(long(about, text).flex_1().min_w_0()));
         let lines: Vec<_> = lines.collect();
         // As many as most games have, so that little moves once they are there.
         let coming = self.details.is_none().then(|| {
@@ -189,7 +190,6 @@ impl Render for InfoView {
 
             Some(
                 long("info-failure", format!("{}.", error_title(error.kind)))
-                    .test_support()
                     .text_sm()
                     .text_color(cx.theme().danger),
             )

@@ -658,7 +658,7 @@ impl LibraryView {
             .border_color(cx.theme().border)
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(spoken("library-count", text).test_support())
+            .child(spoken("library-count", text))
             .when_some(warning, |this, (text, warning)| {
                 this.child(
                     h_flex()
@@ -678,7 +678,7 @@ impl LibraryView {
                 let text = say("library.playing");
 
                 this.child(div().flex_1())
-                    .child(spoken("playing-note", text).test_support())
+                    .child(spoken("playing-note", text))
             })
     }
 
