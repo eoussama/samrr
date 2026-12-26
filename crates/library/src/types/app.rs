@@ -33,8 +33,8 @@ pub struct App {
     /// The wide picture that stands for it.
     pub artwork: Artwork,
 
-    /// Whether it may have achievements or statistics. It has none when Steam says so, or when it
-    /// has no name and the client keeps nothing that it defines.
+    /// Whether it may have achievements or statistics. It has none when Steam says so or has no
+    /// name for it, and the client keeps nothing that it defines.
     pub manageable: bool,
 
     /// What tells it from another app of the same name, when the library has one.

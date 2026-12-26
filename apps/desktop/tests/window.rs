@@ -127,16 +127,13 @@ fn an_answer_that_comes_too_late_opens_nothing(cx: &mut TestAppContext) {
 
     // The answer cannot come before the search is given up again.
     samrr.write("999");
+    let before = samrr.started();
     samrr.act(|window, cx| {
         window.press("enter", cx);
         window.press("escape", cx);
     });
-    assert!(
-        samrr
-            .main
-            .read_with(samrr.cx, |main, cx| { main.library().read(cx).is_asking() })
-    );
     samrr.wait_until(|main, cx| !main.library().read(cx).is_asking());
+    assert_eq!(samrr.started(), before + 1);
 
     assert!(!samrr.is_a_game_open());
     assert_eq!(
@@ -1123,7 +1120,8 @@ fn a_folder_that_cannot_be_used_leaves_everything_where_it_is(cx: &mut TestAppCo
     samrr.answer_folder(Some(gone));
     samrr.wait_until_moved();
 
-    assert!(samrr.is_there("files-problem"));
+    let problem = samrr.text("files-problem");
+    assert!(problem.starts_with("Nothing was moved: "), "{problem}");
     samrr.click_label("Dark");
     assert!(samrr.read("app/samrr-data/settings.json").contains("dark"));
 }

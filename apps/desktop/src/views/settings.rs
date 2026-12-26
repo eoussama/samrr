@@ -349,11 +349,9 @@ impl SettingsView {
             .py_2p5()
             .text_xs()
             .children(wrong.map(|wrong| {
-                div()
-                    .id("files-problem")
+                spoken("files-problem", wrong)
                     .test_support()
                     .text_color(theme.danger)
-                    .child(wrong)
             }))
             .child(
                 h_flex()
