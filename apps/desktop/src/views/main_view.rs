@@ -35,6 +35,9 @@ use crate::services::{DecodedPictures, Files, Settings, Updates, apply_appearanc
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
 
+/// Whether the bar says whose window it is. On a Mac the menu at the top of the screen does.
+const HAS_NAME: bool = !cfg!(target_os = "macos");
+
 /// Where a newer Samrr is to be had.
 pub(super) const DOWNLOAD: &str = "https://to.ouss.es/samrr/download";
 
@@ -148,7 +151,10 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.stop_switching(window, cx);
+        if self.switching {
+            self.stop_switching(window, cx);
+        }
+
         self.ask_to_open(app.clone(), window, cx);
     }
 
@@ -294,8 +300,9 @@ impl MainView {
             })
         });
         self.library
-            .update(cx, |library, cx| library.set_open(app_id, cx));
-        self.stop_switching(window, cx);
+            .update(cx, |library, cx| library.set_open(app_id, window, cx));
+        self.switching = false;
+        cx.notify();
 
         if self.game.is_none() {
             self.library.read(cx).search_focus(cx).focus(window, cx);
@@ -315,11 +322,11 @@ impl MainView {
         cx.notify();
     }
 
-    /// Put the library away, for it to be whole the next time.
+    /// Put the library behind the name of the game away, for it to be whole the next time.
     fn stop_switching(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.switching = false;
         self.library
-            .update(cx, |library, cx| library.clear_search(window, cx));
+            .update(cx, |library, cx| library.clear_menu(window, cx));
         cx.notify();
     }
 
@@ -335,8 +342,10 @@ impl MainView {
             None => (
                 h_flex()
                     .gap_2()
-                    .child(logo(px(20.)))
-                    .child(div().text_sm().font_medium().child("Samrr"))
+                    .when(HAS_NAME, |bar| {
+                        bar.child(logo(px(20.)))
+                            .child(spoken("app-name", "Samrr").text_sm().font_medium())
+                    })
                     .into_any_element(),
                 // That of a game that is open is among what can be done with it.
                 button("history")

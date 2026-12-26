@@ -123,12 +123,20 @@ pub struct LibraryView {
     /// The place among those shown that the arrow keys went to, when they were used.
     went_to: Option<usize>,
 
+    /// The app that was at that place of the page when a game was opened from it.
+    left_at: Option<u32>,
+
     pub(super) grid_scroll: UniformListScrollHandle,
 
     /// Why some apps may be missing, when they may be.
     warning: Option<SharedString>,
 
-    search: Entity<InputState>,
+    /// The field that searches the page, which stays as it is while a game is open.
+    page_search: Entity<InputState>,
+
+    /// The one behind the name of the game that is open, which is empty each time.
+    menu_search: Entity<InputState>,
+
     list: Entity<ListState<LibraryDelegate>>,
 
     /// Whether Steam is asked about an app that is looked for by its number.
@@ -146,16 +154,19 @@ impl LibraryView {
     /// Ask Steam for the library.
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let pictures = Pictures::global(cx);
-        let search = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(say("library.search"))
-                .clean_on_escape()
+        let [page_search, menu_search] = [(); 2].map(|()| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(say("library.search"))
+                    .clean_on_escape()
+            })
         });
         let delegate = LibraryDelegate::new(cx.weak_entity());
         let list = cx.new(|cx| ListState::new(delegate, window, cx));
 
         let subscriptions = vec![
-            cx.subscribe_in(&search, window, Self::on_search),
+            cx.subscribe_in(&page_search, window, Self::on_search),
+            cx.subscribe_in(&menu_search, window, Self::on_search),
             cx.subscribe(&list, |this, _, event, cx| {
                 if let ListEvent::Confirm(index) = event {
                     this.open(index.row, cx);
@@ -163,9 +174,11 @@ impl LibraryView {
             }),
             cx.observe(&pictures, |_, _, cx| cx.notify()),
             when_spoken(window, cx, |this, window, cx| {
-                this.search.update(cx, |search, cx| {
-                    search.set_placeholder(say("library.search"), window, cx);
-                });
+                for search in [&this.page_search, &this.menu_search] {
+                    search.update(cx, |search, cx| {
+                        search.set_placeholder(say("library.search"), window, cx);
+                    });
+                }
             }),
         ];
 
@@ -178,9 +191,11 @@ impl LibraryView {
             found: Found::default(),
             open: None,
             went_to: None,
+            left_at: None,
             grid_scroll: UniformListScrollHandle::new(),
             warning: None,
-            search,
+            page_search,
+            menu_search,
             list,
             is_asking: false,
             not_found: None,
@@ -293,10 +308,25 @@ impl LibraryView {
     }
 
     /// Mark the app that is open. The library is behind its name from then on, and over the
-    /// whole window when there is none.
-    pub(crate) fn set_open(&mut self, app_id: Option<u32>, cx: &mut Context<Self>) {
+    /// whole window when there is none, the way it was left.
+    pub(crate) fn set_open(
+        &mut self,
+        app_id: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.layout() == Layout::Page {
+            self.left_at = self.went_to.and_then(|place| Some(self.app(place)?.id));
+        }
+
         self.open = app_id;
-        cx.notify();
+        self.clear_menu(window, cx);
+
+        if self.layout() == Layout::Page {
+            let left_at = self.left_at;
+
+            self.went_to = self.shown().iter().position(|app| Some(app.id) == left_at);
+        }
     }
 
     /// Where the library is.
@@ -308,18 +338,31 @@ impl LibraryView {
         }
     }
 
-    /// What has the focus while the library is searched.
-    pub(crate) fn search_focus(&self, cx: &gpui_kit::App) -> FocusHandle {
-        self.search.read(cx).focus_handle(cx)
+    /// The field that searches the library where it is.
+    fn search(&self) -> &Entity<InputState> {
+        match self.layout() {
+            Layout::Page => &self.page_search,
+            Layout::Menu => &self.menu_search,
+        }
     }
 
-    /// Search for nothing any more, once what was looked for is found or given up.
-    pub(crate) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.search
+    /// What has the focus while the library is searched.
+    pub(crate) fn search_focus(&self, cx: &gpui_kit::App) -> FocusHandle {
+        self.search().read(cx).focus_handle(cx)
+    }
+
+    /// Search for nothing any more behind the name of a game, once what was looked for there is
+    /// found or given up.
+    pub(crate) fn clear_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_search
             .update(cx, |search, cx| search.set_value("", window, cx));
-        self.query.clear();
+        self.search_again(cx);
+    }
+
+    /// Search for what is in the field.
+    fn search_again(&mut self, cx: &mut Context<Self>) {
+        self.query = self.search().read(cx).value().to_string();
         self.find(cx);
-        self.grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
     /// Find the apps that are searched for, of those that are to be shown.
@@ -339,7 +382,7 @@ impl LibraryView {
     /// Search as it is typed, and open the app that is marked on Enter, or the first.
     fn on_search(
         &mut self,
-        search: &Entity<InputState>,
+        _: &Entity<InputState>,
         event: &InputEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -351,8 +394,7 @@ impl LibraryView {
                 self.look_for(app_id, window, cx);
             }
         } else if let InputEvent::Change = event {
-            self.query = search.read(cx).value().to_string();
-            self.find(cx);
+            self.search_again(cx);
         }
     }
 
@@ -371,8 +413,10 @@ impl LibraryView {
         self.list.update(cx, |list, cx| {
             list.scroll_to_item(IndexPath::new(place), ScrollStrategy::Nearest, window, cx);
         });
-        self.grid_scroll
-            .scroll_to_item(place / columns, ScrollStrategy::Nearest);
+        if self.layout() == Layout::Page {
+            self.grid_scroll
+                .scroll_to_item(place / columns, ScrollStrategy::Nearest);
+        }
         cx.notify();
     }
 
@@ -615,7 +659,7 @@ impl LibraryView {
             .border_b_1()
             .border_color(cx.theme().border);
         let search = search_field(
-            &self.search,
+            self.search(),
             "search-library",
             say("library.search.about"),
             cx,

@@ -522,7 +522,69 @@ fn goes_back_to_the_library(cx: &mut TestAppContext) {
 
     samrr.press(BACK);
     assert!(!samrr.is_a_game_open());
+}
+
+#[gpui_kit::test]
+fn what_was_searched_for_is_still_there_after_a_game(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.write("tide");
+    samrr.click(("app", TIDE));
+    samrr.wait_for_game(TIDE);
+
+    samrr.click("back");
+    assert_eq!(samrr.shown(), ["Tidebreaker"]);
+    assert_eq!(samrr.find("search-library").value(), Some("tide"));
+
+    // What is searched for behind the name of a game is of no matter to it.
+    samrr.open_game(TIDE);
+    samrr.press("ctrl-k");
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+    samrr.write("lantern");
+    samrr.press("enter");
+    samrr.wait_for_game(KEEP);
+    samrr.press(BACK);
+    assert_eq!(samrr.shown(), ["Tidebreaker"]);
+
+    // Whoever goes on writing goes on where they were.
+    samrr.write("b");
+    assert_eq!(samrr.find("search-library").value(), Some("tideb"));
+    samrr.press("escape");
+    assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+}
+
+#[gpui_kit::test]
+fn the_library_is_where_it_was_after_a_game(cx: &mut TestAppContext) {
+    let games = (1..=80).map(|id| {
+        FakeApp::game(id, &format!("Game {id:02}"))
+            .with_achievement(FakeAchievement::new("A", "One", ""))
+    });
+    let steam = FakeSteam::new(&games.collect::<Vec<_>>());
+    let mut samrr = Samrr::open_on(cx, steam, computer());
+
+    for _ in 0..12 {
+        samrr.press("down");
+    }
+    samrr.press("enter");
+    samrr.wait_until(|main, cx| main.game().is_some_and(|game| !game.read(cx).is_busy()));
+    let app_id = samrr.game(|game| game.app().id);
+    assert!(app_id > 40, "{app_id}");
+
+    // Going through the menu does not move it either.
+    samrr.press("ctrl-k");
+    samrr.press("down");
+    samrr.press("escape");
+    samrr.click("back");
+
+    assert!(is_marked(&mut samrr, app_id));
+    assert!(samrr.is_there(("app", app_id - 1)));
+    assert!(!samrr.is_there(("app", 1_u32)));
+}
+
+#[gpui_kit::test]
+fn the_bar_says_whose_window_it_is_where_nothing_else_does(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+
+    assert_eq!(samrr.is_there("app-name"), !cfg!(target_os = "macos"));
 }
 
 #[gpui_kit::test]
