@@ -79,19 +79,21 @@ fn table_in(game: &Game, zone: &TimeZone) -> String {
     format!("{MARK}{}\r\n", lines.join("\r\n"))
 }
 
-/// A text of the game as a value.
+/// A text of the game as a value. What cannot be seen in it is left out.
 ///
 /// A table program takes one that begins with certain signs for something to work out, which would
-/// let a game make it do things. With an apostrophe before it, it is a text. What cannot be seen is
-/// left out first, as such a sign could come after it.
+/// let a game make it do things. With an apostrophe before it, it is a text. Where commas are for
+/// fractions, such a program begins a new value at each semicolon too.
 fn text(text: &str) -> String {
     let text = text.replace(|letter: char| letter.is_control() && letter != '\n', "");
-    let guard = if text.starts_with(['=', '+', '-', '@']) {
-        "'"
-    } else {
-        ""
-    };
-    let text = format!("{guard}{text}");
+    let parts = text.split(';').map(|part| {
+        if part.trim_start().starts_with(['=', '+', '-', '@']) {
+            format!("'{part}")
+        } else {
+            part.to_owned()
+        }
+    });
+    let text = parts.collect::<Vec<_>>().join(";");
 
     if text.contains([',', '"', '\n']) {
         format!("\"{}\"", text.replace('"', "\"\""))
@@ -167,6 +169,7 @@ mod tests {
         }
 
         assert_eq!(text("\u{1}\t=A1\r"), "'=A1");
+        assert_eq!(text("x;=A1; -2;y"), "x;'=A1;' -2;y");
         assert_eq!(text("two\nlines"), "\"two\nlines\"");
         assert_eq!(text("A-1"), "A-1");
     }
