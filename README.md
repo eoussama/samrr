@@ -4,7 +4,7 @@
 
 <h1 align="center">Samrr</h1>
 <p align="center">Steam Achievement Manager Rust Rewrite: manage the achievements and statistics of your Steam games, on Windows, Linux and macOS.</p>
-<p align="center"><a href="https://samrr.ouss.es">samrr.ouss.es</a>, made by <a href="https://ouss.es">Oussama Essamadi</a></p>
+<p align="center"><a href="https://to.ouss.es/samrr/live">samrr.ouss.es</a>, made by <a href="https://ouss.es">Oussama Essamadi</a></p>
 
 <p align="center">
     <img src="https://img.shields.io/github/v/tag/eoussama/samrr" alt="Latest tag" />
@@ -37,7 +37,7 @@ Samrr is not affiliated with Valve. Steam is a trademark of Valve Corporation. T
 
 ## Installation
 
-Get the package for your system from the [latest release](https://github.com/eoussama/samrr/releases/latest). Steam has to be running, with your account signed in.
+Get the package for your system from the [latest release](https://to.ouss.es/samrr/download). Steam has to be running, with your account signed in.
 
 | System  | Package                | How                                                                                         |
 | ------- | ---------------------- | ------------------------------------------------------------------------------------------- |
@@ -124,7 +124,7 @@ cargo run -p samrr
 | `cargo xtask build`   | Build the release                                                                       |
 | `cargo xtask check`   | Run all of the above but the first, in order                                            |
 | `cargo xtask package` | Put together what a release hands out, with [`cargo-about`](https://crates.io/crates/cargo-about) |
-| `cargo xtask website` | Put together [the website](https://samrr.ouss.es), in `dist/website`                      |
+| `cargo xtask website` | Put together [the website](https://to.ouss.es/samrr/live), in `dist/website`                      |
 
 To try the window on made-up games:
 

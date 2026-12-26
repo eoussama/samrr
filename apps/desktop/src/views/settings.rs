@@ -521,7 +521,7 @@ fn render_about(cx: &App) -> impl IntoElement {
                             "sponsor",
                             "Sponsor on GitHub",
                             IconName::Heart,
-                            "https://github.com/sponsors/eoussama",
+                            "https://to.ouss.es/sponsor",
                         )),
                 ),
         ),

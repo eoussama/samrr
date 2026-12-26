@@ -1262,7 +1262,7 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
     for (link, address) in [
         ("author", "https://ouss.es"),
         ("tip", "https://to.ouss.es/tip"),
-        ("sponsor", "https://github.com/sponsors/eoussama"),
+        ("sponsor", "https://to.ouss.es/sponsor"),
     ] {
         samrr.click(link);
         assert_eq!(samrr.opened().as_deref(), Some(address));
