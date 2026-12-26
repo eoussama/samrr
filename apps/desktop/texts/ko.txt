@@ -281,6 +281,7 @@ settings.system = 시스템
 settings.light = 밝게
 settings.dark = 어둡게
 settings.language = 언어
+settings.language.system = 시스템({language})
 settings.files = 파일
 settings.files.text = Samrr의 설정, 기록, 내려받은 이미지를 보관하는 곳입니다.
 settings.program = Samrr와 같은 곳

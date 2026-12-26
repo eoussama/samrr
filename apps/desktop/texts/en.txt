@@ -321,6 +321,7 @@ settings.system = System
 settings.light = Light
 settings.dark = Dark
 settings.language = Language
+settings.language.system = System ({language})
 settings.files = Files
 settings.files.text = Where Samrr keeps its settings, its history and the pictures it downloads.
 settings.program = Beside Samrr

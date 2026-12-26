@@ -7,8 +7,8 @@ mod twins;
 
 pub(crate) use elements::{
     Clickable, OVER_PADDING, Question, answers, app_picture, artwork_height, bone, button,
-    choice_button, logo, long, menu_row, notice, open_over, passing, picture_frame, search_field,
-    show_in_steam, spoken, text_bone, told,
+    choice_button, logo, long, menu_row, named_choice_button, notice, open_over, passing,
+    picture_frame, search_field, show_in_steam, spoken, text_bone, told,
 };
 pub(crate) use files::{chosen_path, documents, file_name};
 pub(crate) use text::{

@@ -2789,9 +2789,21 @@ fn speaks_the_language_of_the_system_until_another_is_chosen(cx: &mut TestAppCon
     samrr.click("settings");
     samrr.let_time_pass();
 
+    // It has a line of its own, which says which one that of the system is.
+    assert_eq!(
+        samrr.find("language").label(),
+        Some("Langue: Système (Français)")
+    );
+    let below = |samrr: &mut Samrr, one: &'static str, other: &'static str| {
+        samrr.find(one).bounds().top() >= samrr.find(other).bounds().bottom()
+    };
+    assert!(below(&mut samrr, "language", "appearance-dark"));
+    assert!(below(&mut samrr, "place-program", "language"));
+
     samrr.click("language");
     samrr.click_label("Deutsch");
     samrr.let_time_pass();
+    assert_eq!(samrr.find("language").label(), Some("Sprache: Deutsch"));
     assert_eq!(samrr.text("dialog-title"), "Einstellungen");
     assert_eq!(samrr.text("library-count"), "2 von 4 Apps");
     assert!(

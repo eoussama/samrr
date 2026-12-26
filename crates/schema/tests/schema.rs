@@ -1,7 +1,9 @@
 //! What is read from a schema, in the newer and the older way of writing one.
 
 use samrr_keyvalues::{ParseError, Section, Value, write_binary};
-use samrr_schema::{GameSchema, Limits, Permission, SchemaError, StatKind, read_schema};
+use samrr_schema::{
+    GameSchema, Limits, Permission, SchemaError, StatKind, count_achievements, read_schema,
+};
 
 /// The bytes of a schema whose game holds `stats`.
 fn schema(stats: Section) -> Vec<u8> {
@@ -361,4 +363,49 @@ fn a_name_that_starts_with_a_number_sign_is_a_name() {
 
     // One that was never filled in is told by the id.
     assert_eq!(read_name("#ACH_1_NAME"), "ACH");
+}
+
+#[test]
+fn counts_the_achievements_that_are_unlocked() {
+    let named = |bits: std::ops::Range<u32>| {
+        let mut all = Section::new();
+        for bit in bits {
+            let name = format!("ACH_{bit}");
+            all.push(bit.to_string(), Section::new().with("name", name.as_str()));
+        }
+        // One without an id is none.
+        all.with("31", Section::new())
+    };
+    let run = |bits| Section::new().with("type", "4").with("bits", bits);
+    let schema = schema(
+        Section::new()
+            .with("1", run(named(0..3)))
+            .with(
+                "2",
+                run(named(0..2).with("31", Section::new().with("name", "LAST"))),
+            )
+            .with("3", run(named(0..4)))
+            .with("4", Section::new().with("type", "1").with("name", "STEPS")),
+    );
+    let number = |data: i32| Section::new().with("data", data);
+    let player = |cache: Section| write_binary(&Section::new().with("cache", cache));
+    let count = |player: &[u8]| count_achievements(&schema, player, 480);
+
+    // The last bit of a number is the one that makes it less than nothing. Nothing is said of the
+    // third run, and the fourth is no run.
+    let stands = Section::new()
+        .with("crc", 7)
+        .with("1", number(0b101))
+        .with("2", number(i32::MIN | 0b10))
+        .with("4", number(0b1111));
+    assert_eq!(count(&player(stands)), Ok((4, 10)));
+    assert_eq!(count(&player(Section::new())), Ok((0, 10)));
+
+    assert!(count(b"\0cut").is_err());
+    assert!(count_achievements(b"\0cut", &player(Section::new()), 480).is_err());
+    let other = SchemaError::MissingGame { app_id: 481 };
+    let none = count_achievements(&schema, &player(Section::new()), 481);
+    assert_eq!(none, Err(other));
+    let missing = SchemaError::MissingGame { app_id: 480 };
+    assert_eq!(count(&write_binary(&Section::new())), Err(missing));
 }

@@ -369,6 +369,7 @@ settings.system = النظام
 settings.light = فاتح
 settings.dark = داكن
 settings.language = اللغة
+settings.language.system = النظام ({language})
 settings.files = الملفات
 settings.files.text = أين يحفظ Samrr إعداداته وسجله والصور التي ينزّلها.
 settings.program = بجانب Samrr

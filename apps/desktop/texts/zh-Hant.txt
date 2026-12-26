@@ -281,6 +281,7 @@ settings.system = 跟隨系統
 settings.light = 淺色
 settings.dark = 深色
 settings.language = 語言
+settings.language.system = 跟隨系統（{language}）
 settings.files = 檔案
 settings.files.text = Samrr 存放設定、歷史紀錄和所下載圖片的位置。
 settings.program = 在 Samrr 旁邊

@@ -71,6 +71,16 @@ impl SteamInstall {
             .join(format!("UserGameStatsSchema_{app_id}.bin"))
     }
 
+    /// Where one account stands with an app, as far as this computer knows. It is there once the
+    /// app was started here, or somebody asked for its statistics.
+    #[must_use]
+    pub fn player_stats(&self, account_id: u32, app_id: u32) -> PathBuf {
+        self.root
+            .join("appcache")
+            .join("stats")
+            .join(format!("UserGameStats_{account_id}_{app_id}.bin"))
+    }
+
     /// The artwork the client keeps to show its library.
     #[must_use]
     pub fn library_cache(&self) -> PathBuf {
@@ -95,6 +105,14 @@ impl SteamInstall {
         self.config_of(account_id)
             .join("librarycache")
             .join("achievement_progress.json")
+    }
+
+    /// What the client showed one account of an app in its library, the last time it did.
+    #[must_use]
+    pub fn library_page(&self, account_id: u32, app_id: u32) -> PathBuf {
+        self.config_of(account_id)
+            .join("librarycache")
+            .join(format!("{app_id}.json"))
     }
 
     /// The folder of what the client remembers of one account.

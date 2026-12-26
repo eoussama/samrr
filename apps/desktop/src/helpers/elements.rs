@@ -188,15 +188,30 @@ pub(crate) fn choice_button<T: Copy + PartialEq + 'static, V: 'static>(
     choose: fn(&mut V, T, &mut Context<V>),
     cx: &mut Context<V>,
 ) -> impl IntoElement {
-    let view = cx.entity();
     let name = choices
         .iter()
         .find(|(choice, _)| *choice == chosen)
         .map_or("", |(_, name)| say(name));
 
+    named_choice_button(id, about, name, choices, chosen, choose, cx)
+}
+
+/// The same with something else on the button than what the choice is called.
+pub(crate) fn named_choice_button<T: Copy + PartialEq + 'static, V: 'static>(
+    id: &'static str,
+    about: &'static str,
+    name: impl Into<SharedString>,
+    choices: &'static [(T, &'static str)],
+    chosen: T,
+    choose: fn(&mut V, T, &mut Context<V>),
+    cx: &mut Context<V>,
+) -> impl IntoElement {
+    let view = cx.entity();
+    let name = name.into();
+
     button(id)
         .outline()
-        .label(name)
+        .label(name.clone())
         .tooltip(about)
         .accessibility_label(format!("{about}: {name}"))
         .dropdown_caret(true)

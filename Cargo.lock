@@ -6497,7 +6497,7 @@ dependencies = [
 
 [[package]]
 name = "samrr"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "blocking",
@@ -6524,7 +6524,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-core",
  "samrr-fake-steam",
@@ -6540,7 +6540,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-backup"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-core",
  "samrr-storage",
@@ -6552,7 +6552,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "jiff 1.1.1",
@@ -6572,7 +6572,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -6580,7 +6580,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-demo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "image",
  "samrr-fake-steam",
@@ -6592,7 +6592,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-export"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "jiff 1.1.1",
  "samrr-core",
@@ -6600,7 +6600,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-fake-steam"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "samrr-keyvalues",
@@ -6610,7 +6610,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-history"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-core",
  "serde",
@@ -6620,14 +6620,14 @@ dependencies = [
 
 [[package]]
 name = "samrr-keyvalues"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "samrr-library"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-fake-steam",
  "samrr-keyvalues",
@@ -6641,7 +6641,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-locate"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "tempfile",
  "thiserror 2.0.24",
@@ -6650,7 +6650,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-pictures"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-web",
  "tempfile",
@@ -6659,7 +6659,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-schema"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-keyvalues",
  "thiserror 2.0.24",
@@ -6667,7 +6667,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-steam"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "libloading 0.9.1",
  "samrr-fake-steam",
@@ -6676,7 +6676,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-storage"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -6687,7 +6687,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-updates"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "samrr-web",
  "serde",
@@ -6697,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "samrr-web"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "thiserror 2.0.24",
  "ureq",
@@ -9173,7 +9173,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
  "tempfile",

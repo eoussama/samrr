@@ -11,7 +11,7 @@ use super::activity::Activities;
 
 /// The number of every app that is installed, that the account did something with, or that the client keeps a picture of, as it does for its library. A file that is missing or
 /// damaged adds nothing.
-pub(crate) fn known_apps(install: &SteamInstall, activities: &Activities) -> BTreeSet<u32> {
+pub(crate) fn known_apps(install: &SteamInstall, activities: &Activities<'_>) -> BTreeSet<u32> {
     let mut apps = pictured_apps(&install.library_cache());
     apps.extend(activities.apps());
 

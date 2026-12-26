@@ -304,6 +304,7 @@ settings.system = System
 settings.light = Hell
 settings.dark = Dunkel
 settings.language = Sprache
+settings.language.system = System ({language})
 settings.files = Dateien
 settings.files.text = Wo Samrr seine Einstellungen, seinen Verlauf und geladene Bilder ablegt.
 settings.program = Neben Samrr

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use samrr_fake_steam::{
     ACCOUNT_ID, AppInfoVersion, FakeAchievement, FakeApp, FakeDetails, FakeSteam, app_info_file,
-    app_info_parts, schema_file,
+    app_info_parts, player_file, schema_file,
 };
 use samrr_keyvalues::{Section, Value, write_binary};
 use samrr_library::{
@@ -754,6 +754,64 @@ fn says_what_was_played_and_how_much_of_it_is_unlocked() {
 
     let asked = describe_app(&library(&steam, &account), 10).unwrap();
     assert_eq!(asked.activity, keep);
+}
+
+#[test]
+fn finds_the_progress_that_the_client_never_asked_its_servers_for() {
+    let game =
+        |unlocked: usize| {
+            let ids = ["A", "B", "C"];
+            let locked = ids.map(|id| FakeAchievement::new(id, id, ""));
+            let achievements = locked.into_iter().enumerate().map(|(place, it)| {
+                if place < unlocked { it.unlocked(1) } else { it }
+            });
+
+            achievements.fold(FakeApp::game(10, "Lantern Keep"), FakeApp::with_achievement)
+        };
+    let steam = FakeSteam::new(&[game(0)]);
+    let install = steam.install();
+    let account = owner(&[10]);
+    let activity = || list_apps(&library(&steam, &account)).apps[0].activity;
+    assert_eq!(activity(), Activity::default());
+
+    // The page of the game in the library says it, among much else.
+    let page = install.library_page(ACCOUNT_ID, 10);
+    write(
+        &page,
+        r#"[["usernews", { "version": 1, "data": [] }], "what",
+            ["workshop", { "data": { "nAchieved": 9, "nTotal": 9 } }],
+            ["achievements", { "version": 2, "data": { "nAchieved": 1, "nTotal": 3, "vecHighlight": [] } }]]"#,
+    );
+    assert_eq!(activity().progress, Progress::new(1, 3));
+    assert_eq!(activity().progress_at, None);
+
+    // What the game stored here is surer, and it is known when that was.
+    let stats = install.player_stats(ACCOUNT_ID, 10);
+    write(&stats, player_file(&game(2)));
+    assert_eq!(activity().progress, Progress::new(2, 3));
+    let at = activity().progress_at.unwrap();
+    assert!(at > 1_700_000_000);
+
+    // What the servers said counts when it was said since then.
+    let said = |time: u64| {
+        write(
+            &install.achievement_progress(ACCOUNT_ID),
+            format!(
+                r#"{{ "mapCache": [[10, {{ "unlocked": 3, "total": 3, "cache_time": {time} }}]] }}"#
+            ),
+        );
+    };
+    said(at - 1);
+    assert_eq!(activity().progress, Progress::new(2, 3));
+    said(at);
+    assert_eq!(activity().progress, Progress::new(3, 3));
+
+    // A damaged file says nothing.
+    write(&install.achievement_progress(ACCOUNT_ID), "");
+    write(&stats, "cut");
+    assert_eq!(activity().progress, Progress::new(1, 3));
+    write(&page, "[[");
+    assert_eq!(activity().progress, None);
 }
 
 #[test]

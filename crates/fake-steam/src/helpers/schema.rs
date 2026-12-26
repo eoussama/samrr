@@ -26,6 +26,22 @@ pub fn schema_file(app: &FakeApp) -> Vec<u8> {
     write_binary(&Section::new().with(app.id.to_string(), game))
 }
 
+/// The bytes of where the player stands with an app, as the client caches them.
+#[must_use]
+pub fn player_file(app: &FakeApp) -> Vec<u8> {
+    let mut cache = Section::new().with("crc", 7).with("PendingChanges", 0);
+
+    for (index, achievements) in app.achievements.chunks(32).enumerate() {
+        let bits = (0..).zip(achievements);
+        let unlocked = bits.filter(|(_, it)| it.unlocked_at.is_some());
+        let data = unlocked.fold(0, |data, (bit, _)| data | 1 << bit);
+
+        cache.push((index + 1).to_string(), Section::new().with("data", data));
+    }
+
+    write_binary(&Section::new().with("cache", cache))
+}
+
 /// The node of up to 32 achievements.
 fn achievements_node(achievements: &[FakeAchievement]) -> Section {
     let mut bits = Section::new();

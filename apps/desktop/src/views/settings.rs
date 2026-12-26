@@ -24,9 +24,9 @@ use samrr_storage::Place;
 use super::disclaimer::DISCLAIMER;
 use super::main_view::DOWNLOAD;
 use crate::helpers::{
-    Clickable as _, button, choice_button, chosen_path, logo, long, open_over, spoken,
+    Clickable as _, button, chosen_path, logo, long, named_choice_button, open_over, spoken,
 };
-use crate::language::{Language, h_flex, say, say_with};
+use crate::language::{Language, h_flex, say, say_with, spoken_language};
 use crate::services::{
     Appearance, Files, Settings, Updates, VERSION, apply_appearance, apply_language,
 };
@@ -201,27 +201,37 @@ impl SettingsView {
                 .test_support()
         });
 
-        let language = choice_button(
-            "language",
-            say("settings.language"),
-            &LANGUAGES,
-            Settings::get(cx).language,
-            |_: &mut Self, language, cx| {
-                Settings::update(cx, |settings| settings.language = language);
-                apply_language(cx);
-            },
-            cx,
-        );
-
         v_flex()
-            .gap_3()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(div().font_semibold().child(say("settings.appearance")))
-                    .child(language),
-            )
+            .gap_2()
+            .child(div().font_semibold().child(say("settings.appearance")))
             .child(h_flex().gap_3().children(cards))
+    }
+
+    /// The language of the window. That of the system is named, for it to be known which it is.
+    fn render_language(cx: &mut Context<Self>) -> impl IntoElement {
+        let chosen = Settings::get(cx).language;
+        let spoken = spoken_language().name();
+        let name = if chosen.is_none() {
+            say_with("settings.language.system", &[("language", &spoken)])
+        } else {
+            spoken.to_owned()
+        };
+
+        h_flex()
+            .justify_between()
+            .child(div().font_semibold().child(say("settings.language")))
+            .child(named_choice_button(
+                "language",
+                say("settings.language"),
+                name,
+                &LANGUAGES,
+                chosen,
+                |_: &mut Self, language, cx| {
+                    Settings::update(cx, |settings| settings.language = language);
+                    apply_language(cx);
+                },
+                cx,
+            ))
     }
 
     /// Where everything is kept, and where else it can be.
@@ -387,9 +397,9 @@ impl Render for SettingsView {
         v_flex()
             .id("settings-view")
             .text_start(cx)
-            .pt_2()
-            .gap_6()
+            .gap_4()
             .child(Self::render_appearance(cx))
+            .child(Self::render_language(cx))
             .child(self.render_places(cx))
             .child(render_about(cx))
     }
@@ -649,7 +659,7 @@ fn group(cx: &App) -> Div {
 /// A part of the settings, under its name.
 fn section(name: &'static str, explanation: Option<&'static str>, cx: &App) -> Div {
     v_flex()
-        .gap_3()
+        .gap_2()
         .child(
             v_flex()
                 .child(div().font_semibold().child(name))

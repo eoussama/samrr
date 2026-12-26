@@ -9,7 +9,7 @@ use crate::types::{
 };
 
 /// What a node of the schema defines.
-enum NodeKind {
+pub(super) enum NodeKind {
     /// A statistic that is a whole number.
     Integer,
 
@@ -62,7 +62,7 @@ pub fn read_schema(bytes: &[u8], app_id: u32, language: &str) -> Result<GameSche
 ///
 /// Newer schemas name the kind in `type`, and give its number in `type_int`. Older ones give
 /// the number in `type`, as an integer or as a text.
-fn kind_of(node: &Section) -> Option<NodeKind> {
+pub(super) fn kind_of(node: &Section) -> Option<NodeKind> {
     let named = node.get("type").and_then(Value::as_str).and_then(|name| {
         match name.to_ascii_uppercase().as_str() {
             "INT" | "INTEGER" => Some(NodeKind::Integer),

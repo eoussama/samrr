@@ -177,7 +177,7 @@ fn describe<A: Account>(
     library: &Library<'_, A>,
     app_id: u32,
     info: Option<&Section>,
-    activities: &Activities,
+    activities: &Activities<'_>,
 ) -> Option<App> {
     let common = info.and_then(|info| info.section("common"));
     let text = |key| common?.text(key);

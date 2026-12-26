@@ -281,6 +281,7 @@ settings.system = システム
 settings.light = ライト
 settings.dark = ダーク
 settings.language = 言語
+settings.language.system = システム（{language}）
 settings.files = ファイル
 settings.files.text = Samrrの設定、履歴、ダウンロードした画像の保存場所。
 settings.program = Samrrと同じ場所
