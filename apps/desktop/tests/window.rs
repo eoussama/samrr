@@ -2435,6 +2435,22 @@ fn sorts_the_games_and_keeps_to_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_buttons_of_a_game_are_in_the_corners_of_its_picture(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open(cx);
+    samrr.act(|window, cx| window.hover(("app", KEEP), cx));
+    let [card, pin, info] = ["app", "pin", "info"].map(|id| samrr.find((id, KEEP)).bounds());
+
+    // The picture is 8 from the edge of what is clicked, and they are 6 from that of the picture.
+    let corner = gpui_kit::px(14.);
+    assert_eq!(
+        (pin.top(), info.top()),
+        (card.top() + corner, card.top() + corner)
+    );
+    assert_eq!(pin.right(), card.right() - corner);
+    assert_eq!(info.left(), card.left() + corner);
+}
+
+#[gpui_kit::test]
 fn knows_the_progress_of_a_game_that_was_open(cx: &mut TestAppContext) {
     let steam = played();
     let root = steam.install().root().to_owned();
