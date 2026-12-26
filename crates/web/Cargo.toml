@@ -1,0 +1,24 @@
+[package]
+name = "samrr-web"
+description = "Downloading over the internet, the same way for everything Samrr downloads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+# Windows and macOS bring their own TLS, which knows the certificates their users trust.
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
+ureq = { workspace = true, features = ["native-tls-no-default"] }
+
+# On Linux it differs from one distribution to the next, so it is part of the program there.
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dependencies]
+ureq = { workspace = true, features = ["rustls"] }
+
+[lints]
+workspace = true

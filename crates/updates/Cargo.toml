@@ -1,0 +1,19 @@
+[package]
+name = "samrr-updates"
+description = "Whether there is a newer Samrr than the one that asks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+samrr-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["apps/*", "crates/*", "xtask"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 authors = ["EOussama"]
@@ -22,6 +22,8 @@ samrr-pictures = { path = "crates/pictures" }
 samrr-schema = { path = "crates/schema" }
 samrr-steam = { path = "crates/steam" }
 samrr-storage = { path = "crates/storage" }
+samrr-updates = { path = "crates/updates" }
+samrr-web = { path = "crates/web" }
 
 async-channel = "2"
 blocking = "1"

@@ -5,14 +5,10 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use samrr_web::Web;
 
 use crate::error::PictureError;
-
-/// How long a picture may take to download, from the first word to the last byte.
-const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The largest a picture may be. Those of Steam are far smaller.
 const LARGEST: u64 = 8 * 1024 * 1024;
@@ -24,23 +20,16 @@ const LONGEST_NAME: usize = 180;
 #[derive(Debug, Clone)]
 pub struct PictureStore {
     folder: PathBuf,
-    agent: ureq::Agent,
+    web: Web,
 }
 
 impl PictureStore {
     /// Keep pictures in `folder`, which is made when the first one comes.
     #[must_use]
     pub fn new(folder: impl Into<PathBuf>) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .tls_config(tls(SYSTEM_TLS))
-            .user_agent(concat!("samrr/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .into();
-
         Self {
             folder: folder.into(),
-            agent,
+            web: Web::new(),
         }
     }
 
@@ -66,22 +55,10 @@ impl PictureStore {
             return Ok(path);
         }
 
-        let failed = |error: ureq::Error| PictureError::Download(error.to_string());
-        let mut response = self
-            .agent
-            .get(url)
-            .config()
-            // What starts out secured is not sent on to a place that is not.
-            .https_only(url.starts_with("https:"))
-            .build()
-            .call()
-            .map_err(failed)?;
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(LARGEST)
-            .read_to_vec()
-            .map_err(failed)?;
+        let bytes = self
+            .web
+            .get(url, LARGEST)
+            .map_err(|error| PictureError::Download(error.to_string()))?;
 
         if !is_picture(&bytes) {
             return Err(PictureError::NotPicture);
@@ -115,21 +92,6 @@ impl PictureStore {
     }
 }
 
-/// Whether the system has a TLS of its own, as Windows and macOS do and Linux does not.
-const SYSTEM_TLS: bool = cfg!(any(windows, target_vendor = "apple"));
-
-/// The TLS that is part of the system, or the one that is part of this program.
-fn tls(of_the_system: bool) -> TlsConfig {
-    if of_the_system {
-        TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build()
-    } else {
-        TlsConfig::default()
-    }
-}
-
 /// The name of the file the picture at `url` is kept in: its address, with whatever a file
 /// system may not take in a name replaced.
 fn file_name(url: &str) -> String {
@@ -159,16 +121,6 @@ fn is_picture(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn trusts_whom_the_system_trusts_where_it_has_a_tls() {
-        assert_eq!(tls(true).provider(), TlsProvider::NativeTls);
-        assert!(matches!(
-            tls(true).root_certs(),
-            RootCerts::PlatformVerifier
-        ));
-        assert_eq!(tls(false).provider(), TlsProvider::Rustls);
-    }
 
     #[test]
     fn knows_a_picture_by_how_it_starts() {
