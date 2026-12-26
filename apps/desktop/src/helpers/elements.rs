@@ -253,8 +253,9 @@ pub(crate) fn spoken(id: impl Into<ElementId>, text: impl Into<SharedString>) ->
 
     div()
         .id(id)
+        // A text is named by its value. A label on it is passed on to nobody.
         .role(Role::Label)
-        .aria_label(text.clone())
+        .aria_value(text.clone())
         .child(text)
 }
 

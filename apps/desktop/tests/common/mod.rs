@@ -243,6 +243,11 @@ impl<'a> Samrr<'a> {
         self.act(|window, _| window.find_by_label(label))
     }
 
+    /// The text that is called `id`, as it is read out.
+    pub fn text(&mut self, id: impl Into<ElementId>) -> String {
+        self.find(id).value().unwrap().to_owned()
+    }
+
     /// Whether something in the window says `part`, to who sees it or to who does not.
     pub fn says(&mut self, part: &str) -> bool {
         use gpui_kit::base::test_support::texts;
@@ -253,7 +258,7 @@ impl<'a> Samrr<'a> {
                 || window
                     .elements()
                     .iter()
-                    .flat_map(|it| [it.label(), it.description()])
+                    .flat_map(|it| [it.label(), it.value(), it.description()])
                     .flatten()
                     .any(|text| text.contains(part))
         })

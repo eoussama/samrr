@@ -194,8 +194,7 @@ fn what_can_be_done_with_what_is_selected_is_shown(cx: &mut TestAppContext) {
     // The last one is protected, and does not let itself be selected.
     samrr.select(&[3]);
     assert_eq!(state(&mut samrr), [false, false, false, false, false]);
-    let count = samrr.find("unlocked-count");
-    assert_eq!(count.label(), Some("1 of 4 unlocked"));
+    assert_eq!(samrr.text("unlocked-count"), "1 of 4 unlocked");
     assert!(is_said(&mut samrr, "First light, locked"));
     assert!(is_said(&mut samrr, "Done, unlocked"));
 
@@ -242,15 +241,16 @@ fn unlocking_and_locking_are_never_the_same_click(cx: &mut TestAppContext) {
 fn losing_a_date_is_asked_about_and_nothing_else_is(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     samrr.open_game(KEEP);
-    assert_eq!(samrr.find("changes-title").label(), Some("No changes"));
+    assert_eq!(samrr.text("changes-title"), "No changes");
     assert_eq!(samrr.find("store").label(), Some("Store"));
     assert!(!samrr.is_there("discard"));
 
     samrr.lock(&[1]);
-    let warning = samrr.find(("store-warning", 0_usize));
-    assert_eq!(warning.label(), Some("1 unlock date will be lost"));
-    let title = samrr.find("changes-title");
-    assert_eq!(title.label(), Some("1 change not stored"));
+    assert_eq!(
+        samrr.text(("store-warning", 0_usize)),
+        "1 unlock date will be lost"
+    );
+    assert_eq!(samrr.text("changes-title"), "1 change not stored");
     assert_eq!(samrr.find("store").label(), Some("Store 1 change"));
     assert!(samrr.is_there("discard"));
 
@@ -299,8 +299,7 @@ fn what_was_stored_can_be_undone(cx: &mut TestAppContext) {
     samrr.click("store");
     samrr.wait_for_game(KEEP);
     assert!(samrr.is_unlocked_in_steam(0));
-    let text = samrr.find("stored-text");
-    assert_eq!(text.label(), Some("1 change stored in Steam."));
+    assert_eq!(samrr.text("stored-text"), "1 change stored in Steam.");
 
     samrr.click("undo-stored");
     samrr.wait_for_game(KEEP);
@@ -415,11 +414,7 @@ fn a_statistic_that_does_not_fit_is_left_out(cx: &mut TestAppContext) {
     samrr.open_game(KEEP);
     samrr.click_label("Statistics");
 
-    let note = |samrr: &mut Samrr, place: usize| {
-        let note = samrr.find(("stat-note", place));
-
-        note.label().unwrap().to_owned()
-    };
+    let note = |samrr: &mut Samrr, place: usize| samrr.text(("stat-note", place));
     assert_eq!(note(&mut samrr, 0), "0 to 100");
     assert_eq!(note(&mut samrr, 1), "Only the game's servers can change it");
 
@@ -473,8 +468,7 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
-    let count = samrr.find("library-count");
-    assert_eq!(count.label(), Some("2 of 4 apps"));
+    assert_eq!(samrr.text("library-count"), "2 of 4 apps");
 
     // Whoever looks for one is told why it is not there, and can have it shown.
     samrr.write("server");
@@ -494,8 +488,7 @@ fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
     );
 
     samrr.click("Demos");
-    let count = samrr.find("library-count");
-    assert_eq!(count.label(), Some("4 apps"));
+    assert_eq!(samrr.text("library-count"), "4 apps");
     samrr.click("Demos");
 
     samrr.click("unmanageable");
@@ -713,8 +706,7 @@ fn a_game_is_not_left_when_something_went_wrong(cx: &mut TestAppContext) {
     samrr.click_label("Discard all");
     samrr.click("reset");
     samrr.click_label("Reset statistics");
-    let title = samrr.find("changes-title");
-    assert_eq!(title.label(), Some("Resetting in Steam…"));
+    assert_eq!(samrr.text("changes-title"), "Resetting in Steam…");
     samrr.click("back");
     samrr.wait_for_game(KEEP);
     assert!(samrr.game(|game| game.error().is_some()));
@@ -988,9 +980,8 @@ fn an_undo_that_steam_takes_back_can_be_tried_again(cx: &mut TestAppContext) {
         assert_eq!(value(&mut samrr), StatValue::Integer(40));
     }
 
-    let text = samrr.find("stored-text");
     let taken_back = "Steam took back 1 change, which the game does not allow.";
-    assert_eq!(text.label(), Some(taken_back));
+    assert_eq!(samrr.text("stored-text"), taken_back);
 
     // And once more, when it does take it.
     tell_client(&root, |said| {
@@ -1902,8 +1893,7 @@ fn a_place_that_can_be_chosen_looks_like_it(cx: &mut TestAppContext) {
     samrr.click("settings");
     samrr.let_time_pass();
     let folder = samrr.computer.path().join("app").join("samrr-data");
-    let state = samrr.find("files-state");
-    assert_eq!(state.label(), folder.to_str());
+    assert_eq!(samrr.text("files-state"), folder.to_str().unwrap());
 
     // The pointer changes how another place looks, and not the one that is chosen.
     for (place, chosen) in [("place-program", true), ("place-profile", false)] {
@@ -1930,7 +1920,7 @@ fn a_statistic_has_one_limit_both_or_none(cx: &mut TestAppContext) {
         .into_iter()
         .enumerate()
     {
-        assert_eq!(samrr.find(("stat-note", place)).label(), Some(note));
+        assert_eq!(samrr.text(("stat-note", place)), note);
     }
 
     // The first of these cannot be less than 1, and the second no more than 9.
