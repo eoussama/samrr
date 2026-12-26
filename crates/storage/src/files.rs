@@ -155,4 +155,19 @@ mod tests {
         assert_eq!(fs::read_to_string(&to).unwrap(), "there\n\none\n\ntwo\n");
         assert!(add_lines(&from, 0, folder.path()).is_err());
     }
+
+    #[test]
+    #[cfg(unix)]
+    fn nothing_is_added_to_what_a_link_leads_to() {
+        let folder = tempfile::tempdir().unwrap();
+        let [from, to, elsewhere] = ["from", "to", "elsewhere"].map(|it| folder.path().join(it));
+        fs::write(&from, "one\n").unwrap();
+        fs::write(&elsewhere, "private\n").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &to).unwrap();
+
+        add_lines(&from, 0, &to).unwrap();
+
+        assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "private\n");
+        assert_eq!(fs::read_to_string(&to).unwrap(), "\none\n");
+    }
 }

@@ -2630,6 +2630,9 @@ fn says_how_many_players_have_an_achievement(cx: &mut TestAppContext) {
     samrr.press("ctrl-s");
     samrr.wait_for_game(KEEP);
     assert_eq!(players(&mut samrr), ["81.0%", "", "0.4%"]);
+    samrr.press("ctrl-r");
+    samrr.wait_for_game(KEEP);
+    assert_eq!(players(&mut samrr), ["81.0%", "", "0.4%"]);
     samrr.resize(900., 540.);
     assert!(!samrr.is_there("players"));
 }

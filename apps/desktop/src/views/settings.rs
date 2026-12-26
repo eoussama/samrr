@@ -117,11 +117,12 @@ impl SettingsView {
             };
 
             // Once the settings are closed, there is nobody to choose anything for.
-            let _ = this.update(cx, |this, cx| match chosen {
-                Ok(folder) => this.move_to(Place::Folder(folder), cx),
-                Err(error) => {
-                    this.no_picker = Some(error.into());
-                    cx.notify();
+            let _ = this.update(cx, |this, cx| {
+                this.no_picker = chosen.as_ref().err().map(SharedString::from);
+                cx.notify();
+
+                if let Ok(folder) = chosen {
+                    this.move_to(Place::Folder(folder), cx);
                 }
             });
         })

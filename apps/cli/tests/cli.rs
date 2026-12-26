@@ -482,6 +482,16 @@ fn what_is_done_is_written_down_also_when_it_was_not_read_back() {
 }
 
 #[test]
+fn a_game_without_a_name_is_written_down_by_its_number() {
+    // It belonged to the account only until then.
+    let steam = FakeSteam::with_options(&apps(), &["take-away-after-store"]);
+    fail(&steam, &["unlock", "10", "LAMP"]);
+
+    let printed = succeed(&steam, &["history"]);
+    assert!(printed.contains("  App 10 (10), stored\n"), "{printed}");
+}
+
+#[test]
 fn lists_what_the_window_took_back() {
     let steam = FakeSteam::new(&apps());
     let data = program(&steam).with_file_name("samrr-data");

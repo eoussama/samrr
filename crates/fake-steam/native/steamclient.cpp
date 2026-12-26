@@ -327,6 +327,9 @@ public:
         if (has("leave-after-store")) {
             leave();
         }
+        if (has("take-away-after-store")) {
+            g_state.owned.erase(app);
+        }
         return true;
     }
 

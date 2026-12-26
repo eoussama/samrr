@@ -118,10 +118,9 @@ fn store(agent: &mut Agent, app_id: u32, editor: &Editor) -> Result<(), Failure>
     let count = all - taken_back;
     let what = if count == 1 { "change" } else { "changes" };
 
-    print(&format!(
-        "{}\nStored {count} {what}.\n",
-        game_text(&outcome.game?)
-    ))?;
+    let now = game_text(&outcome.game?);
+
+    print(&format!("{now}\nStored {count} {what}.\n"))?;
 
     if taken_back > 0 {
         return Err(Failure::new(format!(
