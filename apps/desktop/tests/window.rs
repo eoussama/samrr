@@ -55,6 +55,8 @@ fn finds_nothing_without_a_fuss(cx: &mut TestAppContext) {
 
     assert_eq!(samrr.shown().len(), 0);
     assert!(!samrr.is_there("look-for"));
+    assert!(!samrr.is_there("show-unmanageable"));
+    assert!(samrr.says("No app that is shown has this in its name."));
 
     // A number the library has is found in it, and one it has not can be asked for.
     samrr.press("ctrl-a");
@@ -471,6 +473,8 @@ fn leaving_a_game_with_changes_asks_first(cx: &mut TestAppContext) {
 fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
+    let count = samrr.find("library-count");
+    assert_eq!(count.label(), Some("2 of 4 apps"));
 
     // Whoever looks for one is told why it is not there, and can have it shown.
     samrr.write("server");
@@ -488,6 +492,11 @@ fn leaves_out_what_there_is_nothing_to_do_in(cx: &mut TestAppContext) {
             .read("app/samrr-data/settings.json")
             .contains("\"unmanageable\": true")
     );
+
+    samrr.click("Demos");
+    let count = samrr.find("library-count");
+    assert_eq!(count.label(), Some("4 apps"));
+    samrr.click("Demos");
 
     samrr.click("unmanageable");
     assert_eq!(samrr.shown(), ["Lantern Keep", "Tidebreaker"]);
@@ -540,6 +549,7 @@ fn is_marked(samrr: &mut Samrr, app_id: u32) -> bool {
 #[gpui_kit::test]
 fn games_are_chosen_with_the_arrow_keys(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
+    assert!(samrr.is_there("playing-note"));
 
     // On the page they are beside each other, and the field that searches has the focus.
     samrr.press("down");
@@ -551,7 +561,9 @@ fn games_are_chosen_with_the_arrow_keys(cx: &mut TestAppContext) {
     samrr.wait_for_game(TIDE);
 
     // In the menu they are under each other.
+    assert!(!samrr.is_there("playing-note"));
     samrr.press("ctrl-k");
+    assert!(!samrr.is_there("playing-note"));
     assert!(samrr.says("Lantern Keep"));
     assert!(!is_marked(&mut samrr, KEEP));
     samrr.press("down");
@@ -1048,6 +1060,13 @@ fn draws_only_the_rows_in_sight_of_a_library_of_thousands(cx: &mut TestAppContex
     assert_eq!(samrr.shown().len(), 2_000);
     assert!(samrr.is_there(("app", 1_u32)));
     assert!(!samrr.is_there(("app", 1_900_u32)));
+
+    // The rows follow the arrow keys: to the first, and then 29 rows of five further down.
+    for _ in 0..30 {
+        samrr.press("down");
+    }
+    assert!(!samrr.is_there(("app", 1_u32)));
+    assert!(is_marked(&mut samrr, 146));
 }
 
 #[gpui_kit::test]
@@ -1674,10 +1693,18 @@ fn says_why_no_app_is_shown(cx: &mut TestAppContext) {
         FakeApp::game(1, "Tidebreaker").with_achievement(FakeAchievement::new("A", "A", "")),
         FakeApp::game(2, "Harbor One"),
         FakeApp::game(3, "Harbor Two"),
+        FakeApp::game(4, "Dock 77"),
     ]);
     let mut samrr = Samrr::open_on(cx, steam, computer());
 
+    // A number is asked about, also when it is in the name of one that is left out.
+    samrr.write("77");
+    assert!(samrr.is_there("look-for"));
+    assert!(!samrr.is_there("show-unmanageable"));
+
+    samrr.press("ctrl-a");
     samrr.write("harbor");
+    assert!(samrr.says("2 apps are left out, with no achievements and no statistics."));
     samrr.click_label("Show them");
     assert_eq!(samrr.shown(), ["Harbor One", "Harbor Two"]);
     samrr.press("escape");
@@ -1686,7 +1713,9 @@ fn says_why_no_app_is_shown(cx: &mut TestAppContext) {
     samrr.click("Mods");
     samrr.click("Games");
     assert_eq!(samrr.shown(), [] as [&str; 0]);
+    assert!(samrr.says("The account has no apps of the kinds that are shown."));
     samrr.click("Mods");
+    assert!(samrr.says("Choose at least one kind of app to show."));
     samrr.press("down");
     samrr.press("enter");
     assert!(!samrr.is_a_game_open());
@@ -1781,11 +1810,13 @@ fn the_arrow_keys_go_every_way(cx: &mut TestAppContext) {
     let mut samrr = Samrr::open(cx);
 
     // Until one is marked, left and right go through what is written.
-    samrr.write("ee");
+    samrr.write("kepl");
     samrr.press("left");
-    samrr.write("p b");
+    samrr.press("left");
+    samrr.write("e");
     samrr.press("right");
-    assert_eq!(samrr.shown(), [] as [&str; 0]);
+    samrr.press("delete");
+    assert_eq!(samrr.shown(), ["Lantern Keep"]);
     samrr.press("escape");
 
     // To the first, the second, and back again. Up from the first row is nowhere.

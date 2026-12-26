@@ -17,7 +17,7 @@ use samrr_library::{App, AppFilter, AppKind, Found, find_apps};
 use super::delegate::{LibraryDelegate, render_row_bones};
 use super::grid::{Grid, SIDE, render_grid_bones};
 use crate::actions::Reload;
-use crate::helpers::{Clickable as _, button, count, error_title, notice, search_field};
+use crate::helpers::{Clickable as _, button, count, error_title, notice, search_field, spoken};
 use crate::services::{Connector, Pictures, Settings, ask};
 
 /// Tells that an app is to be opened.
@@ -445,6 +445,7 @@ impl LibraryView {
         };
 
         notice("no-app", IconName::SearchX, title, explanation, cx)
+            .test_support()
             .when(app_id.is_none() && unmanageable > 0, |this| {
                 this.child(
                     button("show-unmanageable")
@@ -584,7 +585,7 @@ impl LibraryView {
             .border_color(cx.theme().border)
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(div().id("library-count").test_support().child(text))
+            .child(spoken("library-count", text).test_support())
             .when_some(warning, |this, (text, warning)| {
                 this.child(
                     h_flex()
@@ -601,8 +602,10 @@ impl LibraryView {
                 )
             })
             .when(is_page, |this| {
+                let text = "Steam shows you playing a game while it is open here";
+
                 this.child(div().flex_1())
-                    .child("Steam shows you playing a game while it is open here")
+                    .child(spoken("playing-note", text).test_support())
             })
     }
 
