@@ -36,6 +36,18 @@ pub struct Settings {
 
     /// Whether the library shows the apps with no achievements and no statistics too.
     pub unmanageable: bool,
+
+    /// Whether the player was told about the risk, and said that they understand it.
+    pub understood: bool,
+
+    /// Whether Samrr asks once a day if there is a newer one.
+    pub updates: bool,
+
+    /// When that was answered last, in seconds since 1970.
+    pub asked_at: u64,
+
+    /// The newest version that was there then, when it was newer than the one that asked.
+    pub newest: Option<String>,
 }
 
 impl Default for Settings {
@@ -46,6 +58,10 @@ impl Default for Settings {
             appearance: Appearance::default(),
             kinds: filter.kinds,
             unmanageable: filter.unmanageable,
+            understood: false,
+            updates: true,
+            asked_at: 0,
+            newest: None,
         }
     }
 }

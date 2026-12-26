@@ -16,6 +16,7 @@ use samrr_agent::{AgentError, AgentErrorKind};
 use samrr_library::App;
 use samrr_storage::StorageError;
 
+use super::disclaimer::show_disclaimer;
 use super::game::{GameView, is_wide};
 use super::library::{LibraryView, OpenApp};
 use super::settings::open_settings;
@@ -25,10 +26,13 @@ use crate::actions::{
 use crate::helpers::{
     app_picture, bone, button, difference_mark, error_title, logo, notice, spoken,
 };
-use crate::services::{DecodedPictures, Files, apply_appearance};
+use crate::services::{DecodedPictures, Files, Settings, Updates, apply_appearance};
 
 /// How high the bar at the top of the window is.
 pub(crate) const BAR_HEIGHT: Pixels = px(46.);
+
+/// Where a newer Samrr is to be had.
+pub(super) const DOWNLOAD: &str = "https://to.ouss.es/samrr/download";
 
 /// The address that opens Steam.
 const OPEN_STEAM: &str = "steam://open/main";
@@ -108,6 +112,7 @@ impl MainView {
         listen_to_keys(window, cx);
         library.read(cx).search_focus(cx).focus(window, cx);
         warn_of_missing_folder(window, cx);
+        start(window, cx);
 
         Self {
             library,
@@ -567,6 +572,39 @@ fn on_any_key<A: Action + Clone>(
             });
         });
     });
+}
+
+/// Tell the player about the risk when they do not know of it yet, and look for a newer Samrr once
+/// they do.
+fn start(window: &Window, cx: &mut Context<MainView>) {
+    if Settings::get(cx).understood {
+        Updates::look(tell_of_newer, window, cx);
+        return;
+    }
+
+    // The window can show something once it is there, which it is not quite.
+    cx.defer_in(window, |_, window, cx| {
+        show_disclaimer(
+            |_: &mut MainView, window, cx| Updates::look(tell_of_newer, window, cx),
+            window,
+            cx,
+        );
+    });
+}
+
+/// Say that there is a newer Samrr, and where.
+fn tell_of_newer(_: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
+    let Some(version) = Updates::newer(cx) else {
+        return;
+    };
+
+    let notice = Notification::info(format!("Samrr {version} is out.")).action(|_, _, _| {
+        button("get-newer")
+            .primary()
+            .label("See what is new")
+            .on_click(|_, _, cx| cx.open_url(DOWNLOAD))
+    });
+    window.push_notification(notice, cx);
 }
 
 /// Say when the folder the player chose is not there, as when its disk is not plugged in. What

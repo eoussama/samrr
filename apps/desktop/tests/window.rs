@@ -2,16 +2,23 @@
 
 mod common;
 
+use std::env::consts;
 use std::fs;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::Duration;
 
-use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer};
+use common::{KEEP, Samrr, TIDE, UNLISTED, apps, computer, new_computer};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, NavigationDirection, TestAppContext, point, px};
 use samrr_agent::AgentErrorKind;
 use samrr_core::StatValue;
-use samrr_desktop::{Files, GameView};
+use samrr_desktop::{Files, GameView, Settings};
 use samrr_fake_steam::{FakeAchievement, FakeApp, FakeStat, FakeStatValue, FakeSteam};
 
 /// The key that goes back.
@@ -1043,8 +1050,11 @@ fn remembers_which_kinds_are_shown(cx: &mut TestAppContext) {
 fn starts_with_the_settings_there_are(cx: &mut TestAppContext) {
     let computer = computer();
     let folder = computer.path().join("app/samrr-data");
-    std::fs::create_dir(&folder).unwrap();
-    std::fs::write(folder.join("settings.json"), r#"{ "kinds": ["demo"] }"#).unwrap();
+    std::fs::write(
+        folder.join("settings.json"),
+        r#"{ "kinds": ["demo"], "understood": true }"#,
+    )
+    .unwrap();
 
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
 
@@ -1150,6 +1160,9 @@ fn does_without_a_folder_whose_disk_is_not_there(cx: &mut TestAppContext) {
         r#"{ "folder": "/no/disk" }"#,
     )
     .unwrap();
+    let profile = computer.path().join("home/config");
+    fs::create_dir_all(&profile).unwrap();
+    fs::write(profile.join("settings.json"), r#"{ "understood": true }"#).unwrap();
 
     let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), computer);
 
@@ -1261,6 +1274,7 @@ fn says_which_samrr_it_is_and_who_made_it(cx: &mut TestAppContext) {
 
     for (link, address) in [
         ("author", "https://ouss.es"),
+        ("disclaimer", "https://samrr.ouss.es/disclaimer.html"),
         ("tip", "https://to.ouss.es/tip"),
         ("sponsor", "https://to.ouss.es/sponsor"),
     ] {
@@ -2013,4 +2027,179 @@ fn a_game_is_chosen_in_the_menu_by_its_rows(cx: &mut TestAppContext) {
     }
     samrr.click(("app", KEEP));
     samrr.wait_for_game(KEEP);
+}
+
+/// A server on this computer that lists one release, whose files are all there, as often as it is
+/// asked. Gives its address, and counts how often that was.
+fn releases(version: &'static str) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = asked.clone();
+    let file = format!("samrr-{version}-{}-{}.zip", consts::ARCH, consts::OS);
+    let list = format!(
+        r#"[{{"tag_name":"v{version}","draft":false,"prerelease":false,"assets":[{{"name":"{file}"}}]}}]"#
+    );
+
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let _asked = BufReader::new(stream.try_clone().unwrap())
+                .lines()
+                .map_while(Result::ok)
+                .take_while(|line| !line.is_empty())
+                .count();
+
+            counter.fetch_add(1, Ordering::Relaxed);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list}",
+                list.len(),
+            )
+            .unwrap();
+        }
+    });
+
+    (address, asked)
+}
+
+#[gpui_kit::test]
+fn the_risk_is_told_once_and_nobody_is_asked_anything_before(cx: &mut TestAppContext) {
+    let (address, asked) = releases("99.0.0");
+    let steam = FakeSteam::new(&apps());
+    let mut samrr = Samrr::open_asking(cx, steam, new_computer(), Some(address));
+    samrr.let_time_pass();
+
+    assert!(samrr.says("You use Samrr at your own risk."));
+    samrr.click("read-disclaimer");
+    let read = samrr.opened();
+    assert_eq!(
+        read.as_deref(),
+        Some("https://samrr.ouss.es/disclaimer.html")
+    );
+
+    // No key makes it go away but the one that says it is understood.
+    samrr.press("escape");
+    samrr.let_time_pass();
+    assert!(samrr.is_asked());
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
+
+    samrr.click("understood");
+    samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
+    assert!(!samrr.is_asked());
+    let settings = samrr.read("app/samrr-data/settings.json");
+    assert!(settings.contains("\"understood\": true"), "{settings}");
+}
+
+#[gpui_kit::test]
+fn the_risk_is_understood_from_the_keyboard_too(cx: &mut TestAppContext) {
+    let mut samrr = Samrr::open_on(cx, FakeSteam::new(&apps()), new_computer());
+    samrr.let_time_pass();
+    assert!(!samrr.cx.update(|cx| Settings::get(cx).understood));
+
+    // Enter is for the button that has the focus, which is not the one that agrees.
+    samrr.press("enter");
+    samrr.let_time_pass();
+    assert!(samrr.opened().is_some());
+    assert!(samrr.is_asked());
+
+    samrr.press("tab");
+    samrr.press("enter");
+    samrr.let_time_pass();
+    assert!(!samrr.is_asked());
+    assert!(samrr.cx.update(|cx| Settings::get(cx).understood));
+}
+
+#[gpui_kit::test]
+fn tells_of_a_newer_samrr_once_a_day(cx: &mut TestAppContext) {
+    let (address, asked) = releases("99.0.0");
+    let steam = FakeSteam::new(&apps());
+    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address.clone()));
+    samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
+    samrr.let_time_pass();
+
+    assert_eq!(samrr.notifications(), 1);
+    samrr.click("get-newer");
+    let download = Some("https://to.ouss.es/samrr/download");
+    assert_eq!(samrr.opened().as_deref(), download);
+
+    // It can be found again in the settings, and turned off there.
+    samrr.click("settings");
+    samrr.click("newer");
+    assert_eq!(samrr.opened().as_deref(), download);
+    assert_eq!(samrr.find("updates").checked(), Some(true));
+    samrr.click("updates");
+    assert_eq!(samrr.find("updates").checked(), Some(false));
+    assert!(
+        samrr
+            .read("app/samrr-data/settings.json")
+            .contains("\"updates\": false")
+    );
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+}
+
+#[gpui_kit::test]
+fn does_not_ask_again_the_same_day_nor_when_it_must_not(cx: &mut TestAppContext) {
+    let today = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+
+    for settings in [
+        format!(r#"{{ "understood": true, "asked_at": {today} }}"#),
+        r#"{ "understood": true, "updates": false }"#.to_owned(),
+    ] {
+        let (address, asked) = releases("99.0.0");
+        let computer = computer();
+        fs::write(
+            computer.path().join("app/samrr-data/settings.json"),
+            settings,
+        )
+        .unwrap();
+        let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer, Some(address));
+
+        samrr.let_time_pass();
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
+        assert_eq!(samrr.notifications(), 0);
+    }
+}
+
+#[gpui_kit::test]
+fn says_nothing_when_this_is_the_newest_or_nobody_answers(cx: &mut TestAppContext) {
+    let (address, asked) = releases("0.0.1");
+    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), Some(address));
+    samrr.wait_until(|_, cx| Settings::get(cx).asked_at > 0);
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+    assert_eq!(samrr.notifications(), 0);
+    samrr.click("settings");
+    assert!(!samrr.is_there("newer"));
+
+    // Nobody listens there, so it is asked again the next time.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let nowhere = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let mut samrr = Samrr::open_asking(cx, FakeSteam::new(&apps()), computer(), Some(nowhere));
+    thread::sleep(Duration::from_millis(300));
+    samrr.let_time_pass();
+    assert_eq!(samrr.notifications(), 0);
+    assert_eq!(samrr.cx.update(|cx| Settings::get(cx).asked_at), 0);
+}
+
+#[gpui_kit::test]
+fn all_settings_are_in_sight_in_a_window_of_the_size_it_opens_with(cx: &mut TestAppContext) {
+    let (address, _asked) = releases("99.0.0");
+    let steam = FakeSteam::new(&apps());
+    let mut samrr = Samrr::open_asking(cx, steam, computer(), Some(address));
+    samrr.wait_until(|_, cx| Settings::get(cx).newest.is_some());
+    // What tells of it slides in over the button of the settings.
+    samrr.let_time_pass();
+    samrr.click("settings");
+    samrr.let_time_pass();
+
+    let last = samrr.find("newer").bounds();
+    let settings = samrr.find("surface").bounds();
+    assert!(
+        last.bottom() < settings.bottom(),
+        "{last:?} in {settings:?}"
+    );
 }

@@ -9,7 +9,7 @@ use std::task::{Context, Poll, Waker};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::WindowExt;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Background, ElementId, Entity, Hsla,
@@ -62,9 +62,19 @@ pub fn apps() -> Vec<FakeApp> {
 }
 
 /// A computer with nothing on it but the folder of the program.
-pub fn computer() -> TempDir {
+pub fn new_computer() -> TempDir {
     let computer = tempfile::tempdir().unwrap();
     std::fs::create_dir(computer.path().join("app")).unwrap();
+
+    computer
+}
+
+/// A computer on which Samrr was opened before, by somebody who understood the risk.
+pub fn computer() -> TempDir {
+    let computer = new_computer();
+    let folder = computer.path().join("app/samrr-data");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("settings.json"), r#"{ "understood": true }"#).unwrap();
 
     computer
 }
@@ -100,6 +110,16 @@ impl<'a> Samrr<'a> {
 
     /// Open the window on `steam`, as a program of `computer`, and wait until Steam answered.
     pub fn open_on(cx: &'a mut TestAppContext, steam: FakeSteam, computer: TempDir) -> Self {
+        Self::open_asking(cx, steam, computer, None)
+    }
+
+    /// Open the window as before, and have it look for a newer Samrr at an address.
+    pub fn open_asking(
+        cx: &'a mut TestAppContext,
+        steam: FakeSteam,
+        computer: TempDir,
+        releases: Option<String>,
+    ) -> Self {
         // Agents are programs of their own, which the clock of the test knows nothing about.
         cx.executor().allow_parking();
 
@@ -121,6 +141,7 @@ impl<'a> Samrr<'a> {
                     homes: homes(&computer),
                     // No test reaches for the servers of Steam.
                     downloads: false,
+                    releases,
                 },
                 cx,
             );
@@ -316,6 +337,11 @@ impl<'a> Samrr<'a> {
             window.pointer_down(place, MouseButton::Left, cx);
             window.pointer_up(place, MouseButton::Left, cx);
         });
+    }
+
+    /// Whether something is open over the window that waits for an answer.
+    pub fn is_asked(&mut self) -> bool {
+        self.act(WindowExt::has_active_dialog)
     }
 
     /// How many things the window says in its corner.

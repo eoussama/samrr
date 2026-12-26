@@ -14,7 +14,7 @@ use std::{env, fs, io};
 use samrr_fake_steam::{FakeApp, FakeSteam};
 use samrr_library::achievement_icon_url;
 use samrr_pictures::PictureStore;
-use samrr_storage::{Homes, Storage};
+use samrr_storage::{Homes, Storage, write_whole};
 
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
@@ -68,6 +68,14 @@ fn prepare(folder: &Path, program: &Path) -> io::Result<(PathBuf, FakeSteam)> {
         ..Homes::default()
     });
     let pictures = PictureStore::new(storage.pictures());
+
+    // Whoever tries this out wants to see the games, and nothing here reaches for the internet.
+    // Settings that are there already are those of whoever put them there.
+    let settings = storage.settings();
+
+    if !settings.exists() {
+        write_whole(&settings, br#"{ "understood": true, "updates": false }"#)?;
+    }
 
     for game in &games {
         draw(game, &steam, &pictures)?;

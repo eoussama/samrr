@@ -1,5 +1,6 @@
 //! What is on the screen.
 
+mod disclaimer;
 mod game;
 mod library;
 mod main_view;

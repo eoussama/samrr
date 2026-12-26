@@ -6,7 +6,13 @@ use clap::{Args, Parser, Subcommand};
 ///
 /// Steam has to be running, with the account signed in.
 #[derive(Debug, Parser)]
-#[command(name = "samrr-cli", version, about)]
+#[command(
+    name = "samrr-cli",
+    version,
+    about,
+    after_help = "Use it at your own risk. Changing achievements and statistics can go against the \
+                  rules of Steam or of a game: https://samrr.ouss.es/disclaimer.html"
+)]
 pub(crate) struct Arguments {
     /// What to do.
     #[command(subcommand)]

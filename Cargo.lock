@@ -6510,6 +6510,7 @@ dependencies = [
  "samrr-library",
  "samrr-pictures",
  "samrr-storage",
+ "samrr-updates",
  "serde",
  "serde_json",
  "tempfile",

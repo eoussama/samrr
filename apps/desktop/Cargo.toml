@@ -22,6 +22,7 @@ samrr-core.workspace = true
 samrr-library.workspace = true
 samrr-pictures.workspace = true
 samrr-storage.workspace = true
+samrr-updates.workspace = true
 async-channel.workspace = true
 blocking.workspace = true
 gpui-kit.workspace = true

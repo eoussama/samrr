@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::accesskit::{Role, Toggled};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{Cancel, DialogClose};
 use gpui_kit::component::link::Link;
 use gpui_kit::component::spinner::Spinner;
@@ -19,8 +20,10 @@ use gpui_kit::{
 };
 use samrr_storage::Place;
 
+use super::disclaimer::DISCLAIMER;
+use super::main_view::DOWNLOAD;
 use crate::helpers::{Clickable as _, DIALOG, button, logo, spoken};
-use crate::services::{Appearance, Files, Settings, apply_appearance};
+use crate::services::{Appearance, Files, Settings, Updates, VERSION, apply_appearance};
 
 /// The ways the window can look, in the order they are offered.
 const APPEARANCES: [(Appearance, &str, &str); 3] = [
@@ -36,7 +39,7 @@ const WIDTH: Pixels = px(600.);
 const CARD_PADDING: Pixels = px(8.);
 
 /// How large the window is that is drawn on a card. Three of them fill the settings.
-const PREVIEW: (Pixels, Pixels) = (px(160.), px(84.));
+const PREVIEW: (Pixels, Pixels) = (px(160.), px(68.));
 
 /// The color of the logo.
 const BRAND: u32 = 0x00e4_3716;
@@ -295,7 +298,7 @@ impl SettingsView {
             .items_center()
             .gap_3()
             .px_4()
-            .py_2p5()
+            .py_1p5()
             .border_b_1()
             .border_color(theme.border)
             .when(chosen, |row| row.bg(theme.list_active))
@@ -346,7 +349,7 @@ impl SettingsView {
         v_flex()
             .gap_1()
             .px_4()
-            .py_2p5()
+            .py_1p5()
             .text_xs()
             .children(wrong.map(|wrong| {
                 spoken("files-problem", wrong)
@@ -436,14 +439,18 @@ impl Look {
                 h_flex()
                     .flex_1()
                     .items_start()
-                    .child(v_flex().flex_1().p(px(6.)).gap(px(6.)).children(
-                        [56., 42., 62., 48.].map(|width| {
-                            h_flex()
-                                .gap(px(5.))
-                                .child(bar(7., 7.).bg(self.line))
-                                .child(bar(width, 3.).bg(self.text))
-                        }),
-                    ))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .p(px(6.))
+                            .gap(px(6.))
+                            .children([56., 42., 62.].map(|width| {
+                                h_flex()
+                                    .gap(px(5.))
+                                    .child(bar(7., 7.).bg(self.line))
+                                    .child(bar(width, 3.).bg(self.text))
+                            })),
+                    )
                     .child(
                         v_flex()
                             .flex_none()
@@ -472,60 +479,104 @@ fn render_about(cx: &App) -> impl IntoElement {
             .on_click(move |_, _, cx| cx.open_url(address))
     };
 
+    // The first time it was told in a corner, and this is where it can be found again.
+    let newer = Updates::newer(cx).map(|version| {
+        button("newer")
+            .small()
+            .primary()
+            .label(format!("Get Samrr {version}"))
+            .on_click(|_, _, cx| cx.open_url(DOWNLOAD))
+    });
+
     section("About", None, cx).child(
-        group(cx).child(
-            h_flex()
-                .gap_3()
-                .px_4()
-                .py_3()
-                .child(logo(px(34.)))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .id("version")
-                                .test_support()
-                                .text_sm()
-                                .font_medium()
-                                .child(concat!("Samrr ", env!("CARGO_PKG_VERSION"))),
-                        )
-                        .child(
-                            h_flex()
-                                .gap_1()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child("Made by")
-                                .child(
-                                    div().id("author").test_support().child(
-                                        Link::new("author-link")
-                                            .href("https://ouss.es")
-                                            .child("Oussama Essamadi"),
+        group(cx)
+            .child(
+                h_flex()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .child(logo(px(34.)))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .id("version")
+                                    .test_support()
+                                    .text_sm()
+                                    .font_medium()
+                                    .child(format!("Samrr {VERSION}")),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Made by")
+                                    .child(
+                                        div().id("author").test_support().child(
+                                            Link::new("author-link")
+                                                .href("https://ouss.es")
+                                                .child("Oussama Essamadi"),
+                                        ),
                                     ),
+                            )
+                            .child(
+                                div().id("disclaimer").test_support().text_xs().child(
+                                    Link::new("disclaimer-link")
+                                        .href(DISCLAIMER)
+                                        .child("Use it at your own risk"),
                                 ),
-                        ),
-                )
-                .child(
-                    v_flex()
-                        .flex_none()
-                        .items_end()
-                        .gap_2()
-                        .child(link_button(
-                            "tip",
-                            "Leave a tip",
-                            IconName::Coffee,
-                            "https://to.ouss.es/tip",
-                        ))
-                        .child(link_button(
-                            "sponsor",
-                            "Sponsor on GitHub",
-                            IconName::Heart,
-                            "https://to.ouss.es/sponsor",
-                        )),
-                ),
-        ),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_none()
+                            .items_end()
+                            .gap_2()
+                            .child(link_button(
+                                "tip",
+                                "Leave a tip",
+                                IconName::Coffee,
+                                "https://to.ouss.es/tip",
+                            ))
+                            .child(link_button(
+                                "sponsor",
+                                "Sponsor on GitHub",
+                                IconName::Heart,
+                                "https://to.ouss.es/sponsor",
+                            )),
+                    ),
+            )
+            .child(line(cx).child(render_updates(cx)).children(newer)),
     )
+}
+
+/// Whether Samrr looks for a newer one, as a box to tick.
+fn render_updates(cx: &App) -> Checkbox {
+    Checkbox::new("updates")
+        .small()
+        .label("Tell me when there is a newer Samrr")
+        .tooltip("Asks GitHub once a day, when Samrr opens")
+        .cursor_pointer()
+        .checked(Settings::get(cx).updates)
+        .on_click(|wanted, window, cx| {
+            Settings::update(cx, |settings| settings.updates = *wanted);
+            window.refresh();
+        })
+}
+
+/// A line under what a part of the settings starts with.
+fn line(cx: &App) -> Div {
+    h_flex()
+        .justify_between()
+        .min_h(px(42.))
+        .px_4()
+        .py_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .text_sm()
 }
 
 /// Something that is chosen among others by clicking anywhere on it, or from the keyboard.
