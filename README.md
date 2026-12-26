@@ -4,7 +4,7 @@
 
 <h1 align="center">Samrr</h1>
 <p align="center">Steam Achievement Manager Rust Rewrite: manage the achievements and statistics of your Steam games, on Windows, Linux and macOS.</p>
-<p align="center"><a href="https://to.ouss.es/samrr/live">samrr.ouss.es</a>, made by <a href="https://ouss.es">Oussama Essamadi</a></p>
+<p align="center"><a href="https://to.ouss.es/samrr/live">samrr.ouss.es</a></p>
 
 <p align="center">
     <img src="https://img.shields.io/github/v/tag/eoussama/samrr" alt="Latest tag" />
